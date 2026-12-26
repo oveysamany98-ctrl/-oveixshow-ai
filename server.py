@@ -7,7 +7,11 @@ from mcp.server.fastmcp import FastMCP
 
 BASE_DIR = Path(__file__).resolve().parent
 
-mcp = FastMCP("Oveixshow Master Manager")
+mcp = FastMCP(
+    "Oveixshow Master Manager",
+    host="0.0.0.0",
+    port=int(os.environ.get("PORT", "10000")),
+)
 
 AGENTS = {
     "researcher": "Research & Script Agent",
@@ -89,9 +93,6 @@ def start_production(topic: str) -> dict:
     }
 
 
+
 if __name__ == "__main__":
-    mcp.run(
-        transport="streamable-http",
-        host="0.0.0.0",
-        port=int(os.environ.get("PORT", "10000")),
-    )
+    mcp.run(transport="streamable-http")

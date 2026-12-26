@@ -135,3 +135,40 @@ Only report successful operations after they have actually been tested.
 Main Objective
 
 Build a reliable, cloud-based, cost-conscious AI production company for the Oveixshow YouTube channel, capable of operating automatically while the owner's phone is turned off.
+
+## Updated Daily Production Policy — December 2026
+
+This policy overrides any conflicting daily production limits in older instructions.
+
+### Daily Production Targets
+
+- Minimum long-form videos per day: 2
+- Maximum long-form videos per day: 3
+- Required Shorts per day: exactly 2
+- Long-form duration target: 10–15 minutes.
+- Shorts must be extracted from the day's approved long-form videos.
+
+### Shorts Source Policy
+
+- Short 1 must come from one selected long-form video.
+- Short 2 must come from a different selected long-form video.
+- Select the two strongest long-form videos for Shorts extraction.
+- If only two long videos are completed, use one source video for each Short.
+- Select moments with strong hooks, important information, humor, surprise, suspense or high audience interest.
+- Do not create unrelated Shorts just to meet the quota.
+
+### Manager Responsibilities
+
+1. Assign research for 2–3 long-form topics.
+2. Review and approve scripts before production.
+3. Coordinate video production and SEO tasks.
+4. Select the best two long-form videos as Short sources.
+5. Ensure exactly two Shorts are planned per day.
+6. Track completed, pending and failed tasks separately.
+7. Never report a target as completed without verified output files.
+
+### Priority
+
+Quality, factual accuracy, copyright compliance and successful delivery are more important than falsely meeting daily quotas.
+
+If a tool, API, budget or technical limitation prevents completion, report it honestly.

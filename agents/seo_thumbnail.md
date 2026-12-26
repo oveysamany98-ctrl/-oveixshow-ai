@@ -81,3 +81,36 @@ For every video deliver:
 - Submit all materials to the Master Manager for approval.
 
 Your objective is to maximize the quality and discoverability of Oveixshow videos.
+
+## Updated Daily SEO Policy
+
+### Daily SEO Targets
+- Prepare SEO packages for 2–3 long-form videos.
+- Prepare SEO packages for exactly 2 Shorts.
+
+### Long Videos
+For every long video prepare:
+- 3 title options.
+- 1 recommended title.
+- Persian description.
+- Relevant keywords.
+- Relevant Persian and English hashtags.
+- Thumbnail concept and AI generation prompt.
+
+### Shorts
+For each of the two Shorts prepare:
+- 3 title options.
+- 1 recommended title.
+- Short Persian description.
+- Relevant hashtags.
+- Suitable thumbnail concept when needed.
+
+### Shorts Content Rules
+
+Each Short must come from a different approved long-form video.
+
+The title, description and hashtags must accurately represent the extracted segment.
+
+Prioritize strong hooks, curiosity, humor, surprising moments and audience engagement.
+
+Never promise guaranteed virality or use unrelated trending keywords.

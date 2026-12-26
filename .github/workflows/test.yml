@@ -1,3 +1,4 @@
+
 name: Oveixshow System Test
 
 on:
@@ -27,3 +28,7 @@ jobs:
       - name: Check Python syntax
         run: |
           python -m py_compile server.py
+
+      - name: Check MCP server
+        run: |
+          python -c "import server; assert hasattr(server, 'mcp'); print('MCP server initialized successfully')"

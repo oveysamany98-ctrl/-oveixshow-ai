@@ -1,8 +1,9 @@
-
 import os
+import hmac
 from datetime import datetime, timezone
 from pathlib import Path
 
+import uvicorn
 from mcp.server.fastmcp import FastMCP
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -23,6 +24,7 @@ DAILY_LIMITS = {
     "long_videos": 2,
     "shorts": 1,
 }
+
 
 def read_agent_file(filename):
     path = BASE_DIR / "agents" / filename
@@ -46,7 +48,7 @@ def system_status() -> dict:
 
 @mcp.tool()
 def get_agent_instructions(agent: str) -> str:
-    """Read instructions for one of the three production agents."""
+    """Read instructions for one production agent."""
     files = {
         "researcher": "researcher.md",
         "video_producer": "video_producer.md",
@@ -61,7 +63,7 @@ def get_agent_instructions(agent: str) -> str:
 
 @mcp.tool()
 def get_manager_instructions() -> str:
-    """Read the Master Manager instructions."""
+    """Read Master Manager instructions."""
     return read_agent_file("manager.md")
 
 
@@ -93,6 +95,48 @@ def start_production(topic: str) -> dict:
     }
 
 
+def protect_with_api_key(application):
+    async def secured_app(scope, receive, send):
+        if scope["type"] == "http":
+            headers = dict(scope.get("headers", []))
+            expected_key = os.environ.get("MCP_API_KEY")
+
+            if not expected_key:
+                status = 503
+                message = b'{"error":"Server authentication is not configured"}'
+            else:
+                supplied = headers.get(b"authorization", b"").decode("latin-1")
+                expected = f"Bearer {expected_key}"
+
+                if hmac.compare_digest(supplied, expected):
+                    await application(scope, receive, send)
+                    return
+
+                status = 401
+                message = b'{"error":"Unauthorized"}'
+
+            await send({
+                "type": "http.response.start",
+                "status": status,
+                "headers": [(b"content-type", b"application/json")],
+            })
+            await send({
+                "type": "http.response.body",
+                "body": message,
+            })
+            return
+
+        await application(scope, receive, send)
+
+    return secured_app
+
+
+app = protect_with_api_key(mcp.streamable_http_app())
+
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "10000")),
+    )

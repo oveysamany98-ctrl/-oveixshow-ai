@@ -21,8 +21,15 @@ AGENTS = {
 }
 
 DAILY_LIMITS = {
-    "long_videos": 2,
-    "shorts": 1,
+    "long_videos": {
+        "minimum": 2,
+        "maximum": 3,
+    },
+    "shorts": {
+        "minimum": 2,
+        "maximum": 2,
+    },
+    "shorts_source": "Selected highlights from daily long videos",
 }
 
 

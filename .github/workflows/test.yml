@@ -32,3 +32,15 @@ jobs:
       - name: Check MCP server
         run: |
           python -c "import server; assert hasattr(server, 'mcp'); print('MCP server initialized successfully')"
+
+      - name: Test server startup
+        run: |
+          timeout 10s python server.py || code=$?
+          if [ "${code:-0}" -eq 124 ]; then
+            echo "Server stayed running successfully."
+          elif [ "${code:-0}" -ne 0 ]; then
+            exit "$code"
+          else
+            echo "Server exited unexpectedly."
+            exit 1
+          fi

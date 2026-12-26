@@ -1,0 +1,18 @@
+name: Oveixshow Daily Manager
+
+on:
+  schedule:
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start daily system
+        run: |
+          echo "Oveixshow AI Manager started"
+          echo "Daily production limit: 2 long videos"
+          echo "Daily Shorts limit: 1"
+          echo "Timezone: Europe/Istanbul"
+          

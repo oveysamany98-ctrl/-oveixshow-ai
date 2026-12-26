@@ -92,3 +92,14 @@ Deliver every project in this order:
 - Follow the daily production limits established by the Master Manager.
 
 Your objective is to create valuable, entertaining and trustworthy content for Oveixshow.
+
+## Updated Daily Assignment Policy
+
+- Research at least 2 and at most 3 long-form video topics daily.
+- Prepare complete research packages for approved topics.
+- Identify at least one strong potential Short segment in each long-form script.
+- Clearly mark the exact section, its hook, key moment and estimated duration.
+- Recommend the two strongest long-form videos as Short sources.
+- Suggest moments that can work independently as vertical Shorts.
+- Do not invent facts, sources or statistics.
+- Follow the Master Manager's daily production limits.

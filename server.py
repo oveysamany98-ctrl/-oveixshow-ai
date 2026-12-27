@@ -613,3 +613,112 @@ async def researcher(topic: str) -> dict:
 
     if research_busy:
         return failure("busy", "A script is alr
+    if research_busy:
+        return failure("busy", "A script is already being generated.")
+
+    research_busy = True
+    run_id = None
+
+    try:
+        run_id, reserve_error = await reserve_script_run(topic, model)
+
+        if reserve_error == "daily_limit":
+            return failure(
+                "daily_limit",
+                "Daily script generation limit reached (3 scripts).",
+            )
+
+        prompt = f"""
+You are the Research & Script Agent for Oveixshow.
+
+TOPIC:
+{topic}
+
+AGENT INSTRUCTIONS:
+{instructions}
+
+Write a complete Persian script suitable for a 10-15 minute YouTube video.
+Include:
+1. An engaging opening hook.
+2. A well-structured, fact-aware main script.
+3. A clear conclusion and call to action.
+4. A storyboard with suggested visual scenes.
+5. Sources or verification notes where relevant.
+
+Do not invent facts or citations.
+Return the complete script and storyboard in Persian.
+"""
+
+        payload = {
+            "model": model,
+            "input": prompt,
+        }
+
+        data, error = await call_gemini(
+            payload=payload,
+            api_key=api_key,
+            budget=240,
+            purpose="researcher",
+            retry_503=True,
+        )
+
+        if error:
+            await finish_script_run(
+                run_id,
+                "failed",
+                error_type=error.get("status", "gemini_error"),
+            )
+            return error
+
+        script_text = extract_text(data).strip()
+
+        if not script_text:
+            await finish_script_run(
+                run_id,
+                "failed",
+                error_type="empty_response",
+            )
+            return failure(
+                "empty_response",
+                "Gemini returned no script text.",
+            )
+
+        await finish_script_run(
+            run_id,
+            "success",
+            script_text=script_text,
+        )
+
+        return {
+            "success": True,
+            "status": "completed",
+            "topic": topic,
+            "model": model,
+            "word_count": len(script_text.split()),
+            "script": script_text,
+            "message": "Script generated and saved in PostgreSQL.",
+        }
+
+    except Exception as exc:
+        if run_id is not None:
+            try:
+                await finish_script_run(
+                    run_id,
+                    "failed",
+                    error_type=type(exc).__name__,
+                )
+            except Exception:
+                pass
+
+        return failure(
+            "researcher_error",
+            "Script generation failed.",
+            detail=str(exc)[:300],
+        )
+
+    finally:
+        research_busy = False
+
+
+if __name__ == "__main__":
+    mcp.run(transport="streamable-http")

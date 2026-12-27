@@ -38,6 +38,6 @@ Google currently documents a separate daily quota bucket for `search.list` and a
 
 
 - Durable grouping/order of multiple user-uploaded clips into a single reaction job.
-- Creator-style analysis and original virtual-host performance planning.
-- Final AI video editing and rendering pipeline.
-- Voice identity provider and fixed voice ID for the virtual host.
+- Automated creator-style analysis and source-to-original-script generation. The canonical virtual-host continuity spec is now injected into live researcher and video-producer agent instructions, with regression tests.
+- Final AI video editing and rendering pipeline. The current server still reports that the production engine is not connected.
+- Voice identity provider and fixed voice ID for the virtual host. The voice lock is specified, but a persistent provider/voice ID has not been configured.

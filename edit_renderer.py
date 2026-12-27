@@ -1,0 +1,102 @@
+"""Low-memory FFmpeg renderer for validated user-owned clip edit plans."""
+from __future__ import annotations
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+class EditRenderError(RuntimeError):
+    """Raised when an edit plan cannot be rendered safely."""
+
+def _safe_output_name(value: str) -> str:
+    name = Path(str(value or "oveixshow_edit.mp4")).name[:100]
+    if not name.lower().endswith(".mp4"):
+        name += ".mp4"
+    if not re.fullmatch(r"[A-Za-z0-9_.\-\u0600-\u06FF ]+\.mp4", name):
+        raise EditRenderError("Output name contains unsupported characters.")
+    return name
+
+def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
+                          start_seconds: float, end_seconds: float,
+                          aspect_ratio: str) -> list[str]:
+    """Build one bounded, single-input segment render command."""
+    start, end = float(start_seconds), float(end_seconds)
+    if aspect_ratio not in {"16:9", "9:16"}:
+        raise EditRenderError("Aspect ratio must be 16:9 or 9:16.")
+    if start < 0 or end <= start or end - start > 1800:
+        raise EditRenderError("Segment timing is outside allowed bounds.")
+    width, height = (1280, 720) if aspect_ratio == "16:9" else (720, 1280)
+    return [
+        ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+        "-threads", "1", "-filter_threads", "1",
+        "-ss", f"{start:.3f}", "-i", str(source_path),
+        "-t", f"{end - start:.3f}",
+        "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+               f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p",
+        "-map", "0:v:0", "-an", "-c:v", "libx264",
+        "-preset", "ultrafast", "-crf", "26", "-threads", "1",
+        "-pix_fmt", "yuv420p", "-r", "30", "-movflags", "+faststart",
+        str(output_path),
+    ]
+
+def build_concat_command(ffmpeg: str, concat_list: str, output_path: str) -> list[str]:
+    """Join identically normalized segments without another encode."""
+    return [
+        ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+        "-threads", "1", "-f", "concat", "-safe", "0",
+        "-i", str(concat_list), "-map", "0:v:0", "-an",
+        "-c", "copy", "-movflags", "+faststart", str(output_path),
+    ]
+
+def render_edit_plan(ffmpeg: str, source_paths: list[str],
+                     edit_plan: dict[str, Any], workdir: str,
+                     output_name: str = "oveixshow_edit.mp4") -> dict[str, Any]:
+    """Render ordered segments from a locally validated edit plan.
+
+    source_paths must use the same order as the clips passed to the validator.
+    This function never downloads media and deliberately renders silent video.
+    """
+    segments = edit_plan.get("segments")
+    if not source_paths or not isinstance(segments, list) or not segments:
+        raise EditRenderError("Source files and a non-empty edit plan are required.")
+    if len(source_paths) > 40 or len(segments) > 100:
+        raise EditRenderError("Edit plan exceeds the supported clip or segment count.")
+    aspect = edit_plan.get("target_aspect_ratio")
+    if aspect not in {"16:9", "9:16"}:
+        raise EditRenderError("Unsupported target aspect ratio.")
+    work = Path(workdir)
+    work.mkdir(parents=True, exist_ok=True)
+    rendered, total_duration = [], 0.0
+    for index, segment in enumerate(segments):
+        clip_index = segment.get("clip_index")
+        if not isinstance(clip_index, int) or isinstance(clip_index, bool) or not 0 <= clip_index < len(source_paths):
+            raise EditRenderError(f"Segment {index + 1} references an unknown source clip.")
+        start, end = float(segment.get("start_seconds", -1)), float(segment.get("end_seconds", 0))
+        if start < 0 or end <= start or end - start > 1800:
+            raise EditRenderError(f"Segment {index + 1} has invalid timing.")
+        source = Path(source_paths[clip_index])
+        if not source.is_file() or source.stat().st_size == 0:
+            raise EditRenderError(f"Source clip {clip_index + 1} is missing or empty.")
+        target = work / f"edit_segment_{index:03d}.mp4"
+        command = build_segment_command(ffmpeg, str(source), str(target), start, end, aspect)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
+        if result.returncode != 0 or not target.is_file() or target.stat().st_size == 0:
+            raise EditRenderError(f"FFmpeg failed on edit segment {index + 1}: {(result.stderr or '')[-800:]}")
+        rendered.append(target)
+        total_duration += end - start
+    concat_file = work / "edit_concat_list.txt"
+    concat_file.write_text("".join(f"file '{p.as_posix()}'\\n" for p in rendered), encoding="utf-8")
+    safe_name = _safe_output_name(output_name)
+    output = work / safe_name
+    result = subprocess.run(build_concat_command(ffmpeg, str(concat_file), str(output)),
+                            capture_output=True, text=True, timeout=900, check=False)
+    if result.returncode != 0 or not output.is_file() or output.stat().st_size == 0:
+        raise EditRenderError(f"FFmpeg could not join rendered segments: {(result.stderr or '')[-800:]}")
+    return {
+        "success": True, "output_path": str(output), "file_name": safe_name,
+        "file_size": output.stat().st_size, "segment_count": len(rendered),
+        "source_clip_count": len({int(item["clip_index"]) for item in segments}),
+        "duration_seconds": round(total_duration, 3),
+        "resolution": "1280x720" if aspect == "16:9" else "720x1280",
+        "frame_rate": 30, "audio": "none",
+    }

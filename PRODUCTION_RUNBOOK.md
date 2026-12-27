@@ -108,3 +108,7 @@ These commands are included in the development branch but are not live until the
 6. Open and review the output on a phone. Subtitle track appearance depends on the playback app; it is not burned into the image.
 
 Background processing runs inside the Render service process. If the service restarts or sleeps during a long task, the in-memory task can be interrupted; this is not yet a durable worker queue. Do not restart or redeploy while a job is running. These commands do not generate narration or subtitle timing, add background music, or publish to YouTube.
+
+## Persistent media processing queue (development branch)
+
+`/assemble` and `/mux` now insert requests into the PostgreSQL table `media_processing_tasks`. The Render process starts one queue worker on application startup. The worker claims one task at a time with `FOR UPDATE SKIP LOCKED`, stores status/results/errors, and sends the owner a Telegram message when processing ends. `/queue` shows the latest 20 requests. Each task gets at most two attempts. A task left in `running` after a process interruption is eligible for recovery after 60 minutes; recovery is checked periodically. This queue survives app restarts because the task record is in Postgres, but it is not an independent worker service and should be treated as a single-Render-instance MVP. Do not merge/deploy until CI passes and an end-to-end test with R2 media has been run.

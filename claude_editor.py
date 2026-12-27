@@ -165,7 +165,7 @@ async def create_edit_plan(
         ]
         if not text_blocks:
             raise ClaudeEditorError("Claude returned no edit-plan content.")
-        raw_plan = json.loads("\\n".join(text_blocks))
+        raw_plan = json.loads("\n".join(text_blocks))
         return validate_edit_plan(raw_plan, safe_clips)
     except ClaudeEditorError:
         raise

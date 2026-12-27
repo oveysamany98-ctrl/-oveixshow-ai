@@ -1214,31 +1214,42 @@ document.getElementById('send').onclick=async()=>{
  if(!f){status.textContent='ابتدا فایل را انتخاب کن.';return}
  if(f.size>2*1024*1024*1024){status.textContent='حجم فایل بیشتر از ۲ گیگابایت است.';return}
  const type=f.type||'application/octet-stream';
+ let stage='آماده‌سازی لینک آپلود';
  try{
   status.textContent='در حال آماده‌سازی آپلود...';
   const p=await fetch('/media/presign',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,name:f.name,size:f.size,content_type:type})});
-  const d=await p.json(); if(!p.ok)throw new Error(d.error||'خطا در آماده‌سازی');
-  status.textContent='در حال ارسال فایل...';
+  let d={}; try{d=await p.json()}catch(_){}
+  if(!p.ok)throw new Error(d.error||'سرور لینک آپلود نساخت (HTTP '+p.status+')');
+  stage='ارسال مستقیم فایل به Backblaze B2';
+  status.textContent='لینک آماده شد؛ در حال اتصال به فضای ابری...';
   await new Promise((resolve,reject)=>{
    const xhr=new XMLHttpRequest();
-   xhr.open('PUT',d.upload_url);
+   xhr.open('PUT',d.upload_url,true);
+   xhr.timeout=15*60*1000;
    xhr.setRequestHeader('Content-Type',type);
    xhr.upload.onprogress=(event)=>{
     if(event.lengthComputable){
      const percent=Math.round((event.loaded/event.total)*100);
      bar.value=percent;
-     status.textContent='در حال ارسال فایل... '+percent+'٪';
+     status.textContent='در حال ارسال فایل به فضای ابری... '+percent+'٪';
     }
    };
-   xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(new Error('ذخیره فایل در فضای ابری ناموفق بود؛ تنظیم CORS سطل B2 را بررسی کن.'));
-   xhr.onerror=()=>reject(new Error('ارتباط هنگام آپلود قطع شد؛ لینک تازه از ربات بگیر و دوباره تلاش کن.'));
+   xhr.onload=()=>{
+    if(xhr.status>=200&&xhr.status<300)resolve();
+    else reject(new Error('B2 پاسخ خطا داد: HTTP '+xhr.status+' '+(xhr.responseText||xhr.statusText||'').slice(0,240)));
+   };
+   xhr.onerror=()=>reject(new Error('مرورگر نتوانست به B2 وصل شود. احتمالاً CORS، اینترنت، DNS یا TLS است؛ این خطا قبل از تأیید پاسخ سرور رخ داد.'));
+   xhr.ontimeout=()=>reject(new Error('زمان ارسال به B2 تمام شد؛ اتصال اینترنت را بررسی کن و لینک تازه بگیر.'));
    xhr.onabort=()=>reject(new Error('آپلود لغو شد.'));
    xhr.send(f);
   });
+  stage='ثبت فایل آپلودشده در سامانه';
+  status.textContent='فایل به فضای ابری رسید؛ در حال ثبت در ربات...';
   const done=await fetch('/media/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,key:d.key,name:f.name,size:f.size,content_type:type})});
-  const result=await done.json(); if(!done.ok)throw new Error(result.error||'ثبت فایل ناموفق بود');
+  let result={}; try{result=await done.json()}catch(_){}
+  if(!done.ok)throw new Error(result.error||'ثبت فایل ناموفق بود (HTTP '+done.status+')');
   bar.value=100;status.textContent='فایل با موفقیت دریافت شد. می‌توانی به تلگرام برگردی. ✅';
- }catch(e){status.textContent=e.message}
+ }catch(e){console.error('Oveixshow upload failure at '+stage,e);status.textContent='مرحله ناموفق: '+stage+' — '+(e.message||'خطای ناشناخته')}
 };
 </script></html>"""
     return HTMLResponse(page)

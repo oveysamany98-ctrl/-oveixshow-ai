@@ -29,8 +29,8 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Direct persistence of small Telegram uploads to R2.
 - Media metadata registration and automatic creation of a production queue job.
 - Controlled job stages with transition validation and event history.
-- Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/create <topic>`, `/scripts`, and `/script <id>` (daily scripts, queue stages, and Gemini usage).
-- MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds a narration track and optional selectable SRT subtitle track to an assembled MP4; no background music).
+- Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]` (phone-first media intake and rough-cut/narration assembly).
+- MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds a narration track and optional selectable SRT subtitle track to an assembled MP4; no background music). Telegram also exposes these two assembly operations through `/assemble` and `/mux`.
 - R2 setup guide: [R2_SETUP.md](R2_SETUP.md).
 
 ## Not implemented yet

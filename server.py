@@ -1086,7 +1086,7 @@ if __name__ == "__main__":
     recover_abandoned_script_runs_sync()
     starlette_app = mcp.streamable_http_app()
     starlette_app.router.routes.append(Route("/telegram/webhook", telegram_webhook, methods=["POST"]))
-    starlette_app.router.on_startup.append(register_telegram_webhook)
+    asyncio.run(register_telegram_webhook())
     app = MCPAPIKeyMiddleware(starlette_app)
 
 

@@ -85,7 +85,7 @@ Your objective is to maximize the quality and discoverability of Oveixshow video
 ## Updated Daily SEO Policy
 
 ### Daily SEO Targets
-- Prepare SEO packages for 2–3 long-form videos.
+- Prepare SEO packages for up to 2 long-form videos.
 - Prepare SEO packages for exactly 2 Shorts.
 
 ### Long Videos
@@ -107,7 +107,7 @@ For each of the two Shorts prepare:
 
 ### Shorts Content Rules
 
-Each Short must come from a different approved long-form video.
+Each Short must come from approved long-form video content created that day; both Shorts may come from the same or different long videos.
 
 The title, description and hashtags must accurately represent the extracted segment.
 

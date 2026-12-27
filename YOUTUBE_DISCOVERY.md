@@ -24,12 +24,12 @@ The client fails closed with a clear message when the key is missing. It does no
 
 ## Telegram workflow
 
-1. Tap **ترندهای یوتیوب** or **جستجوی یوتیوب**.
-2. For keyword search, send `جستجوی یوتیوب: موضوع`.
-3. Tap a result to save it as a source, or send a direct `ویدیو:` / `کانال:` reference.
-4. Review saved sources using **منابع الهام ذخیره‌شده**.
-5. Future stages will analyze source structure/style, accept and group the user's own clips, generate an original Persian reaction/try-not-to-laugh/review script, and send the result to a real editing pipeline.
-
+1. Use Persian inline buttons for every menu, selection, analysis, and navigation action; the user never needs to type slash commands.
+2. Tap **جستجوی یوتیوب** and send the requested topic as ordinary text (for example: `چالش خنده‌دار`).
+3. Tap a result to save it as a source, or send a direct video/channel link or name when the bot requests one.
+4. Open **منابع الهام ذخیره‌شده** and tap the analysis button beside a source; IDs and internal routes are handled by the bot.
+5. YouTube result keyboards provide inline navigation to trends, another search, saved sources, and the main menu.
+6. Future stages will analyze source structure/style, accept and group the user's own clips, generate an original Persian reaction/try-not-to-laugh/review script, and send the result to a real editing pipeline.
 ## Quota and caching
 
 Google currently documents a separate daily quota bucket for `search.list` and a default 100 calls/day for that method; most other read/list methods typically cost one unit in the shared quota pool. Avoid repeated polling and cache recent discovery results. Consult the current Google quota page before scaling usage.

@@ -87,20 +87,16 @@ jobs:
             exit 1
           fi
 
-          auth_response=$(curl --silent --show-error --write-out "\\n%{http_code}" \
+          auth_status=$(curl --silent --show-error --output mcp-response.txt --write-out "%{http_code}" \
             -X POST http://127.0.0.1:10000/mcp \
             -H "x-api-key: ci-test-key" \
             -H "Accept: application/json, text/event-stream" \
             -H "Content-Type: application/json" \
             --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"oveixshow-ci","version":"1.0.0"}}}')
-          auth_status="${auth_response##*
-\\n'}"
-          auth_body="${auth_response%
-\\n'*}"
-          if [ "$auth_status" != "200" ] || ! grep -Eq '"(serverInfo|protocolVersion)"' <<< "$auth_body"; then
+          if [ "$auth_status" != "200" ] || ! grep -Eq '"(serverInfo|protocolVersion)"' mcp-response.txt; then
             cat server.log
             echo "MCP initialize failed; expected HTTP 200 and a protocol initialization response, got HTTP $auth_status."
-            printf '%s\\n' "$auth_body"
+            cat mcp-response.txt
             exit 1
           fi
 

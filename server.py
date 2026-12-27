@@ -2219,7 +2219,7 @@ async def telegram_webhook(request: Request):
             await telegram_send(chat_id, "این ربات خصوصی است و دسترسی شما تأیید نشده است.")
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/start") or (message.get("text") or "") == "menu_home":
-            await telegram_send_menu(chat_id, "سلام! 👋\\nبه مرکز فرماندهی Oveixshow خوش آمدی.\\nاز دکمه‌های شیشه‌ای زیر برای مدیریت تولید محتوا استفاده کن.")
+            await telegram_send_menu(chat_id, "سلام! 👋\nبه مرکز فرماندهی Oveixshow خوش آمدی.\nاز دکمه‌های شیشه‌ای زیر برای مدیریت تولید محتوا استفاده کن.")
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/upload"):
             link = issue_media_upload_link(user_id, chat_id)
@@ -2228,7 +2228,7 @@ async def telegram_webhook(request: Request):
         command_text = (message.get("text") or "").strip()
         command_name = command_text.split(maxsplit=1)[0] if command_text else ""
         menu_actions = {
-            "menu_create": ("ساخت ویدیو 🎬", "موضوع ویدیوی موردنظرت را این‌طور بفرست: «ساخت موضوع: داستان عجیب ...»\\nیا از دکمه «پیشنهاد موضوع» استفاده کن."),
+            "menu_create": ("ساخت ویدیو 🎬", "موضوع ویدیوی موردنظرت را این‌طور بفرست: «ساخت موضوع: داستان عجیب ...»\nیا از دکمه «پیشنهاد موضوع» استفاده کن."),
             "menu_ideas": ("پیشنهاد موضوع 💡", None),
             "menu_auto": ("تولید خودکار 🤖", None),
             "menu_scripts": ("فهرست اسکریپت‌ها 📚", None),
@@ -2322,19 +2322,19 @@ async def telegram_webhook(request: Request):
         if (command_name == "/help" or command_name == "menu_help"):
             await telegram_send_menu(
                 chat_id,
-                "راهنمای سریع Oveixshow 🧩\\n\\n"
-                "🎬 ساخت ویدیو: موضوع را با عبارت «ساخت موضوع: ...» بفرست.\\n"
-                "💡 پیشنهاد موضوع: دریافت ۸ ایده فارسی.\\n"
-                "🤖 تولید خودکار: انتخاب موضوع و ساخت اسکریپت.\\n"
-                "📚 اسکریپت‌ها: مشاهده نوشته‌های ذخیره‌شده.\\n"
-                "📊 وضعیت تولید: بررسی صف پردازش.\\n"
-                "📤 ارسال فایل: دریافت پیوند امن آپلود.\\n\\n"
+                "راهنمای سریع Oveixshow 🧩\n\n"
+                "🎬 ساخت ویدیو: موضوع را با عبارت «ساخت موضوع: ...» بفرست.\n"
+                "💡 پیشنهاد موضوع: دریافت ۸ ایده فارسی.\n"
+                "🤖 تولید خودکار: انتخاب موضوع و ساخت اسکریپت.\n"
+                "📚 اسکریپت‌ها: مشاهده نوشته‌های ذخیره‌شده.\n"
+                "📊 وضعیت تولید: بررسی صف پردازش.\n"
+                "📤 ارسال فایل: دریافت پیوند امن آپلود.\n\n"
                 "همه کارها از دکمه‌های پایین انجام می‌شوند؛ نیازی به حفظ دستورهای انگلیسی نیست."
             )
             return JSONResponse({"ok": True})
         if command_name == "/upload":
             link = issue_media_upload_link(user_id, chat_id)
-            await telegram_send_menu(chat_id, "پیوند امن ارسال فایل (اعتبار ۳۰ دقیقه):\\n" + link)
+            await telegram_send_menu(chat_id, "پیوند امن ارسال فایل (اعتبار ۳۰ دقیقه):\n" + link)
             return JSONResponse({"ok": True})
         if command_name == "/auto":
             await telegram_send_menu(chat_id, "حالت خودکار فعال شد: ایده‌سازی، انتخاب بهترین موضوع و ساخت اسکریپت. این فرایند چند درخواست هوش مصنوعی مصرف می‌کند و ترند زنده را تأیید نمی‌کند.")
@@ -2363,7 +2363,7 @@ async def telegram_webhook(request: Request):
                 script_id = result.get("script_id")
                 await telegram_send(
                     chat_id,
-                    f"اسکریپت و بسته تولید ذخیره شد. شناسه: {script_id}\\nبرای دیدن نوشته‌های ذخیره‌شده، دکمه «اسکریپت‌ها» را بزن.",
+                    f"اسکریپت و بسته تولید ذخیره شد. شناسه: {script_id}\nبرای دیدن نوشته‌های ذخیره‌شده، دکمه «اسکریپت‌ها» را بزن.",
                 )
             else:
                 await telegram_send_menu(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))

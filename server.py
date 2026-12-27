@@ -1412,6 +1412,56 @@ async def telegram_webhook(request: Request):
             link = issue_media_upload_link(user_id, chat_id)
             await telegram_send(chat_id, "لینک امن و یک‌بارمصرف آپلود (اعتبار ۳۰ دقیقه):\n" + link)
             return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/help"):
+            await telegram_send(
+                chat_id,
+                "دستورهای ربات Oveixshow:\n"
+                "/upload — دریافت لینک امن برای فایل‌های حجیم\n"
+                "/status — وضعیت صف تولید\n"
+                "/jobs — پنج پرونده اخیر\n"
+                "/help — راهنما\n"
+                "فایل ویدیو را هم می‌توانی مستقیم ارسال کنی.",
+            )
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/status"):
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT status, COUNT(*) AS total FROM production_jobs GROUP BY status ORDER BY status"
+                    )
+                    counts = cur.fetchall()
+            labels = {
+                "received": "دریافت‌شده",
+                "reviewed": "بررسی‌شده",
+                "ready_for_production": "آماده تولید",
+                "in_production": "در حال تولید",
+                "quality_check": "کنترل کیفیت",
+                "ready_for_delivery": "آماده تحویل",
+                "delivered": "تحویل‌شده",
+                "failed": "نیازمند بررسی",
+            }
+            lines = [f"{labels.get(row['status'], row['status'])}: {row['total']}" for row in counts]
+            await telegram_send(chat_id, "وضعیت صف تولید Oveixshow:\n" + ("\n".join(lines) if lines else "هنوز پرونده‌ای ثبت نشده است."))
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/jobs"):
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT j.id, j.status, m.file_name
+                           FROM production_jobs j
+                           JOIN media_objects m ON m.id=j.media_object_id
+                           ORDER BY j.created_at DESC LIMIT 5"""
+                    )
+                    jobs = cur.fetchall()
+            labels = {
+                "received": "دریافت‌شده", "reviewed": "بررسی‌شده",
+                "ready_for_production": "آماده تولید", "in_production": "در حال تولید",
+                "quality_check": "کنترل کیفیت", "ready_for_delivery": "آماده تحویل",
+                "delivered": "تحویل‌شده", "failed": "نیازمند بررسی",
+            }
+            lines = [f"#{row['id']} — {row['file_name']} — {labels.get(row['status'], row['status'])}" for row in jobs]
+            await telegram_send(chat_id, "پنج پرونده اخیر:\n" + ("\n".join(lines) if lines else "هنوز پرونده‌ای ثبت نشده است."))
+            return JSONResponse({"ok": True})
         media = message.get("video") or message.get("document")
         if media:
             file_id = media.get("file_id")

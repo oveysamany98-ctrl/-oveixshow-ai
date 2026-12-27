@@ -1,8 +1,10 @@
+
 import os
 import hmac
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
 import uvicorn
 from mcp.server.fastmcp import FastMCP
 
@@ -21,14 +23,8 @@ AGENTS = {
 }
 
 DAILY_LIMITS = {
-    "long_videos": {
-        "minimum": 2,
-        "maximum": 3,
-    },
-    "shorts": {
-        "minimum": 2,
-        "maximum": 2,
-    },
+    "long_videos": {"minimum": 2, "maximum": 3},
+    "shorts": {"minimum": 2, "maximum": 2},
     "shorts_source": "Selected highlights from daily long videos",
 }
 
@@ -48,7 +44,7 @@ def system_status() -> dict:
         "manager": "online",
         "agents": AGENTS,
         "daily_limits": DAILY_LIMITS,
-        "execution_status": "Initial MCP server; agents are not yet connected.",
+        "execution_status": "Gemini connection test available; production engine not connected.",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -100,6 +96,99 @@ def start_production(topic: str) -> dict:
         "topic": topic,
         "message": "Production engine is not connected. No video was generated.",
     }
+
+
+@mcp.tool()
+async def test_gemini_connection() -> dict:
+    """Send one tiny test request to Gemini. Does not start video production."""
+    api_key = os.environ.get("GEMINI_API_KEY")
+
+    if not api_key:
+        return {
+            "success": False,
+            "status": "missing_key",
+            "message": "GEMINI_API_KEY is not configured on the server.",
+        }
+
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+
+    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+
+    payload = {
+        "model": model,
+        "input": "Reply with exactly: OVEIXSHOW_OK",
+        "store": False,
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                url,
+                headers={
+                    "x-goog-api-key": api_key,
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+            )
+
+        if response.status_code == 429:
+            return {
+                "success": False,
+                "status": "quota_or_rate_limit",
+                "message": "Gemini free quota or rate limit reached. No paid fallback was attempted.",
+            }
+
+        if response.status_code in (401, 403):
+            return {
+                "success": False,
+                "status": "authentication_or_access_error",
+                "message": "Gemini rejected the key or this project does not have access.",
+            }
+
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "status": "api_error",
+                "http_status": response.status_code,
+                "message": "Gemini returned an error. Check model access and API settings.",
+            }
+
+        data = response.json()
+        output_text = ""
+
+        for step in data.get("steps", []):
+            for item in step.get("content", []):
+                if item.get("type") == "text":
+                    output_text += item.get("text", "")
+
+        return {
+            "success": True,
+            "status": "connected",
+            "model": data.get("model", model),
+            "response": output_text[:200],
+            "message": "Gemini connection test completed. No video production was started.",
+        }
+
+    except httpx.TimeoutException:
+        return {
+            "success": False,
+            "status": "timeout",
+            "message": "Gemini did not respond within 30 seconds.",
+        }
+
+    except httpx.RequestError:
+        return {
+            "success": False,
+            "status": "connection_error",
+            "message": "Could not connect to Gemini. Check server network access.",
+        }
+
+    except Exception:
+        return {
+            "success": False,
+            "status": "unexpected_error",
+            "message": "An unexpected error occurred during the connection test.",
+        }
 
 
 def protect_with_api_key(application):

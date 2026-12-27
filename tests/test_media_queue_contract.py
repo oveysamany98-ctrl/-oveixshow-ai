@@ -47,6 +47,41 @@ class MediaQueueContractTest(unittest.TestCase):
                 with conn.cursor() as cur:
                     cur.execute("DELETE FROM media_processing_tasks WHERE id=%s", (task_id,))
 
+    def test_stale_task_recovery_and_attempt_limit(self):
+        server.ensure_schema_sync()
+        first_id = server.enqueue_media_task_sync("assemble", {"media_ids": [1]}, 987654322, 987654322)
+        second_id = server.enqueue_media_task_sync("mux", {"video_media_id": 1, "narration_media_id": 2}, 987654322, 987654322)
+        try:
+            with server.connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """UPDATE media_processing_tasks
+                           SET status='running', attempts=1, locked_at=NOW() - INTERVAL '2 hours'
+                           WHERE id=%s""",
+                        (first_id,),
+                    )
+                    cur.execute(
+                        """UPDATE media_processing_tasks
+                           SET status='running', attempts=max_attempts, locked_at=NOW() - INTERVAL '2 hours'
+                           WHERE id=%s""",
+                        (second_id,),
+                    )
+            recovered = server.recover_stale_media_tasks_sync()
+            self.assertGreaterEqual(recovered, 2)
+            with server.connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, status FROM media_processing_tasks WHERE id IN (%s, %s)",
+                        (first_id, second_id),
+                    )
+                    statuses = {row["id"]: row["status"] for row in cur.fetchall()}
+            self.assertEqual(statuses[first_id], "queued")
+            self.assertEqual(statuses[second_id], "failed")
+        finally:
+            with server.connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM media_processing_tasks WHERE id IN (%s, %s)", (first_id, second_id))
+
     def test_persistent_queue_commands_exist(self):
         import inspect
         source = inspect.getsource(server.telegram_webhook)

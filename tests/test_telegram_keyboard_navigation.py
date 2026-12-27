@@ -46,6 +46,14 @@ class TelegramInlineNavigationTests(unittest.TestCase):
             self.assertIn(f'"{category}"', source)
         self.assertIn('command_name.startswith("ytcat:")', source)
 
+    def test_script_creation_offers_storyboard_and_visual_prompts(self):
+        source = SERVER_PATH.read_text(encoding="utf-8")
+        self.assertIn('callback_data": f"script_storyboard:{script_id}"', source)
+        self.assertIn('callback_data": f"script_visuals:{script_id}"', source)
+        self.assertIn('command_name.startswith("script_visuals:")', source)
+        self.assertIn('if command_name == "/visuals":', source)
+        self.assertIn('"[VISUAL_BRIEFS_BEGIN]", "[VISUAL_BRIEFS_END]"', source)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1531,10 +1531,10 @@ def mux_narration_and_subtitles(
             audio_duration = duration_seconds(audio_path)
             if video_duration is None or audio_duration is None:
                 return failure("duration_probe_failed", "FFmpeg could not read the video or narration duration.")
-            if audio_duration < video_duration - 1.0:
+            if audio_duration < video_duration - 0.25:
                 return failure(
                     "narration_too_short",
-                    "Narration is shorter than the video. Extend narration or shorten the video before muxing.",
+                    "Narration is more than 0.25 seconds shorter than the video. Extend narration or shorten the video before muxing.",
                     video_duration_seconds=round(video_duration, 2),
                     narration_duration_seconds=round(audio_duration, 2),
                 )

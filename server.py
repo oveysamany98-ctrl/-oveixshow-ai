@@ -1347,10 +1347,11 @@ def telegram_main_keyboard():
                 {"text": "🎞 مجموعه کلیپ‌ها", "callback_data": "clip_start"},
             ],
             [
+                {"text": "🎭 دسته‌بندی محتوا", "callback_data": "yt_categories"},
                 {"text": "🔥 ترندهای یوتیوب", "callback_data": "yt_trends"},
-                {"text": "🔎 جستجوی یوتیوب", "callback_data": "yt_search"},
             ],
             [
+                {"text": "🔎 جستجوی یوتیوب", "callback_data": "yt_search"},
                 {"text": "📌 منابع الهام ذخیره‌شده", "callback_data": "yt_sources"},
             ],
             [
@@ -2970,6 +2971,63 @@ async def telegram_webhook(request: Request):
                 else:
                     detail = f"خواندن تنظیمات CORS ناموفق بود ({code or type(exc).__name__})."
                 await telegram_send(chat_id, "بررسی CORS انجام نشد: " + detail)
+            return JSONResponse({"ok": True})
+        if command_name in {"yt_categories", "menu_categories"}:
+            categories = [
+                ("😂 طنز و سعی کن نخندی", "funny"),
+                ("📚 آموزشی و دانستنی", "educational"),
+                ("🧩 معماها و حل‌نشده‌ها", "unsolved"),
+                ("👻 ترسناک و رازآلود", "scary"),
+                ("🔍 رازها و حقایق عجیب", "mystery"),
+                ("😱 اتفاقات واقعی و شوکه‌کننده", "real_events"),
+                ("🧪 علم و آزمایش", "science"),
+                ("🎯 چالش و سرگرمی", "challenge"),
+                ("🕵️ پرونده‌ها و داستان‌های واقعی", "stories"),
+                ("🌍 مستند و تاریخ", "documentary"),
+                ("🎮 بازی و واکنش", "gaming"),
+            ]
+            rows = [
+                [{"text": label, "callback_data": f"ytcat:{key}"}]
+                for label, key in categories
+            ]
+            rows.append([{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}])
+            await telegram_send(
+                chat_id,
+                "🎭 دسته محتوای موردنظرت را انتخاب کن. ربات ویدیوهای مرتبط یوتیوب را برای الهام‌گیری پیدا می‌کند؛ محتوای دیگران کپی نمی‌شود.",
+                reply_markup={"inline_keyboard": rows},
+            )
+            return JSONResponse({"ok": True})
+        if command_name.startswith("ytcat:"):
+            category_queries = {
+                "funny": ("طنز خنده دار سعی کن نخندی", "😂 ویدیوهای طنز و سعی کن نخندی"),
+                "educational": ("آموزشی دانستنی های جالب", "📚 ویدیوهای آموزشی و دانستنی"),
+                "unsolved": ("معماهای حل نشده رازهای حل نشده", "🧩 معماها و موضوعات حل‌نشده"),
+                "scary": ("داستان ترسناک اتفاقات ترسناک", "👻 ویدیوهای ترسناک و رازآلود"),
+                "mystery": ("رازهای عجیب حقایق باورنکردنی", "🔍 رازها و حقایق عجیب"),
+                "real_events": ("اتفاقات واقعی عجیب جهان", "😱 اتفاقات واقعی و شوکه‌کننده"),
+                "science": ("آزمایش علمی دانستنی علمی", "🧪 علم و آزمایش"),
+                "challenge": ("چالش سرگرمی ویدیو", "🎯 چالش و سرگرمی"),
+                "stories": ("داستان واقعی پرونده عجیب", "🕵️ پرونده‌ها و داستان‌های واقعی"),
+                "documentary": ("مستند تاریخ جهان", "🌍 مستند و تاریخ"),
+                "gaming": ("گیمینگ واکنش بازی", "🎮 بازی و واکنش"),
+            }
+            category_key = command_name.split(":", 1)[1].strip()
+            selected = category_queries.get(category_key)
+            if not selected:
+                await telegram_send(chat_id, "این دسته‌بندی معتبر نیست؛ دوباره از منوی دسته‌بندی انتخاب کن.")
+                return JSONResponse({"ok": True})
+            query, title = selected
+            try:
+                videos = await search_videos(query, region="TR", order="viewCount", limit=8, days=365)
+                await telegram_send(
+                    chat_id,
+                    format_youtube_videos(videos, title + " — نتایج یوتیوب"),
+                    reply_markup=youtube_video_keyboard(videos),
+                )
+            except YouTubeConfigError:
+                await telegram_send(chat_id, "برای جستجوی زنده باید YOUTUBE_API_KEY در تنظیمات Render ثبت شده باشد؛ کلید را در تلگرام نفرست.")
+            except Exception as exc:
+                await telegram_send(chat_id, f"جستجوی این دسته انجام نشد ({type(exc).__name__}).")
             return JSONResponse({"ok": True})
         if command_name in {"yt_trends", "/trends"}:
             try:

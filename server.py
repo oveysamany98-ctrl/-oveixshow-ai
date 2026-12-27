@@ -1273,14 +1273,25 @@ async def telegram_webhook(request: Request):
             async with httpx.AsyncClient(timeout=60) as client:
                 downloaded = await client.get(TELEGRAM_API + "/file/bot" + token + "/" + path)
                 downloaded.raise_for_status()
-            folder = Path("/tmp/oveixshow_uploads")
-            folder.mkdir(parents=True, exist_ok=True)
-            local_path = folder / (uuid.uuid4().hex + Path(media.get("file_name") or "video.mp4").suffix[:10])
-            local_path.write_bytes(downloaded.content)
+            file_name = Path(str(media.get("file_name") or ("video" + Path(path).suffix))).name[:180]
+            content_type = str(media.get("mime_type") or ("video/mp4" if (message.get("video") or {}).get("file_id") else "application/octet-stream"))[:120]
+            object_key = "incoming/" + uuid.uuid4().hex + Path(file_name).suffix[:12]
+            storage, bucket = r2_storage_client()
+            storage.put_object(
+                Bucket=bucket,
+                Key=object_key,
+                Body=downloaded.content,
+                ContentType=content_type,
+            )
             with connect_db() as conn:
                 with conn.cursor() as cur:
-                    cur.execute("INSERT INTO telegram_uploads (user_id, chat_id, file_id, file_name, file_size, local_path) VALUES (%s, %s, %s, %s, %s, %s)", (user_id, chat_id, file_id, (media.get("file_name") or "video.mp4")[:255], len(downloaded.content), str(local_path)))
-            await telegram_send(chat_id, "فایل دریافت شد و در ورودی پروژه ثبت شد. ✅")
+                    cur.execute(
+                        """INSERT INTO media_objects
+                           (user_id, chat_id, object_key, file_name, file_size, content_type)
+                           VALUES (%s,%s,%s,%s,%s,%s)""",
+                        (user_id, chat_id, object_key, file_name, len(downloaded.content), content_type),
+                    )
+            await telegram_send(chat_id, "فایل دریافت شد و به‌صورت پایدار در فضای ابری پروژه ثبت شد. ✅")
             return JSONResponse({"ok": True})
         await telegram_send(chat_id, "پیامت رسید. برای ارسال ویدیو، فایل را بفرست.")
     except Exception:

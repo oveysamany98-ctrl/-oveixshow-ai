@@ -32,6 +32,20 @@ class TelegramInlineNavigationTests(unittest.TestCase):
         values = function_string_constants(self.tree, "youtube_channel_keyboard")
         self.assertTrue({"yt_sources", "menu_home"} <= values)
 
+    def test_main_menu_exposes_content_categories(self):
+        values = function_string_constants(self.tree, "telegram_main_keyboard")
+        self.assertIn("yt_categories", values)
+
+    def test_category_search_supports_multiple_content_formats(self):
+        source = SERVER_PATH.read_text(encoding="utf-8")
+        for category in (
+            "funny", "educational", "unsolved", "scary", "mystery",
+            "real_events", "science", "challenge", "stories",
+            "documentary", "gaming",
+        ):
+            self.assertIn(f'"{category}"', source)
+        self.assertIn('command_name.startswith("ytcat:")', source)
+
 
 if __name__ == "__main__":
     unittest.main()

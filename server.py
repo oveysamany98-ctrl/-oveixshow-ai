@@ -997,10 +997,16 @@ Return the complete script and storyboard in Persian.
             "success",
             script_text=script_text,
         )
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM scripts WHERE run_id=%s", (run_id,))
+                saved_row = cur.fetchone()
+        saved_script_id = saved_row["id"] if saved_row else None
 
         return {
             "success": True,
             "status": "completed",
+            "script_id": saved_script_id,
             "topic": topic,
             "model": model,
             "word_count": len(script_text.split()),
@@ -1438,6 +1444,7 @@ async def telegram_webhook(request: Request):
                 "/status — وضعیت صف تولید\n"
                 "/jobs — پنج پرونده اخیر\n"
                 "/report — گزارش روزانه تولید و مصرف API\n"
+                "/create موضوع — ساخت اسکریپت و پرامپت‌های Google Flow (با مصرف سهمیه Gemini)\n"
                 "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
                 "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
                 "/help — راهنما\n"
@@ -1446,6 +1453,22 @@ async def telegram_webhook(request: Request):
             return JSONResponse({"ok": True})
         command_text = (message.get("text") or "").strip()
         command_name = command_text.split(maxsplit=1)[0] if command_text else ""
+        if command_name == "/create":
+            parts = command_text.split(maxsplit=1)
+            if len(parts) != 2 or not parts[1].strip():
+                await telegram_send(chat_id, "موضوع را این‌طور بفرست: /create داستان عجیب یک کشف علمی")
+                return JSONResponse({"ok": True})
+            await telegram_send(chat_id, "درخواست ساخت اسکریپت ثبت شد. این کار از سهمیه روزانه Gemini استفاده می‌کند؛ لطفاً منتظر بمان.")
+            result = await researcher(parts[1].strip())
+            if result.get("success"):
+                script_id = result.get("script_id")
+                await telegram_send(
+                    chat_id,
+                    f"اسکریپت و بسته پرامپت‌ها ذخیره شد. شناسه: {script_id}\\nبرای دریافت فهرست: /scripts\\nبرای دریافت کامل: /script {script_id}",
+                )
+            else:
+                await telegram_send(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+            return JSONResponse({"ok": True})
         if command_name == "/scripts":
             with connect_db() as conn:
                 with conn.cursor() as cur:

@@ -5,6 +5,8 @@ import json
 import os
 import uuid
 import secrets
+import subprocess
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -1317,6 +1319,130 @@ def list_incoming_media(limit: int = 20) -> dict:
             "Could not list incoming media or create private download links. Check R2 configuration.",
         )
 
+
+
+@mcp.tool()
+def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixshow_rough_cut.mp4", width: int = 1920, height: int = 1080) -> dict:
+    """Create a silent MP4 rough cut by concatenating uploaded video clips in the supplied order.
+
+    This is a visual assembly step only: it does not create narration, subtitles, music,
+    Shorts, or a finished publish-ready video. Requires configured private R2 storage.
+    """
+    try:
+        ids = [int(value) for value in media_ids]
+        if not ids or len(ids) > 40 or any(value <= 0 for value in ids):
+            return failure("invalid_media_ids", "Provide between 1 and 40 valid media IDs in the required scene order.")
+        width = int(width)
+        height = int(height)
+        if width < 320 or height < 320 or width > 1920 or height > 1920 or width % 2 or height % 2:
+            return failure("invalid_dimensions", "Output dimensions must be even numbers between 320 and 1920.")
+        safe_name = Path(str(output_name)).name[:100]
+        if not safe_name.lower().endswith(".mp4"):
+            safe_name += ".mp4"
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, object_key, file_name, content_type FROM media_objects WHERE id = ANY(%s)",
+                    (ids,),
+                )
+                rows = {int(row["id"]): row for row in cur.fetchall()}
+        if any(media_id not in rows for media_id in ids):
+            return failure("media_not_found", "One or more media IDs were not found in the media library.")
+        ordered = [rows[media_id] for media_id in ids]
+        if any(not str(row["content_type"] or "").startswith("video/") for row in ordered):
+            return failure("unsupported_media", "Every selected source must be a video file.")
+        storage, bucket = r2_storage_client()
+        try:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return failure("ffmpeg_unavailable", "The bundled FFmpeg executable is unavailable in this deployment.")
+        with tempfile.TemporaryDirectory(prefix="oveixshow-") as workdir:
+            work = Path(workdir)
+            local_inputs = []
+            for index, row in enumerate(ordered):
+                local_path = work / f"scene_{index:03d}.mp4"
+                storage.download_file(bucket, row["object_key"], str(local_path))
+                if not local_path.exists() or local_path.stat().st_size == 0:
+                    return failure("download_failed", f"Could not download source clip #{row['id']} from private storage.")
+                local_inputs.append(local_path)
+            output_path = work / "rough_cut.mp4"
+            command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error"]
+            for path in local_inputs:
+                command.extend(["-i", str(path)])
+            filters = []
+            labels = []
+            for index in range(len(local_inputs)):
+                label = f"v{index}"
+                filters.append(
+                    f"[{index}:v:0]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[{label}]"
+                )
+                labels.append(f"[{label}]")
+            filters.append("".join(labels) + f"concat=n={len(local_inputs)}:v=1:a=0[outv]")
+            command.extend([
+                "-filter_complex", ";".join(filters),
+                "-map", "[outv]", "-an", "-c:v", "libx264",
+                "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
+                str(output_path),
+            ])
+            try:
+                completed = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
+            except subprocess.TimeoutExpired:
+                return failure("assembly_timeout", "Video assembly exceeded the 15-minute processing limit.")
+            if completed.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+                detail = (completed.stderr or "FFmpeg failed.")[-1200:]
+                return failure("assembly_failed", "FFmpeg could not assemble the selected clips.", detail=detail)
+            object_key = "outputs/" + uuid.uuid4().hex + ".mp4"
+            storage.upload_file(
+                str(output_path), bucket, object_key,
+                ExtraArgs={"ContentType": "video/mp4"},
+            )
+            file_size = output_path.stat().st_size
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT user_id, chat_id FROM media_objects
+                           WHERE id=%s""",
+                        (ids[0],),
+                    )
+                    owner = cur.fetchone()
+                    cur.execute(
+                        """INSERT INTO media_objects
+                           (user_id, chat_id, object_key, file_name, file_size, content_type)
+                           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        (
+                            owner["user_id"] if owner else 0,
+                            owner["chat_id"] if owner else 0,
+                            object_key, safe_name, file_size, "video/mp4",
+                        ),
+                    )
+                    output_row = cur.fetchone()
+                    cur.execute(
+                        "INSERT INTO production_jobs (media_object_id, brief, notes) VALUES (%s,%s,%s) RETURNING id",
+                        (
+                            output_row["id"],
+                            "Silent visual rough cut",
+                            "Automatically assembled from media IDs: " + ",".join(str(value) for value in ids),
+                        ),
+                    )
+                    job = cur.fetchone()
+        return {
+            "success": True,
+            "output_media_id": output_row["id"],
+            "production_job_id": job["id"],
+            "file_name": safe_name,
+            "file_size": file_size,
+            "source_media_ids_in_order": ids,
+            "resolution": f"{width}x{height}",
+            "frame_rate": 30,
+            "audio": "none",
+            "status": "received",
+            "note": "This is a silent visual rough cut, not a finished or publish-ready video. Add narration, subtitles, and licensed music, then perform quality checks.",
+        }
+    except Exception as exc:
+        return failure("assembly_error", "Video assembly failed. Check R2 configuration and source files.", detail=str(exc)[:300])
 
 
 @mcp.tool()

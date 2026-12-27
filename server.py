@@ -1735,7 +1735,6 @@ def enqueue_media_task_sync(task_type, payload, user_id, chat_id):
 
 
 def claim_media_task_sync():
-    ensure_schema_sync()
     with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -1785,7 +1784,6 @@ def finish_media_task_sync(task_id, status, result=None, error=None):
 
 
 def recover_stale_media_tasks_sync():
-    ensure_schema_sync()
     with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -1890,6 +1888,7 @@ async def media_worker_loop():
 
 async def start_media_worker():
     global media_worker_task
+    await asyncio.to_thread(ensure_schema_sync)
     await asyncio.to_thread(recover_stale_media_tasks_sync)
     if media_worker_task is None or media_worker_task.done():
         media_worker_task = asyncio.create_task(media_worker_loop())

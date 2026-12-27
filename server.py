@@ -1691,6 +1691,53 @@ def update_production_job(job_id: int, status: str, note: str = "", brief: str =
         return failure("database_error", "Could not update production job.", detail=str(exc)[:200])
 
 
+background_media_tasks = set()
+
+
+def keep_background_task(task):
+    background_media_tasks.add(task)
+    task.add_done_callback(background_media_tasks.discard)
+    return task
+
+
+async def run_telegram_assembly(chat_id, media_ids):
+    try:
+        result = await asyncio.to_thread(assemble_video_from_media, media_ids)
+        if result.get("success"):
+            await telegram_send(
+                chat_id,
+                "مونتاژ اولیه تمام شد. فایل MP4 بی‌صدا ساخته شد.\n"
+                f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
+                f"شناسه پرونده: {result.get('production_job_id')}\n"
+                f"حجم: {result.get('file_size')} بایت\n"
+                "برای افزودن نریشن و زیرنویس از دستور /mux استفاده کن. این هنوز خروجی نهایی نیست.",
+            )
+        else:
+            await telegram_send(chat_id, "مونتاژ انجام نشد: " + str(result.get("message") or result.get("status") or "خطای نامشخص"))
+    except Exception as exc:
+        await telegram_send(chat_id, "خطا در مونتاژ: " + str(exc)[:500])
+
+
+async def run_telegram_mux(chat_id, video_id, audio_id, subtitle_id=0):
+    try:
+        result = await asyncio.to_thread(
+            mux_narration_and_subtitles, video_id, audio_id, subtitle_id
+        )
+        if result.get("success"):
+            await telegram_send(
+                chat_id,
+                "ترکیب نریشن و زیرنویس تمام شد.\n"
+                f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
+                f"شناسه پرونده: {result.get('production_job_id')}\n"
+                f"مدت ویدیو: {result.get('video_duration_seconds')} ثانیه\n"
+                "موسیقی پس‌زمینه اضافه نشده؛ زیرنویس ترک قابل انتخاب است و روی تصویر حک نشده. فایل را بازبینی کن.",
+            )
+        else:
+            await telegram_send(chat_id, "ترکیب انجام نشد: " + str(result.get("message") or result.get("status") or "خطای نامشخص"))
+    except Exception as exc:
+        await telegram_send(chat_id, "خطا در ترکیب نریشن و زیرنویس: " + str(exc)[:500])
+
+
 async def telegram_webhook(request: Request):
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
     if not token:
@@ -1762,6 +1809,52 @@ async def telegram_webhook(request: Request):
                 )
             else:
                 await telegram_send(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+            return JSONResponse({"ok": True})
+        if command_name == "/media":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, file_name, content_type, file_size, created_at
+                           FROM media_objects
+                           WHERE user_id=%s AND chat_id=%s
+                           ORDER BY created_at DESC LIMIT 40""",
+                        (user_id, chat_id),
+                    )
+                    media_rows = cur.fetchall()
+            if not media_rows:
+                await telegram_send(chat_id, "هنوز فایلی ذخیره نشده است. ابتدا ویدیو، فایل نریشن یا SRT را ارسال کن.")
+            else:
+                lines = [
+                    f"#{row['id']} — {row['file_name']} — {row['content_type'] or 'نوع نامشخص'} — {row['file_size']} بایت"
+                    for row in media_rows
+                ]
+                await telegram_send_long(chat_id, "فایل‌های ذخیره‌شده (۴۰ مورد اخیر):\n" + "\n".join(lines))
+            return JSONResponse({"ok": True})
+        if command_name == "/assemble":
+            parts = command_text.split(maxsplit=1)
+            raw_ids = re.split(r"[,\s]+", parts[1].strip()) if len(parts) == 2 else []
+            if not raw_ids or any(not value.isdigit() for value in raw_ids):
+                await telegram_send(chat_id, "شناسه کلیپ‌ها را به ترتیب بفرست؛ مثال: /assemble 12,13,14")
+                return JSONResponse({"ok": True})
+            media_ids = [int(value) for value in raw_ids]
+            if not 1 <= len(media_ids) <= 40 or any(value <= 0 for value in media_ids) or len(set(media_ids)) != len(media_ids):
+                await telegram_send(chat_id, "باید بین ۱ تا ۴۰ شناسه معتبر و بدون تکرار بفرستی.")
+                return JSONResponse({"ok": True})
+            await telegram_send(chat_id, "درخواست مونتاژ ثبت شد؛ پردازش در پس‌زمینه انجام می‌شود. پس از پایان همین‌جا خبر می‌دهم.")
+            keep_background_task(asyncio.create_task(run_telegram_assembly(chat_id, media_ids)))
+            return JSONResponse({"ok": True})
+        if command_name == "/mux":
+            parts = command_text.split()
+            if len(parts) not in (3, 4) or any(not value.isdigit() for value in parts[1:]):
+                await telegram_send(chat_id, "قالب دستور: /mux شناسه_ویدیو شناسه_نریشن [شناسه_SRT]")
+                return JSONResponse({"ok": True})
+            video_id, audio_id = int(parts[1]), int(parts[2])
+            subtitle_id = int(parts[3]) if len(parts) == 4 else 0
+            if video_id <= 0 or audio_id <= 0 or (len(parts) == 4 and subtitle_id <= 0):
+                await telegram_send(chat_id, "شناسه‌ها باید عدد مثبت باشند.")
+                return JSONResponse({"ok": True})
+            await telegram_send(chat_id, "درخواست افزودن نریشن ثبت شد؛ پس از پایان نتیجه را همین‌جا می‌فرستم.")
+            keep_background_task(asyncio.create_task(run_telegram_mux(chat_id, video_id, audio_id, subtitle_id)))
             return JSONResponse({"ok": True})
         if command_name == "/scripts":
             with connect_db() as conn:

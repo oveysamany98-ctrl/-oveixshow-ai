@@ -2511,7 +2511,7 @@ async def telegram_webhook(request: Request):
                     f"اسکریپت #{saved_script['id']} — {saved_script['topic']}\n\n{saved_script['script_text']}",
                 )
             return JSONResponse({"ok": True})
-        if (message.get("text") or "").startswith("/status"):
+        if command_name == "/status" or (message.get("text") or "").startswith("/status"):
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(

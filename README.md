@@ -54,9 +54,9 @@ Existing:
 - `TELEGRAM_BOT_TOKEN`
 
 Required for durable media intake:
-- `B2_ACCOUNT_ID`
-- `B2_ACCESS_KEY_ID`
-- `B2_SECRET_ACCESS_KEY`
+- `B2_ENDPOINT_URL`
+- `B2_KEY_ID`
+- `B2_APPLICATION_KEY`
 - `B2_BUCKET_NAME`
 
 See [B2_SETUP.md](B2_SETUP.md). Never commit credentials.

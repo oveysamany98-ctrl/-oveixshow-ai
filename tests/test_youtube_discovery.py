@@ -10,6 +10,12 @@ class YouTubeDiscoveryParsingTests(unittest.TestCase):
         self.assertEqual(parse_video_id("https://youtube.com/shorts/dQw4w9WgXcQ"), "dQw4w9WgXcQ")
         self.assertIsNone(parse_video_id("https://example.com/dQw4w9WgXcQ"))
 
+    def test_canonical_channel_url(self):
+        self.assertEqual(
+            parse_channel_id_or_handle("https://www.youtube.com/channel/UC" + "b" * 22),
+            ("id", "UC" + "b" * 22),
+        )
+
     def test_channel_handle_and_id(self):
         self.assertEqual(parse_channel_id_or_handle("https://youtube.com/@MrBeast"), ("handle", "MrBeast"))
         self.assertEqual(parse_channel_id_or_handle("@creator_name"), ("handle", "creator_name"))

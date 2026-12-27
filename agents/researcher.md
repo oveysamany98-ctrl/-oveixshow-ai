@@ -150,3 +150,11 @@ Your objective is to create valuable, entertaining and trustworthy content for O
 - Suggest moments that can work independently as vertical Shorts.
 - Do not invent facts, sources or statistics.
 - Follow the Master Manager's daily production limits.
+
+
+9. Telegram-Friendly Output Sections
+
+- Wrap the complete storyboard section in the exact standalone markers [STORYBOARD_BEGIN] and [STORYBOARD_END].
+- Wrap the complete Google Flow prompt package in the exact standalone markers [FLOW_PROMPTS_BEGIN] and [FLOW_PROMPTS_END].
+- Do not omit, translate, decorate, or alter these marker strings. They allow the owner to retrieve only the storyboard or only the Flow prompts from Telegram using /storyboard ID and /flow ID.
+- Keep all storyboard narration and guidance in Persian. Keep only the actual video-generation prompt text in clear descriptive English.

@@ -2257,7 +2257,8 @@ async def telegram_webhook(request: Request):
                 "/status — وضعیت صف تولید\n"
                 "/jobs — پنج پرونده اخیر\n"
                 "/report — گزارش روزانه تولید و مصرف API\n"
-                "/ideas — پیشنهاد ۸ موضوع برای انتخاب (با مصرف سهمیه Gemini؛ بدون ادعای ترند زنده)\n"                "/auto — انتخاب خودکار یک موضوع و ساخت اسکریپت (مصرف بیشتر سهمیه Gemini)\n"\n
+                "/ideas — پیشنهاد ۸ موضوع برای انتخاب (با مصرف سهمیه Gemini؛ بدون ادعای ترند زنده)\n"
+                "/auto — انتخاب خودکار یک موضوع و ساخت اسکریپت (مصرف بیشتر سهمیه Gemini)\n"
                 "/create موضوع — ساخت اسکریپت و بسته تولید محتوا (با مصرف سهمیه Gemini)\n"
                 "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
                 "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
@@ -2276,7 +2277,7 @@ async def telegram_webhook(request: Request):
             await telegram_send(chat_id, "حالت خودکار فعال شد: ایده‌سازی، انتخاب بهترین موضوع و ساخت اسکریپت. این فرایند چند درخواست Gemini مصرف می‌کند و ترند زنده را تأیید نمی‌کند.")
             result = await auto_researcher()
             if result.get("success"):
-                await telegram_send(chat_id, f"موضوع انتخاب‌شده: {result.get('topic')}\\nاسکریپت ذخیره شد. شناسه: {result.get('script_id')}\\nبرای دریافت: /script {result.get('script_id')}")
+                await telegram_send(chat_id, f"موضوع انتخاب‌شده: {result.get('topic')}\nاسکریپت ذخیره شد. شناسه: {result.get('script_id')}\nبرای دریافت: /script {result.get('script_id')}")
             else:
                 await telegram_send(chat_id, "فرایند خودکار کامل نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
             return JSONResponse({"ok": True})

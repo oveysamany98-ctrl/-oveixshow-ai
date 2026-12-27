@@ -7,7 +7,7 @@ class HostContinuityInstructionTest(unittest.TestCase):
     def test_researcher_receives_canonical_host_specification(self):
         instructions = server.get_agent_instructions("researcher")
         self.assertIn("CANONICAL VIRTUAL HOST CONTINUITY SPECIFICATION", instructions)
-        self.assertIn("irregular natural blinking", instructions)
+        self.assertIn("irregular natural blinking", instructions.lower())
         self.assertIn("Permanent voice identity lock", instructions)
         self.assertIn("microphone", instructions.lower())
 

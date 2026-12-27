@@ -1999,11 +1999,37 @@ async def telegram_webhook(request: Request):
             link = issue_media_upload_link(user_id, chat_id)
             await telegram_send(chat_id, "لینک امن و یک‌بارمصرف آپلود (اعتبار ۳۰ دقیقه):\n" + link)
             return JSONResponse({"ok": True})
+        if (message.get("text") or "").strip().split(maxsplit=1)[0] == "/b2cors":
+            try:
+                client, bucket = b2_storage_client()
+                cors = await asyncio.to_thread(client.get_bucket_cors, Bucket=bucket)
+                rules = cors.get("CORSRules", [])
+                if not rules:
+                    report = "B2 CORS: هیچ قانونی برای S3 Compatible API برنگشت."
+                else:
+                    summaries = []
+                    for index, rule in enumerate(rules, 1):
+                        summaries.append(
+                            f"قانون {index}: origin={rule.get('AllowedOrigins', [])}; "
+                            f"methods={rule.get('AllowedMethods', [])}; "
+                            f"headers={rule.get('AllowedHeaders', [])}"
+                        )
+                    report = "قوانین واقعی CORS در S3 API:\n" + "\n".join(summaries)
+                await telegram_send_long(chat_id, report)
+            except Exception as exc:
+                code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+                if code in {"NoSuchCORSConfiguration", "NoSuchCORSRule"}:
+                    detail = "برای S3 Compatible API هیچ قانون CORS ثبت نشده است."
+                else:
+                    detail = f"خواندن تنظیمات CORS ناموفق بود ({code or type(exc).__name__})."
+                await telegram_send(chat_id, "بررسی CORS انجام نشد: " + detail)
+            return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/help"):
             await telegram_send(
                 chat_id,
                 "دستورهای ربات Oveixshow:\n"
                 "/upload — دریافت لینک امن برای فایل‌های حجیم\n"
+                "/b2cors — بررسی قانون واقعی CORS در API فضای B2\n"
                 "/status — وضعیت صف تولید\n"
                 "/jobs — پنج پرونده اخیر\n"
                 "/report — گزارش روزانه تولید و مصرف API\n"

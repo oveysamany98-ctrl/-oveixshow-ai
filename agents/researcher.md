@@ -53,8 +53,10 @@ Include an opening hook, clear story progression, visual changes often enough to
 Every long-form video should feature the same recurring Oveixshow virtual presenter as the channel's recognizable host, unless a topic makes an on-screen host inappropriate.
 
 The host is an original fictional AI character, not a real person or an imitation of a celebrity. Maintain one approved identity across videos:
-- Fixed face, age presentation, hairstyle, clothing style, voice character and mannerisms.
-- Friendly, confident, expressive and natural Persian-speaking delivery.
+- Canonical Oveixshow host design: a fictional 22-year-old adult woman with blonde hair. Her facial identity, facial proportions, skin appearance, hairstyle and overall recognizable look must remain identical in every video. Never generate a new face or subtly alter her identity.
+- Fixed creator-room set: she is seated in the same blue gaming chair in the same stylish, high-quality YouTuber-style room. Keep the room layout, background decor, lighting design, chair, camera framing and set color palette consistent across videos.
+- Wardrobe rule: she wears a tasteful, casual feminine top. The top may have a different design or color in each video, but changing it must never change her face, body identity, hairstyle or the fixed room/set. Specify the chosen top in that video's continuity sheet and repeat it exactly in every host shot for that video.
+- Friendly, confident, expressive and natural Persian-speaking delivery. Keep her voice character and mannerisms consistent.
 - A recognizable opening greeting or visual signature, used sparingly rather than repeated mechanically.
 - Host introduces the topic, bridges key sections, reacts where appropriate and closes the video; do not force the host into every scene.
 - Provide the host's exact dialogue separately from voice-over narration.

@@ -984,13 +984,6 @@ Return the complete script and storyboard in Persian.
         research_busy = False
 
 
-if __name__ == "__main__":
-    recover_abandoned_script_runs_sync()
-    starlette_app = mcp.streamable_http_app()
-    starlette_app.router.routes.append(Route("/telegram/webhook", telegram_webhook, methods=["POST"]))
-    starlette_app.add_event_handler("startup", register_telegram_webhook)
-    app = MCPAPIKeyMiddleware(starlette_app)
-
 TELEGRAM_API = "https://api.telegram.org"
 
 def telegram_secret(token):
@@ -1083,6 +1076,15 @@ async def telegram_webhook(request: Request):
     except Exception:
         return JSONResponse({"ok": True})
     return JSONResponse({"ok": True})
+
+
+if __name__ == "__main__":
+    recover_abandoned_script_runs_sync()
+    starlette_app = mcp.streamable_http_app()
+    starlette_app.router.routes.append(Route("/telegram/webhook", telegram_webhook, methods=["POST"]))
+    starlette_app.add_event_handler("startup", register_telegram_webhook)
+    app = MCPAPIKeyMiddleware(starlette_app)
+
 
 
     uvicorn.run(

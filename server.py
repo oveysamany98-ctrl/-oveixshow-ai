@@ -2292,10 +2292,9 @@ async def telegram_webhook(request: Request):
             if not saved_script:
                 await telegram_send(chat_id, "اسکریپتی با این شناسه پیدا نشد.")
                 return JSONResponse({"ok": True})
-            if command_name == "/storyboard":
-                start_marker, end_marker = "[STORYBOARD_BEGIN]", "[STORYBOARD_END]"
-                label = "استوری‌بورد"
-            
+            start_marker, end_marker = "[STORYBOARD_BEGIN]", "[STORYBOARD_END]"
+            label = "استوری‌بورد"
+
             body = saved_script["script_text"]
             start = body.find(start_marker)
             end = body.find(end_marker, start + len(start_marker)) if start >= 0 else -1

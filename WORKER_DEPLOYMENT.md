@@ -65,18 +65,21 @@ for the initial rollout.
 ## Safe cutover order
 
 1. Provision and secure the separate Linux host.
-2. Install the repository and dependencies; configure the environment values.
-3. Start `worker.py` and confirm its startup/recovery logs.
-4. Submit one small test task and verify the output appears in B2, the new
+2. Install the repository and dependencies; configure the environment values,
+   but do not start the worker yet.
+3. Deploy the web-service code that supports `DISABLE_MEDIA_WORKER`, then set
+   `DISABLE_MEDIA_WORKER=1` on Render and redeploy. This deliberately pauses
+   media processing while leaving queued tasks safely stored in PostgreSQL.
+4. Start `worker.py` on the separate host and confirm its startup/recovery logs.
+5. Submit one small test task and verify the output appears in B2, the new
    media row is registered in PostgreSQL, and Telegram reports completion.
-5. Only after the external worker has passed that test, set
-   `DISABLE_MEDIA_WORKER=1` on the Render web service and redeploy it. This
-   prevents Render and the external worker from competing for the same queue.
-6. Verify a second test task and confirm `/queue` reports completion.
+6. Verify `/queue` reports completion. Only then treat the external worker
+   as the active media processor.
 
-If the external worker is stopped, tasks remain in PostgreSQL, but they will
-not be processed until a worker is available. Do not disable the Render worker
-before the external worker has been proven operational.
+Do not run the external worker alongside the old embedded Render worker during
+the initial cutover: both can claim different tasks and increase total resource
+use. If the external worker is stopped, tasks remain in PostgreSQL but pause
+until a worker is available.
 
 ## Important limits
 

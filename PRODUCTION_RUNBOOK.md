@@ -5,8 +5,8 @@ This runbook describes the real, currently supported production path. It does no
 ## Current implementation boundary
 
 - `/create <topic>` asks the Researcher to create and store a script package. It consumes Gemini quota.
-- `/scripts`, `/script <id>`, `/storyboard <id>`, and `/flow <id>` retrieve saved text. They do not call Gemini.
-- Google Flow generation is a manual phone step. There is no official Flow API integration in this project.
+- `/scripts`, `/script <id>`, `/storyboard <id>`, and `/visuals <id>` (retrieval command not yet wired) retrieve saved text. They do not call Gemini.
+- Visual generation is currently a manual step using a tool selected by the owner. No provider-specific video-generation API is integrated.
 - Telegram/B2 intake stores uploaded media and creates a tracking job. It does not render or edit video.
 - Do not mark a video delivered until a playable MP4 has been checked.
 
@@ -17,12 +17,12 @@ This runbook describes the real, currently supported production path. It does no
 2. Save the returned script ID.
 3. Retrieve `/script <id>` and review factual claims, Persian wording, story arc, and runtime.
 4. Retrieve `/storyboard <id>`. Confirm scene durations add up to the target 10–15 minutes and that every scene has a clear visual purpose.
-5. Retrieve `/flow <id>`. Each generation prompt must be standalone and specify the correct aspect ratio and clip duration.
+5. Retrieve `/visuals <id>` (retrieval command not yet wired). Each generation prompt must be standalone and specify the correct aspect ratio and clip duration.
 
-### 2. Generate footage in Google Flow
-1. Open Google Flow on the phone and use the prompt for one scene at a time.
+### 2. Generate footage with the selected visual-generation tool
+1. Open the selected video-generation tool on the phone and use one scene brief at a time.
 2. Generate landscape 16:9 footage for long-form scenes. Do not assume one generation creates a full scene or full 10–15 minute video.
-3. For recurring host shots, use the approved host reference image whenever Flow supports reference input. Keep the host identity, room, blue chair, and that video's selected outfit consistent.
+3. For recurring host shots, use the approved host reference image whenever the selected tool supports reference input. Keep the host identity, room, blue chair, and that video's selected outfit consistent.
 4. Generate each scene separately. Name exports with a stable sequence such as `L01_S001`, `L01_S002`, etc.
 5. Record failed generations and retry only within available free credits. Never activate a paid plan or paid fallback automatically.
 

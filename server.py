@@ -2441,6 +2441,25 @@ async def telegram_webhook(request: Request):
             )
             return JSONResponse({"ok": True})
         if command_name == "clip_add":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id FROM telegram_clip_collections
+                           WHERE user_id=%s AND chat_id=%s AND status='active'
+                           ORDER BY created_at DESC LIMIT 1""",
+                        (user_id, chat_id),
+                    )
+                    active_collection = cur.fetchone()
+            if not active_collection:
+                await telegram_send(
+                    chat_id,
+                    "مجموعه فعالی برای افزودن کلیپ وجود ندارد. از منوی اصلی یک مجموعه تازه بساز.",
+                    reply_markup={"inline_keyboard": [
+                        [{"text": "🎞 ساخت مجموعه کلیپ", "callback_data": "clip_start"}],
+                        [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+                    ]},
+                )
+                return JSONResponse({"ok": True})
             link = issue_media_upload_link(user_id, chat_id)
             await telegram_send(chat_id, "لینک تازه برای افزودن کلیپ به مجموعه فعال:\\n" + link,
                 reply_markup={"inline_keyboard": [

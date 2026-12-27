@@ -945,16 +945,25 @@ TOPIC:
 AGENT INSTRUCTIONS:
 {instructions}
 
-Write a complete Persian script suitable for a 10-15 minute YouTube video.
-Include:
-1. An engaging opening hook.
-2. A well-structured, fact-aware main script.
-3. A clear conclusion and call to action.
-4. A storyboard with suggested visual scenes.
-5. Sources or verification notes where relevant.
+Create a complete, production-ready Oveixshow package for ONE Persian YouTube long-form video.
 
-Do not invent facts or citations.
-Return the complete script and storyboard in Persian.
+MANDATORY OUTPUT, IN THIS EXACT ORDER:
+1. Topic angle and audience promise.
+2. Research summary: separate verified facts, uncertainty, and interpretation. Never fabricate sources, URLs, quotations, statistics, or claims. If live verification is unavailable, clearly label what needs checking.
+3. Visual continuity sheet: the recurring fictional adult Oveixshow host must retain the approved blonde-haired face and identity; the same creator-room, background arrangement, lighting, camera framing, and blue gaming chair must recur. Choose ONE outfit for this video (wardrobe may vary between videos: feminine top, stylish long-sleeve shirt, sweater, sweatshirt, sporty layer, etc.). Keep that exact outfit unchanged in every host scene in this video. Never change the host's face, hair, identity, room, or chair.
+4. Full Persian spoken script for a 10–15 minute video, with a strong first 5–10 second hook, natural conversational language, meaningful story progression, curiosity loops, concrete examples, and a satisfying payoff. Avoid robotic phrasing, filler, repeated summaries, and generic introductions.
+5. COMPLETE scene-by-scene storyboard covering the entire runtime. For EVERY scene include scene ID, start/end timecode, duration, exact Persian narration/dialogue, visual action, whether the host appears, host expression/action/position and exact host line if present, shot size, camera angle/movement, transition, sound design/music cue, aspect ratio, and continuity notes. Scene durations MUST add up to the target runtime. Do not replace this with a short outline.
+6. Google Flow prompt package: one standalone, copy-ready English VIDEO prompt for EVERY scene requiring generated footage. Repeat the full relevant character/outfit/set details in every host prompt; do not assume Flow remembers previous generations. State 16:9, intended short clip duration within Flow's available options, camera/action/lighting/composition/style, and no unwanted text, captions, logos, or watermarks. Keep Persian narration and instructions outside the English generation prompt. Do not depend on accurate lip-sync; use separate Persian narration if needed.
+7. Short candidate: choose the strongest self-contained moment from this long video, give exact source timecodes, Persian hook/narration, vertical 9:16 storyboard, and separate 9:16 Flow prompts. State which long-video clips can be reused and which must be regenerated vertically.
+8. Final production checklist: list any facts, assets, or technical items that still need human verification.
+
+QUALITY RULES:
+- The script must sound like a compelling human storyteller, not a generic AI explainer.
+- Use the host to open, bridge selected sections, react where useful, and close; do not force her into every scene.
+- Maintain continuity of the same host identity and room. Wardrobe changes only between separate videos, never within one video.
+- Do not claim a video has been generated, edited, rendered, or exported. This task produces a script, storyboard, and prompts only.
+- Do not invent sources. If a source cannot be verified, mark it clearly as unverified.
+Return the entire package in Persian, except the actual Google Flow generation prompts, which must be clear descriptive English.
 """
 
         payload = {

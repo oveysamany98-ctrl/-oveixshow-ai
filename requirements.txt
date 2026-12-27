@@ -6,3 +6,4 @@ python-dotenv
 pydantic
 psycopg[binary]
 boto3
+imageio-ffmpeg

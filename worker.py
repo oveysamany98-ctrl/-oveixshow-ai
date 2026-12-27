@@ -4,6 +4,7 @@ Run this process on a separate Linux worker host, not inside the Render web
 service. It consumes the existing PostgreSQL queue and stores media in B2.
 Only one worker process should be enabled for the initial low-resource setup.
 """
+import argparse
 import asyncio
 import logging
 import os
@@ -18,7 +19,7 @@ RECOVERY_INTERVAL_SECONDS = max(
 )
 
 
-async def run_worker():
+async def run_worker(once=False):
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(message)s",
@@ -29,11 +30,12 @@ async def run_worker():
     for sig in (signal.SIGINT, signal.SIGTERM):
         try:
             loop.add_signal_handler(sig, stop_event.set)
-        except NotImplementedError:
-            # Linux hosts support add_signal_handler; retain portability for tests.
+        except (NotImplementedError, RuntimeError):
+            # Some test and non-POSIX environments do not support signal handlers.
             pass
 
-    logging.info("Oveixshow standalone media worker starting.")
+    mode = "one-shot" if once else "continuous"
+    logging.info("Oveixshow standalone media worker starting (%s mode).", mode)
     await asyncio.to_thread(server.ensure_schema_sync)
     recovered = await asyncio.to_thread(server.recover_stale_media_tasks_sync)
     logging.info("Startup recovery complete; recovered=%s", recovered)
@@ -57,9 +59,12 @@ async def run_worker():
                     task["task_type"],
                     task["attempts"],
                 )
-                # process_media_task includes heartbeat, result persistence,
-                # bounded retry handling, and Telegram owner notification.
                 await server.process_media_task(task)
+                if once:
+                    break
+            elif once:
+                logging.info("One-shot worker found no queued task; exiting.")
+                break
             else:
                 try:
                     await asyncio.wait_for(
@@ -71,13 +76,22 @@ async def run_worker():
             raise
         except Exception:
             logging.exception("Media worker loop error; retrying after 5 seconds.")
+            if once:
+                raise
             try:
                 await asyncio.wait_for(stop_event.wait(), timeout=5)
             except asyncio.TimeoutError:
                 pass
 
-    logging.info("Stop requested. Worker will exit after the current task.")
+    logging.info("Worker stopped cleanly.")
 
 
 if __name__ == "__main__":
-    asyncio.run(run_worker())
+    parser = argparse.ArgumentParser(description="Oveixshow media queue worker")
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Claim and process at most one queued media task, then exit.",
+    )
+    args = parser.parse_args()
+    asyncio.run(run_worker(once=args.once))

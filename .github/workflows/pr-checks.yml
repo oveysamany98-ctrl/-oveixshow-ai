@@ -44,7 +44,7 @@ jobs:
       - name: Compile and import server
         run: |
           python -m py_compile server.py
-          python -c "import server, imageio_ffmpeg; assert hasattr(server, 'mcp'); assert hasattr(server, 'MCPAPIKeyMiddleware'); assert hasattr(server, 'mux_narration_and_subtitles'); assert imageio_ffmpeg.get_ffmpeg_exe(); print('Import and media-tool checks passed')"
+          python -c "import server, imageio_ffmpeg; assert hasattr(server, 'mcp'); assert hasattr(server, 'MCPAPIKeyMiddleware'); assert hasattr(server, 'mux_narration_and_subtitles'); assert hasattr(server, 'media_worker_loop'); assert hasattr(server, 'enqueue_media_task_sync'); assert imageio_ffmpeg.get_ffmpeg_exe(); print('Import and media-tool checks passed')"
 
 
       - name: Smoke-test FFmpeg narration and Persian subtitle muxing

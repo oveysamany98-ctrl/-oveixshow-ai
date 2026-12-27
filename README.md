@@ -88,3 +88,4 @@ All music must pass the documented rights-evidence gate in [MUSIC_LICENSE_POLICY
 
 
 - Media assembly requests are persisted in `media_processing_tasks` and processed by a single in-process worker using PostgreSQL row locking (`SKIP LOCKED`). `/queue` lists recent task status. Failed tasks receive one retry; stale running tasks are recovered after 60 minutes. This is durable across process restarts but is not a separately scaled worker service.
+- This is a single in-process worker on the Render web service, not an independent always-on worker. Render free-instance sleep pauses processing until the service wakes. Queue delivery is at-least-once: a restart after output creation but before task completion can cause a duplicate output on retry. Check `/queue` and `/media` before manually retrying.

@@ -374,7 +374,7 @@ CREATE TABLE IF NOT EXISTS production_job_events (
 
 CREATE TABLE IF NOT EXISTS media_processing_tasks (
     id BIGSERIAL PRIMARY KEY,
-    task_type TEXT NOT NULL CHECK (task_type IN ('assemble','mux')),
+    task_type TEXT NOT NULL CHECK (task_type IN ('assemble','mux','render_edit'))
     payload JSONB NOT NULL,
     user_id BIGINT NOT NULL,
     chat_id BIGINT NOT NULL,
@@ -397,6 +397,27 @@ CREATE INDEX IF NOT EXISTS media_processing_tasks_queue_idx
 ALTER TABLE telegram_clip_collections
     ADD COLUMN IF NOT EXISTS rough_cut_task_id BIGINT
     REFERENCES media_processing_tasks(id) ON DELETE SET NULL;
+
+DO $
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'media_processing_tasks'::regclass
+          AND conname = 'media_processing_tasks_task_type_check'
+          AND pg_get_constraintdef(oid) NOT LIKE '%render_edit%'
+    ) THEN
+        ALTER TABLE media_processing_tasks DROP CONSTRAINT media_processing_tasks_task_type_check;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'media_processing_tasks'::regclass
+          AND conname = 'media_processing_tasks_task_type_check'
+    ) THEN
+        ALTER TABLE media_processing_tasks
+            ADD CONSTRAINT media_processing_tasks_task_type_check
+            CHECK (task_type IN ('assemble','mux','render_edit'));
+    END IF;
+END $;
 
 """
 
@@ -2037,6 +2058,48 @@ def mux_narration_and_subtitles(
 
 
 @mcp.tool()
+def queue_edit_render(media_ids: list[int], edit_plan: dict,
+                      output_name: str = "oveixshow_edited.mp4") -> dict:
+    """Queue an EDL render for clips belonging to the configured Telegram owner."""
+    try:
+        ids = [int(value) for value in media_ids]
+        segments = edit_plan.get("segments") if isinstance(edit_plan, dict) else None
+        aspect = edit_plan.get("target_aspect_ratio") if isinstance(edit_plan, dict) else None
+        if not ids or len(ids) > 40 or any(value <= 0 for value in ids):
+            return failure("invalid_media_ids", "Provide 1 to 40 valid media IDs.")
+        if not isinstance(segments, list) or not segments or len(segments) > 100 or aspect not in {"16:9", "9:16"}:
+            return failure("invalid_edit_plan", "Provide 1–100 segments and target aspect ratio 16:9 or 9:16.")
+        safe_name = Path(str(output_name or "oveixshow_edited.mp4")).name[:100]
+        if not safe_name.lower().endswith(".mp4"):
+            safe_name += ".mp4"
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                if owner is None:
+                    return failure("owner_not_configured", "Telegram owner is not configured.")
+                cur.execute("SELECT id, user_id, chat_id, content_type FROM media_objects WHERE id = ANY(%s)", (ids,))
+                rows = {int(row["id"]): row for row in cur.fetchall()}
+        if any(value not in rows for value in ids):
+            return failure("media_not_found", "One or more source clips were not found.")
+        ordered = [rows[value] for value in ids]
+        if any(row["user_id"] != owner["user_id"] or row["chat_id"] != owner["chat_id"]
+               or not str(row["content_type"] or "").startswith("video/") for row in ordered):
+            return failure("owner_or_media_mismatch", "All source clips must be videos belonging to the configured private Telegram owner.")
+        task_id = enqueue_media_task_sync(
+            "render_edit", {"media_ids": ids, "edit_plan": edit_plan, "output_name": safe_name},
+            owner["user_id"], owner["chat_id"],
+        )
+        return {"success": True, "status": "queued", "task_id": task_id,
+                "source_media_ids_in_order": ids, "segment_count": len(segments),
+                "target_aspect_ratio": aspect,
+                "message": "EDL render queued. No paid AI API is called; the worker validates all timings against probed source durations."}
+    except Exception as exc:
+        return failure("queue_error", "Could not queue the EDL render.", detail=str(exc)[:250])
+
+
+@mcp.tool()
 def list_production_jobs(limit: int = 20, status: str = "") -> dict:
     """List the media intake queue and current production stage."""
 
@@ -2129,7 +2192,7 @@ media_worker_task = None
 
 
 def enqueue_media_task_sync(task_type, payload, user_id, chat_id):
-    if task_type not in {"assemble", "mux"}:
+    if task_type not in {"assemble", "mux", "render_edit"}:
         raise ValueError("Unsupported media task type.")
     ensure_schema_sync()
     with connect_db() as conn:
@@ -2143,6 +2206,89 @@ def enqueue_media_task_sync(task_type, payload, user_id, chat_id):
             )
             row = cur.fetchone()
     return int(row["id"])
+
+
+def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_name):
+    """Render an owner-scoped EDL from private B2 clips and save the output."""
+    try:
+        from edit_renderer import EditRenderError, render_edit_plan
+        ids = [int(value) for value in media_ids]
+        if not ids or len(ids) > 40:
+            return failure("invalid_media_ids", "Provide 1 to 40 source clips.")
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT id, user_id, chat_id, object_key, content_type
+                       FROM media_objects WHERE id = ANY(%s)""", (ids,))
+                rows = {int(row["id"]): row for row in cur.fetchall()}
+        if any(value not in rows for value in ids):
+            return failure("media_not_found", "One or more source clips no longer exist.")
+        ordered = [rows[value] for value in ids]
+        if any(int(row["user_id"]) != int(user_id) or int(row["chat_id"]) != int(chat_id)
+               or not str(row["content_type"] or "").startswith("video/") for row in ordered):
+            return failure("owner_or_media_mismatch", "Every source must be a video owned by this task's Telegram user and chat.")
+        storage, bucket = b2_storage_client()
+        try:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return failure("ffmpeg_unavailable", "The bundled FFmpeg executable is unavailable.")
+        safe_name = Path(str(output_name or "oveixshow_edited.mp4")).name[:100]
+        if not safe_name.lower().endswith(".mp4"):
+            safe_name += ".mp4"
+        with tempfile.TemporaryDirectory(prefix="oveixshow-edl-") as workdir:
+            local_paths, durations = [], []
+            for index, row in enumerate(ordered):
+                local_path = Path(workdir) / f"source_{index:03d}.mp4"
+                storage.download_file(bucket, row["object_key"], str(local_path))
+                if not local_path.is_file() or local_path.stat().st_size <= 0:
+                    return failure("download_failed", f"Could not download source clip #{row['id']}.")
+                probe = subprocess.run([ffmpeg, "-hide_banner", "-i", str(local_path)],
+                                        capture_output=True, text=True, timeout=60, check=False)
+                match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", probe.stderr or "")
+                if not match:
+                    return failure("duration_probe_failed", f"Could not verify duration for source clip #{row['id']}.")
+                hours, minutes, seconds = match.groups()
+                duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+                if duration <= 0:
+                    return failure("duration_probe_failed", "A source clip has an invalid duration.")
+                local_paths.append(str(local_path))
+                durations.append(duration)
+            try:
+                rendered = render_edit_plan(ffmpeg, local_paths, durations, edit_plan, workdir, safe_name)
+            except EditRenderError as exc:
+                return failure("invalid_edit_plan", str(exc)[:500])
+            output_path = rendered["output_path"]
+            object_key = "outputs/" + uuid.uuid4().hex + ".mp4"
+            storage.upload_file(output_path, bucket, object_key, ExtraArgs={"ContentType": "video/mp4"})
+            file_size = Path(output_path).stat().st_size
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """INSERT INTO media_objects
+                           (user_id, chat_id, object_key, file_name, file_size, content_type)
+                           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        (int(user_id), int(chat_id), object_key, safe_name, file_size, "video/mp4"))
+                    output_row = cur.fetchone()
+                    cur.execute(
+                        """INSERT INTO production_jobs (media_object_id, brief, notes)
+                           VALUES (%s,%s,%s) RETURNING id""",
+                        (output_row["id"], "EDL-based silent video render",
+                         f"Source IDs: {','.join(str(value) for value in ids)}; segments: {rendered['segment_count']}; aspect: {edit_plan.get('target_aspect_ratio')}."))
+                    job = cur.fetchone()
+        return {"success": True, "output_media_id": output_row["id"],
+                "production_job_id": job["id"], "file_name": safe_name,
+                "file_size": file_size, "source_media_ids_in_order": ids,
+                "segment_count": rendered["segment_count"],
+                "duration_seconds": rendered["duration_seconds"],
+                "resolution": rendered["resolution"], "frame_rate": rendered["frame_rate"],
+                "audio": "none", "status": "received",
+                "note": "Silent EDL render; narration, subtitles, licensed music, and quality review remain separate."}
+    except subprocess.TimeoutExpired:
+        return failure("render_timeout", "Media probing or rendering exceeded its time limit.")
+    except Exception as exc:
+        return failure("render_error", "EDL rendering failed.", detail=str(exc)[:300])
 
 
 def claim_media_task_sync():
@@ -2267,6 +2413,11 @@ async def process_media_task(task):
                 payload["narration_media_id"],
                 payload.get("subtitle_media_id", 0),
                 payload.get("output_name", "oveixshow_narrated.mp4"),
+            )
+        elif task_type == "render_edit":
+            result = await asyncio.to_thread(
+                render_edit_video_from_media, payload["media_ids"], payload["edit_plan"],
+                task["user_id"], task["chat_id"], payload.get("output_name", "oveixshow_edited.mp4"),
             )
         else:
             raise ValueError("Unknown media task type.")

@@ -88,7 +88,10 @@ def start_production(topic: str) -> dict:
     topic = topic.strip()
 
     if not topic:
-        return {"success": False, "message": "A topic is required."}
+        return {
+            "success": False,
+            "message": "A topic is required.",
+        }
 
     return {
         "success": False,
@@ -121,7 +124,7 @@ async def test_gemini_connection() -> dict:
     }
 
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=60.0) as client:
             response = await client.post(
                 url,
                 headers={
@@ -142,23 +145,26 @@ async def test_gemini_connection() -> dict:
             return {
                 "success": False,
                 "status": "authentication_or_access_error",
+                "http_status": response.status_code,
                 "message": "Gemini rejected the key or this project does not have access.",
             }
 
         if response.status_code >= 400:
-    try:
-        error_data = response.json()
-    except ValueError:
-        error_data = {"message": response.text[:1000]}
+            try:
+                error_data = response.json()
+            except ValueError:
+                error_data = {
+                    "message": response.text[:1000]
+                }
 
-    return {
-        "success": False,
-        "status": "api_error",
-        "http_status": response.status_code,
-        "model": model,
-        "google_error": error_data,
-        "message": "Gemini API returned an error. No paid fallback was attempted.",
-    }
+            return {
+                "success": False,
+                "status": "api_error",
+                "http_status": response.status_code,
+                "model": model,
+                "google_error": error_data,
+                "message": "Gemini API returned an error. No paid fallback was attempted.",
+            }
 
         data = response.json()
         output_text = ""
@@ -180,7 +186,7 @@ async def test_gemini_connection() -> dict:
         return {
             "success": False,
             "status": "timeout",
-            "message": "Gemini did not respond within 30 seconds.",
+            "message": "Gemini did not respond within 60 seconds.",
         }
 
     except httpx.RequestError:
@@ -208,7 +214,10 @@ def protect_with_api_key(application):
                 status = 503
                 message = b'{"error":"Server authentication is not configured"}'
             else:
-                supplied = headers.get(b"authorization", b"").decode("latin-1")
+                supplied = headers.get(
+                    b"authorization", b""
+                ).decode("latin-1")
+
                 expected = f"Bearer {expected_key}"
 
                 if hmac.compare_digest(supplied, expected):
@@ -221,8 +230,11 @@ def protect_with_api_key(application):
             await send({
                 "type": "http.response.start",
                 "status": status,
-                "headers": [(b"content-type", b"application/json")],
+                "headers": [
+                    (b"content-type", b"application/json")
+                ],
             })
+
             await send({
                 "type": "http.response.body",
                 "body": message,

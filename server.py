@@ -3404,8 +3404,23 @@ async def telegram_webhook(request: Request):
             if len(parts) != 2 or not parts[1].strip():
                 await telegram_send(chat_id, "موضوع را این‌طور بفرست: /create داستان عجیب یک کشف علمی")
                 return JSONResponse({"ok": True})
-            await telegram_send_menu(chat_id, "درخواست ساخت اسکریپت ثبت شد. این کار از سهمیه روزانه هوش مصنوعی استفاده می‌کند؛ لطفاً منتظر بمان.")
-            result = await researcher(parts[1].strip())
+            inspiration = await asyncio.to_thread(
+                get_latest_youtube_inspiration_sync, user_id, chat_id
+            )
+            inspiration_context = (
+                json.dumps(inspiration, ensure_ascii=False)
+                if inspiration else ""
+            )
+            status_message = (
+                "درخواست ساخت اسکریپت ثبت شد. آخرین کانال/ویدیوی انتخاب‌شده به‌عنوان مرجع الهام به‌صورت غیرکپی استفاده می‌شود. "
+                if inspiration else
+                "درخواست ساخت اسکریپت ثبت شد. بدون مرجع یوتیوب و بر اساس موضوع انتخابی پیش می‌رویم. "
+            )
+            await telegram_send_menu(
+                chat_id,
+                status_message + "این کار از سهمیه روزانه هوش مصنوعی استفاده می‌کند؛ لطفاً منتظر بمان.",
+            )
+            result = await researcher(parts[1].strip(), inspiration_context)
             if result.get("success"):
                 script_id = result.get("script_id")
                 await telegram_send(

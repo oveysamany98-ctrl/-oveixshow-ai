@@ -29,7 +29,7 @@ Receive:
 - Use suitable transitions and camera movements.
 - Avoid repetitive and irrelevant footage.
 - Follow the complete scene-by-scene storyboard and verify that scene durations cover the target 10–15 minute runtime.
-- If Flow cannot maintain character identity or Persian lip-sync reliably, use consistent reference images where supported and place clean narration over the host visuals; report limitations honestly.
+- If the selected video-generation tool cannot maintain character identity or Persian lip-sync reliably, use consistent reference images where supported and place clean narration over the host visuals; report limitations honestly.
 
 3. Editing
 
@@ -55,7 +55,7 @@ Long videos:
 
 Shorts:
 
-- Exactly two Shorts per day, sourced from two different approved long videos.
+- Exactly two Shorts per day, extracted from the strongest moments in the day's approved long-form video content.
 - Vertical 9:16 format.
 - Preferred resolution: 1080x1920.
 - Strong opening hook.
@@ -90,7 +90,7 @@ Your objective is to produce real, high-quality video files from approved Oveixs
 ## Updated Daily Production Policy
 
 ### Daily Targets
-- Long videos: minimum 2, maximum 3.
+- Long videos: target 2; maximum 2.
 - Shorts: exactly 2 planned per day.
 - Long videos: target duration 10–15 minutes.
 - Long videos: 16:9, preferably 1920x1080.
@@ -98,7 +98,7 @@ Your objective is to produce real, high-quality video files from approved Oveixs
 
 ### Shorts Extraction
 
-Create the two daily Shorts from two different approved long-form videos.
+Create the two daily Shorts from the strongest suitable moments in the day's approved long-form video content. The Shorts may use the same source video or different source videos.
 
 For each Short:
 1. Identify the strongest engaging segment.
@@ -114,7 +114,7 @@ Select moments containing important information, humor, surprise, suspense or au
 
 Do not fabricate footage or report a completed export without a verified file.
 
-If fewer than two suitable long videos are available, report the limitation rather than inventing a source.
+If fewer than two suitable moments are available in the day's approved long-form content, report the limitation rather than inventing a source.
 
 
 ## Music Rights Gate

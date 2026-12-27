@@ -1,12 +1,14 @@
-
 import asyncio
 import hmac
 import os
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
+import psycopg
+from psycopg.rows import dict_row
 import uvicorn
 from mcp.server.fastmcp import FastMCP
 
@@ -15,12 +17,13 @@ BASE_DIR = Path(__file__).resolve().parent
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+MAX_REQUESTS_PER_DAY = 25
+MAX_SCRIPTS_PER_DAY = 3
 
 try:
     LOCAL_TZ = ZoneInfo("Europe/Istanbul")
 except ZoneInfoNotFoundError:
     LOCAL_TZ = timezone(timedelta(hours=3))
-
 
 mcp = FastMCP(
     "Oveixshow Master Manager",
@@ -38,21 +41,22 @@ DAILY_LIMITS = {
     "long_videos": {"minimum": 2, "maximum": 3},
     "shorts": {"minimum": 2, "maximum": 2},
     "shorts_source": "Selected highlights from daily long videos",
+    "gemini_requests": MAX_REQUESTS_PER_DAY,
 }
 
-# In-memory counters reset whenever the server restarts or spins down.
-MAX_SCRIPTS_PER_DAY = DAILY_LIMITS["long_videos"]["maximum"]
-MAX_REQUESTS_PER_DAY = 25
-
-usage = {"date": "", "requests": 0, "scripts": 0}
 research_busy = False
 
 
-def refresh_usage():
-    today = datetime.now(LOCAL_TZ).date().isoformat()
+def now_local():
+    return datetime.now(LOCAL_TZ)
 
-    if usage["date"] != today:
-        usage.update(date=today, requests=0, scripts=0)
+
+def today_local():
+    return now_local().date()
+
+
+def get_database_url():
+    return (os.environ.get("DATABASE_URL") or "").strip()
 
 
 def get_settings():
@@ -61,55 +65,323 @@ def get_settings():
     return api_key, model
 
 
+def failure(status, message, **extra):
+    return {"success": False, "status": status, "message": message, **extra}
+
+
 def read_agent_file(filename):
     path = BASE_DIR / "agents" / filename
-
     if not path.exists():
         return "Instruction file not found."
-
     return path.read_text(encoding="utf-8")
 
 
-def failure(status, message, **extra):
+def connect_db():
+    database_url = get_database_url()
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is not configured.")
+    return psycopg.connect(
+        database_url,
+        connect_timeout=10,
+        row_factory=dict_row,
+    )
+
+
+async def connect_db_async():
+    database_url = get_database_url()
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is not configured.")
+    return await psycopg.AsyncConnection.connect(
+        database_url,
+        connect_timeout=10,
+        row_factory=dict_row,
+    )
+
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS daily_usage (
+    usage_date DATE PRIMARY KEY,
+    gemini_requests INTEGER NOT NULL DEFAULT 0,
+    scripts_generated INTEGER NOT NULL DEFAULT 0,
+    scripts_reserved INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS gemini_request_log (
+    id UUID PRIMARY KEY,
+    usage_date DATE NOT NULL,
+    purpose TEXT NOT NULL,
+    model TEXT NOT NULL,
+    outcome TEXT NOT NULL DEFAULT 'reserved',
+    http_status INTEGER,
+    error_type TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS gemini_request_log_date_idx
+    ON gemini_request_log (usage_date, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS script_runs (
+    id UUID PRIMARY KEY,
+    usage_date DATE NOT NULL,
+    topic TEXT NOT NULL,
+    model TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    error_type TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS script_runs_date_idx
+    ON script_runs (usage_date, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS scripts (
+    id BIGSERIAL PRIMARY KEY,
+    run_id UUID NOT NULL UNIQUE REFERENCES script_runs(id),
+    usage_date DATE NOT NULL,
+    topic TEXT NOT NULL,
+    model TEXT NOT NULL,
+    script_text TEXT NOT NULL,
+    word_count INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS scripts_date_idx
+    ON scripts (usage_date, created_at DESC);
+"""
+
+
+def ensure_schema_sync():
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(SCHEMA_SQL)
+
+
+async def ensure_schema_async():
+    async with await connect_db_async() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(SCHEMA_SQL)
+
+
+def get_daily_usage_sync():
+    day = today_local()
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO daily_usage (usage_date)
+                VALUES (%s)
+                ON CONFLICT (usage_date) DO NOTHING
+                """,
+                (day,),
+            )
+            cur.execute(
+                """
+                SELECT gemini_requests, scripts_generated, scripts_reserved
+                FROM daily_usage WHERE usage_date = %s
+                """,
+                (day,),
+            )
+            row = cur.fetchone()
     return {
-        "success": False,
-        "status": status,
-        "message": message,
-        **extra,
+        "date": day.isoformat(),
+        "requests": row["gemini_requests"],
+        "scripts": row["scripts_generated"],
+        "scripts_reserved": row["scripts_reserved"],
     }
 
 
-async def call_gemini(payload, api_key, budget, retry_503=False):
-    """Return (data, None) or (None, error_dict)."""
+async def reserve_gemini_request(purpose, model):
+    request_id = uuid.uuid4()
+    day = today_local()
+    await ensure_schema_async()
+    async with await connect_db_async() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO daily_usage (usage_date)
+                VALUES (%s)
+                ON CONFLICT (usage_date) DO NOTHING
+                """,
+                (day,),
+            )
+            await cur.execute(
+                """
+                UPDATE daily_usage
+                SET gemini_requests = gemini_requests + 1,
+                    updated_at = NOW()
+                WHERE usage_date = %s AND gemini_requests < %s
+                RETURNING gemini_requests
+                """,
+                (day, MAX_REQUESTS_PER_DAY),
+            )
+            row = await cur.fetchone()
+            if row is None:
+                return None, "daily_limit"
+            await cur.execute(
+                """
+                INSERT INTO gemini_request_log
+                    (id, usage_date, purpose, model, outcome)
+                VALUES (%s, %s, %s, %s, 'reserved')
+                """,
+                (request_id, day, purpose, model),
+            )
+    return request_id, None
+
+
+async def finish_gemini_request(request_id, outcome, http_status=None, error_type=None):
+    await ensure_schema_async()
+    async with await connect_db_async() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                """
+                UPDATE gemini_request_log
+                SET outcome = %s, http_status = %s, error_type = %s,
+                    finished_at = NOW()
+                WHERE id = %s
+                """,
+                (outcome, http_status, error_type, request_id),
+            )
+
+
+async def reserve_script_run(topic, model):
+    run_id = uuid.uuid4()
+    day = today_local()
+    await ensure_schema_async()
+    async with await connect_db_async() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO daily_usage (usage_date)
+                VALUES (%s)
+                ON CONFLICT (usage_date) DO NOTHING
+                """,
+                (day,),
+            )
+            await cur.execute(
+                """
+                UPDATE daily_usage
+                SET scripts_reserved = scripts_reserved + 1,
+                    updated_at = NOW()
+                WHERE usage_date = %s
+                  AND scripts_generated + scripts_reserved < %s
+                RETURNING scripts_reserved
+                """,
+                (day, MAX_SCRIPTS_PER_DAY),
+            )
+            row = await cur.fetchone()
+            if row is None:
+                return None, "daily_limit"
+            await cur.execute(
+                """
+                INSERT INTO script_runs (id, usage_date, topic, model, status)
+                VALUES (%s, %s, %s, %s, 'running')
+                """,
+                (run_id, day, topic, model),
+            )
+    return run_id, None
+
+
+async def finish_script_run(run_id, status, error_type=None, script_text=None, topic=None, model=None):
+    day = today_local()
+    await ensure_schema_async()
+    async with await connect_db_async() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                "SELECT topic, model, usage_date FROM script_runs WHERE id = %s FOR UPDATE",
+                (run_id,),
+            )
+            run = await cur.fetchone()
+            if run is None:
+                raise RuntimeError("Script run record was not found.")
+
+            if status == "success":
+                word_count = len(script_text.split())
+                await cur.execute(
+                    """
+                    INSERT INTO scripts
+                        (run_id, usage_date, topic, model, script_text, word_count)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (run_id, run["usage_date"], run["topic"], run["model"], script_text, word_count),
+                )
+                await cur.execute(
+                    """
+                    UPDATE daily_usage
+                    SET scripts_reserved = GREATEST(scripts_reserved - 1, 0),
+                        scripts_generated = scripts_generated + 1,
+                        updated_at = NOW()
+                    WHERE usage_date = %s
+                    """,
+                    (run["usage_date"],),
+                )
+            else:
+                await cur.execute(
+                    """
+                    UPDATE daily_usage
+                    SET scripts_reserved = GREATEST(scripts_reserved - 1, 0),
+                        updated_at = NOW()
+                    WHERE usage_date = %s
+                    """,
+                    (run["usage_date"],),
+                )
+
+            await cur.execute(
+                """
+                UPDATE script_runs
+                SET status = %s, error_type = %s, finished_at = NOW()
+                WHERE id = %s
+                """,
+                (status, error_type, run_id),
+            )
+
+
+async def call_gemini(payload, api_key, budget, purpose, retry_503=False):
+    """Every actual HTTP attempt is durably counted before it is sent."""
 
     attempts = 2 if retry_503 else 1
     loop = asyncio.get_running_loop()
     deadline = loop.time() + budget
     response = None
+    model = payload.get("model", DEFAULT_MODEL)
 
     try:
         async with httpx.AsyncClient(timeout=budget) as client:
             for attempt in range(attempts):
-                refresh_usage()
+                request_id, reserve_error = await reserve_gemini_request(purpose, model)
+                if reserve_error == "daily_limit":
+                    return None, failure(
+                        "daily_limit",
+                        "Daily Gemini request limit reached (25 attempts).",
+                    )
 
-                if usage["requests"] >= MAX_REQUESTS_PER_DAY:
-                    if response is None:
-                        return None, failure(
-                            "daily_limit",
-                            "Daily Gemini request limit reached.",
-                        )
-                    break
-
-                usage["requests"] += 1
-
-                response = await asyncio.wait_for(
-                    client.post(
-                        GEMINI_URL,
-                        headers={"x-goog-api-key": api_key},
-                        json=payload,
-                    ),
-                    timeout=max(deadline - loop.time(), 0),
-                )
+                try:
+                    response = await asyncio.wait_for(
+                        client.post(
+                            GEMINI_URL,
+                            headers={"x-goog-api-key": api_key},
+                            json=payload,
+                        ),
+                        timeout=max(deadline - loop.time(), 0),
+                    )
+                    await finish_gemini_request(
+                        request_id,
+                        "success" if response.status_code < 400 else "http_error",
+                        http_status=response.status_code,
+                        error_type=None if response.status_code < 400 else f"http_{response.status_code}",
+                    )
+                except (asyncio.TimeoutError, httpx.TimeoutException):
+                    await finish_gemini_request(
+                        request_id, "timeout", error_type="timeout"
+                    )
+                    raise
+                except httpx.RequestError:
+                    await finish_gemini_request(
+                        request_id, "connection_error", error_type="connection_error"
+                    )
+                    raise
 
                 if (
                     response.status_code == 503
@@ -118,7 +390,6 @@ async def call_gemini(payload, api_key, budget, retry_503=False):
                 ):
                     await asyncio.sleep(10)
                     continue
-
                 break
 
         if response.status_code >= 400:
@@ -133,10 +404,8 @@ async def call_gemini(payload, api_key, budget, retry_503=False):
                 status,
                 "Gemini API returned an error. No paid fallback was attempted.",
                 http_status=response.status_code,
-                model=payload["model"],
-                google_error=response.text.replace(
-                    api_key, "[hidden]"
-                )[:1000],
+                model=model,
+                google_error=response.text.replace(api_key, "[hidden]")[:1000],
             )
 
         return response.json(), None
@@ -144,21 +413,19 @@ async def call_gemini(payload, api_key, budget, retry_503=False):
     except (asyncio.TimeoutError, httpx.TimeoutException):
         return None, failure(
             "timeout",
-            f"Gemini did not finish within {int(budget)} seconds. "
-            "Timeouts are not retried.",
+            f"Gemini did not finish within {int(budget)} seconds. Timeouts are not retried.",
         )
-
     except httpx.RequestError:
+        return None, failure("connection_error", "Could not connect to Gemini.")
+    except (psycopg.Error, RuntimeError) as exc:
+        # Fail closed: never send an API request if durable accounting is unavailable.
         return None, failure(
-            "connection_error",
-            "Could not connect to Gemini.",
+            "database_error",
+            "Database accounting failed. Gemini was not called unless the failure occurred while recording its result.",
+            detail=str(exc)[:300],
         )
-
     except ValueError:
-        return None, failure(
-            "invalid_response",
-            "Gemini returned an unreadable response.",
-        )
+        return None, failure("invalid_response", "Gemini returned an unreadable response.")
 
 
 def extract_text(data):
@@ -173,19 +440,31 @@ def extract_text(data):
 
 @mcp.tool()
 def system_status() -> dict:
-    """Show the current Oveixshow system status."""
+    """Show current system status and durable daily usage."""
 
-    refresh_usage()
+    try:
+        usage = get_daily_usage_sync()
+        database_status = "connected"
+    except Exception as exc:
+        return {
+            "system": "Oveixshow AI",
+            "manager": "online",
+            "database": "unavailable",
+            "database_error": str(exc)[:300],
+            "agents": AGENTS,
+            "daily_limits": DAILY_LIMITS,
+            "execution_status": "Gemini calls are blocked until database accounting works.",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
 
     return {
         "system": "Oveixshow AI",
         "manager": "online",
+        "database": database_status,
         "agents": AGENTS,
         "daily_limits": DAILY_LIMITS,
-        "researcher_usage_today": dict(usage),
-        "execution_status": (
-            "Researcher available; video and SEO agents not connected."
-        ),
+        "researcher_usage_today": usage,
+        "execution_status": "Researcher available; video and SEO agents not connected.",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -199,264 +478,138 @@ def get_agent_instructions(agent: str) -> str:
         "video_producer": "video_producer.md",
         "seo_thumbnail": "seo_thumbnail.md",
     }
-
     if agent not in files:
-        return (
-            "Unknown agent. Choose researcher, video_producer, "
-            "or seo_thumbnail."
-        )
-
+        return "Unknown agent. Choose researcher, video_producer, or seo_thumbnail."
     return read_agent_file(files[agent])
 
 
 @mcp.tool()
 def get_manager_instructions() -> str:
     """Read Master Manager instructions."""
-
     return read_agent_file("manager.md")
 
 
 @mcp.tool()
 def production_report() -> dict:
-    """Return the current production report."""
+    """Return an accurate daily report from PostgreSQL."""
 
-    refresh_usage()
+    try:
+        usage = get_daily_usage_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                        COUNT(*) FILTER (WHERE status = 'running') AS active,
+                        COUNT(*) FILTER (WHERE status = 'failed') AS failed
+                    FROM script_runs WHERE usage_date = %s
+                    """,
+                    (today_local(),),
+                )
+                runs = cur.fetchone()
+                cur.execute(
+                    "SELECT COUNT(*) AS total FROM scripts WHERE usage_date = %s",
+                    (today_local(),),
+                )
+                scripts = cur.fetchone()["total"]
+    except Exception as exc:
+        return failure(
+            "database_error",
+            "Could not build the production report because the database is unavailable.",
+            detail=str(exc)[:300],
+        )
 
     return {
-        "scripts_generated_today": usage["scripts"],
+        "date": usage["date"],
+        "scripts_generated_today": scripts,
         "completed_long_videos": 0,
         "completed_shorts": 0,
-        "active_tasks": 1 if research_busy else 0,
-        "failed_tasks": 0,
-        "note": (
-            "Only the researcher is connected. "
-            "Counters reset on restart; failures are not tracked."
-        ),
+        "active_tasks": runs["active"],
+        "failed_tasks": runs["failed"],
+        "gemini_requests_today": usage["requests"],
+        "gemini_request_limit": MAX_REQUESTS_PER_DAY,
+        "scripts_limit": MAX_SCRIPTS_PER_DAY,
+        "note": "Only script research is connected. Video and Shorts production are not implemented.",
     }
 
 
 @mcp.tool()
+def list_scripts(limit: int = 10) -> dict:
+    """List recently generated scripts saved in PostgreSQL."""
+
+    limit = max(1, min(int(limit), 50))
+    try:
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, topic, model, word_count, created_at
+                    FROM scripts
+                    ORDER BY created_at DESC
+                    LIMIT %s
+                    """,
+                    (limit,),
+                )
+                rows = cur.fetchall()
+        return {"success": True, "scripts": rows}
+    except Exception as exc:
+        return failure("database_error", "Could not read saved scripts.", detail=str(exc)[:300])
+
+
+@mcp.tool()
+def get_script(script_id: int) -> dict:
+    """Retrieve a saved script by its database ID."""
+
+    try:
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, topic, model, word_count, script_text, created_at
+                    FROM scripts WHERE id = %s
+                    """,
+                    (int(script_id),),
+                )
+                row = cur.fetchone()
+        if row is None:
+            return failure("not_found", "No saved script has that ID.")
+        return {"success": True, "script": row}
+    except Exception as exc:
+        return failure("database_error", "Could not read the saved script.", detail=str(exc)[:300])
+
+
+@mcp.tool()
 def start_production(topic: str) -> dict:
-    """Register a production request for later execution."""
+    """Register a production request; video generation is not implemented yet."""
 
     topic = topic.strip()
-
     if not topic:
-        return {
-            "success": False,
-            "message": "A topic is required.",
-        }
-
+        return {"success": False, "message": "A topic is required."}
     return {
         "success": False,
         "status": "not_started",
         "topic": topic,
-        "message": (
-            "Production engine is not connected. "
-            "No video was generated."
-        ),
+        "message": "Production engine is not connected. No video was generated.",
     }
 
 
 @mcp.tool()
 async def researcher(topic: str) -> dict:
-    """Write a Persian 10-15 minute video script and storyboard."""
+    """Write and permanently save a Persian 10-15 minute script and storyboard."""
 
     global research_busy
-
     topic = topic.strip()
 
     if not topic or len(topic) > 500:
-        return failure(
-            "invalid_topic",
-            "Give a topic of 1 to 500 characters.",
-        )
+        return failure("invalid_topic", "Give a topic of 1 to 500 characters.")
 
     api_key, model = get_settings()
-
     if not api_key:
-        return failure(
-            "missing_key",
-            "GEMINI_API_KEY is not configured on the server.",
-        )
+        return failure("missing_key", "GEMINI_API_KEY is not configured on the server.")
 
     instructions = read_agent_file("researcher.md")
-
     if instructions == "Instruction file not found.":
-        return failure(
-            "missing_instructions",
-            "agents/researcher.md was not found.",
-        )
+        return failure("missing_instructions", "agents/researcher.md was not found.")
 
     if research_busy:
-        return failure(
-            "busy",
-            "A script is already being generated. Try again later.",
-        )
-
-    research_busy = True
-
-    try:
-        refresh_usage()
-
-        if usage["scripts"] >= MAX_SCRIPTS_PER_DAY:
-            return failure(
-                "daily_limit",
-                "Daily script limit reached.",
-            )
-
-        prompt = (
-            f"موضوع ویدیو: {topic}\n\n"
-            "به فارسی روان بنویس:\n"
-            "۱. عنوان پیشنهادی\n"
-            "۲. متن کامل نریشن برای ۱۰ تا ۱۵ دقیقه "
-            "(حدود ۱۵۰۰ تا ۲۰۰۰ کلمه)\n"
-            "۳. استوری‌بورد صحنه‌به‌صحنه: زمان تقریبی، "
-            "تصویر پیشنهادی و پرامپت انگلیسی تصویر\n"
-            "۴. یک بخش مناسب برای Short\n"
-            "۵. فهرست ادعاهایی که باید با منبع معتبر بررسی شوند\n"
-            "دسترسی به جستجو نداری؛ منبع، آمار یا نقل‌قول نساز. "
-            "هیچ تصویر یا ویدیویی تولید نکن."
-        )
-
-        payload = {
-            "model": model,
-            "system_instruction": instructions,
-            "input": prompt,
-            "store": False,
-        }
-
-        data, error = await call_gemini(
-            payload,
-            api_key,
-            180.0,
-            retry_503=True,
-        )
-
-        if error:
-            return error
-
-        script = extract_text(data)
-
-        if not script:
-            return failure(
-                "empty_response",
-                "Gemini returned no text.",
-            )
-
-        usage["scripts"] += 1
-
-        return {
-            "success": True,
-            "status": data.get("status", "completed"),
-            "topic": topic,
-            "model": data.get("model", model),
-            "word_count": len(script.split()),
-            "script": script,
-            "message": (
-                "Script only. Facts are not verified. "
-                "No image or video was generated."
-            ),
-        }
-
-    finally:
-        research_busy = False
-
-
-@mcp.tool()
-async def test_gemini_connection() -> dict:
-    """Send one tiny test request to Gemini."""
-
-    api_key, model = get_settings()
-
-    if not api_key:
-        return failure(
-            "missing_key",
-            "GEMINI_API_KEY is not configured on the server.",
-        )
-
-    payload = {
-        "model": model,
-        "input": "Reply with exactly: OVEIXSHOW_OK",
-        "store": False,
-    }
-
-    data, error = await call_gemini(
-        payload,
-        api_key,
-        60.0,
-    )
-
-    if error:
-        return error
-
-    return {
-        "success": True,
-        "status": "connected",
-        "model": data.get("model", model),
-        "response": extract_text(data)[:200],
-        "message": (
-            "Gemini connection test completed. "
-            "No video production was started."
-        ),
-    }
-
-
-def protect_with_api_key(application):
-
-    async def secured_app(scope, receive, send):
-
-        if scope["type"] == "http":
-            headers = dict(scope.get("headers", []))
-            expected_key = os.environ.get("MCP_API_KEY")
-
-            if not expected_key:
-                status = 503
-                message = (
-                    b'{"error":"Server authentication is not configured"}'
-                )
-
-            else:
-                supplied = headers.get(
-                    b"authorization",
-                    b"",
-                )
-
-                expected = f"Bearer {expected_key}".encode()
-
-                if hmac.compare_digest(supplied, expected):
-                    await application(scope, receive, send)
-                    return
-
-                status = 401
-                message = b'{"error":"Unauthorized"}'
-
-            await send({
-                "type": "http.response.start",
-                "status": status,
-                "headers": [
-                    (b"content-type", b"application/json")
-                ],
-            })
-
-            await send({
-                "type": "http.response.body",
-                "body": message,
-            })
-
-            return
-
-        await application(scope, receive, send)
-
-    return secured_app
-
-
-app = protect_with_api_key(mcp.streamable_http_app())
-
-
-if __name__ == "__main__":
-    uvicorn.run(
-        app,
-        host="0.0.0.0",
-        port=int(os.environ.get("PORT", "10000")),
-    )
+        return failure("busy", "A script is alr

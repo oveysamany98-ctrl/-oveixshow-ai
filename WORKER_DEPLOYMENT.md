@@ -97,3 +97,69 @@ This worker currently performs the existing silent rough-cut assembly and
 narration/subtitle mux only. It is not yet the complete AI editing agent, and
 it does not generate the two Shorts, voiceover, music, styled captions,
 thumbnails, or final SEO package.
+
+
+## GitHub Actions one-task runner (no always-on VM)
+
+The repository also includes `.github/workflows/media-worker.yml`. This is the
+preferred no-card pilot for the current public repository: GitHub-hosted
+standard runners for public repositories are free, and the worker runs on a
+fresh hosted Linux VM rather than the 512 MB Render instance.
+
+The workflow is deliberately gated:
+
+- A scheduled run is configured every 30 minutes, but GitHub runs scheduled
+  workflows only from the repository's default branch. It therefore does not
+  become active until this feature branch is merged into `main`.
+- Manual runs from this feature branch require the
+  `process_one_task=true` input. Leaving it false is a safe no-op.
+- Each run claims and processes at most one queued task, then exits. The
+  concurrency group prevents overlapping production worker runs.
+- If required secrets are missing, the workflow skips processing and prints
+  only the missing secret names, never secret values.
+
+Before enabling this workflow, rotate credentials that were previously
+exposed. Then add these repository Actions secrets under
+Settings → Secrets and variables → Actions:
+
+- `DATABASE_URL` — the rotated Neon production connection string.
+- `B2_ENDPOINT_URL` — the B2 S3 endpoint.
+- `B2_KEY_ID` — a newly created, bucket-scoped B2 application key ID.
+- `B2_APPLICATION_KEY` — the secret for that new B2 key.
+- `B2_BUCKET_NAME` — the private media bucket name.
+- `TELEGRAM_BOT_TOKEN` — the newly rotated Telegram bot token.
+
+Never put secret values in source files, workflow YAML, issues, pull requests,
+screenshots, or chat messages. The worker does not need `GEMINI_API_KEY` or
+`MCP_API_KEY`.
+
+### Safe rollout
+
+1. Rotate the previously exposed Neon password, B2 application key, and
+   Telegram bot token. Update Render's private environment values as needed.
+2. Add the six rotated values above as GitHub Actions repository secrets.
+3. From the feature branch, open Actions → Oveixshow One-Task Media Worker →
+   Run workflow. Leave `process_one_task` false for the first safe no-op.
+4. For a real smoke test, first enqueue one small, known-good media task, then
+   manually run the workflow with `process_one_task=true`. Verify the Actions
+   log, B2 output, Neon task status, and Telegram notification.
+5. Only after the smoke test succeeds should this PR be reviewed for merge.
+   Once merged, the 30-minute schedule becomes active on `main`.
+
+Do not merge this PR or disable Render's embedded worker until credentials
+are rotated, Actions secrets are configured, and the one-task smoke test passes.
+Keep the embedded Render worker enabled until the external worker has been
+verified; do not run both processors at the same time after cutover.
+
+### Capacity and limitations
+
+The current repository is public, so standard GitHub-hosted runners are free
+for this workflow. Public standard Ubuntu runners currently provide 4 CPUs and
+16 GB RAM; this is materially more headroom than Render Free's 512 MB. This
+does not make GitHub Actions a persistent server: each run is temporary, the
+schedule may be delayed, and each run handles only one task.
+
+This only moves the existing `assemble` and `mux` tasks off Render. It does
+not yet implement the complete AI video editor or the daily two-long/two-Short
+production pipeline. It is a low-cost worker pilot, not a guarantee that all
+future video sizes and durations will fit within one run.

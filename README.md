@@ -69,3 +69,10 @@ See [R2_SETUP.md](R2_SETUP.md). Never commit credentials.
 - Telegram media intake and production queue tracking do not call Gemini.
 - Render's local filesystem is ephemeral; durable media belongs in R2.
 - The production branch must not be deployed or merged without explicit owner approval.
+
+
+## Telegram script retrieval
+
+- `/storyboard <id>` retrieves only the full storyboard.
+- `/flow <id>` retrieves only the copy-ready Google Flow prompts.
+- These retrieval commands do not call Gemini; `/create <topic>` does.

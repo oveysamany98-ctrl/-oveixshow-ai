@@ -1381,6 +1381,57 @@ async def telegram_send_long(chat_id, message):
         await telegram_send(chat_id, text_value[offset:offset + 3500])
 
 
+def extract_copy_ready_video_prompts(visual_briefs):
+    """Extract independently copyable scene prompts from the visual-brief section."""
+    text_value = str(visual_briefs or "")
+    pattern = re.compile(
+        r"\[\[COPY_PROMPT_BEGIN\]\](.*?)\[\[COPY_PROMPT_END\]\]",
+        re.DOTALL | re.IGNORECASE,
+    )
+    prompts = []
+    for index, match in enumerate(pattern.finditer(text_value), 1):
+        prompt = match.group(1).strip()
+        if prompt:
+            before = text_value[:match.start()]
+            headings = re.findall(
+                r"(?:Scene|Сцена)\s*#?\s*([A-Za-z0-9_-]+)[^\n]*",
+                before,
+                re.IGNORECASE,
+            )
+            scene_id = headings[-1].strip() if headings else str(index)
+            prompts.append((scene_id, prompt))
+    return prompts
+
+
+async def telegram_send_copyable_prompts(chat_id, visual_briefs, script_id, topic):
+    prompts = extract_copy_ready_video_prompts(visual_briefs)
+    if not prompts:
+        await telegram_send_long(
+            chat_id,
+            f"🎥 پرامپت‌های اسکریپت #{script_id} — {topic}\n\n"
+            "این نسخه نشانگرهای پرامپت مستقل را ندارد؛ متن کامل بخش پرامپت‌ها در ادامه آمده است.\n\n"
+            + visual_briefs,
+        )
+        return
+    await telegram_send(
+        chat_id,
+        f"🎥 {len(prompts)} پرامپت مستقل برای اسکریپت #{script_id}\n"
+        f"موضوع: {topic}\n\n"
+        "هر پیام بعدی فقط یک پرامپت کامل انگلیسی دارد. روی متن همان پیام نگه‌دار و Copy را بزن.",
+    )
+    for scene_id, prompt in prompts:
+        header = f"📋 پرامپت صحنه {scene_id} — آماده کپی"
+        if len(prompt) <= 3500:
+            await telegram_send(chat_id, header + "\n\n" + prompt)
+        else:
+            await telegram_send(
+                chat_id,
+                header + "\nاین پرامپت بلند است و برای کپی کامل در چند بخش پیوسته ارسال می‌شود.",
+            )
+            for offset in range(0, len(prompt), 3500):
+                await telegram_send(chat_id, prompt[offset:offset + 3500])
+
+
 def save_youtube_source_sync(user_id, chat_id, source_type, source):
     source_id = source.get("video_id") if source_type == "video" else source.get("channel_id")
     title = source.get("title") or "بدون عنوان"
@@ -3464,11 +3515,11 @@ async def telegram_webhook(request: Request):
                 )
             else:
                 extracted = body[start + len(start_marker):end].strip()
-                await telegram_send_long(
+                await telegram_send_copyable_prompts(
                     chat_id,
-                    f"🎥 پرامپت‌های تصویری اسکریپت #{saved_script['id']} — {saved_script['topic']}\n\n"
-                    "هر پرامپت را جداگانه کپی و اجرا کن. توضیحات و نریشن فارسی‌اند؛ متن داخل پرامپت‌های تولید ویدیو انگلیسی است.\n\n"
-                    + extracted,
+                    extracted,
+                    saved_script["id"],
+                    saved_script["topic"],
                 )
             return JSONResponse({"ok": True})
         if command_name == "/script":

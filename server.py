@@ -1006,12 +1006,16 @@ async def register_telegram_webhook():
     if not token:
         return
     base_url = (os.environ.get("RENDER_EXTERNAL_URL") or "https://oveixshow-ai.onrender.com").rstrip("/")
-    await telegram_call("setWebhook", {
-        "url": base_url + "/telegram/webhook",
-        "secret_token": telegram_secret(token),
-        "allowed_updates": ["message"],
-        "drop_pending_updates": False,
-    })
+    try:
+        await telegram_call("setWebhook", {
+            "url": base_url + "/telegram/webhook",
+            "secret_token": telegram_secret(token),
+            "allowed_updates": ["message"],
+            "drop_pending_updates": False,
+        })
+    except Exception:
+        # Telegram outages must not prevent the MCP service from starting.
+        return
 
 async def telegram_send(chat_id, message):
     await telegram_call("sendMessage", {"chat_id": chat_id, "text": message[:4000]})

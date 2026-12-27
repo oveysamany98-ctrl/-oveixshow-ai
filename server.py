@@ -775,6 +775,17 @@ def production_report() -> dict:
                 )
                 scripts = cur.fetchone()["total"]
 
+                cur.execute(
+                    """
+                    SELECT status, COUNT(*) AS total
+                    FROM production_jobs
+                    GROUP BY status
+                    ORDER BY status
+                    """
+                )
+                job_rows = cur.fetchall()
+                jobs_by_status = {row["status"]: row["total"] for row in job_rows}
+
     except Exception as exc:
         return failure(
             "database_error",
@@ -792,6 +803,8 @@ def production_report() -> dict:
         "gemini_requests_today": usage["requests"],
         "gemini_request_limit": MAX_REQUESTS_PER_DAY,
         "scripts_limit": MAX_SCRIPTS_PER_DAY,
+        "media_jobs_by_status": jobs_by_status,
+        "media_jobs_total": sum(jobs_by_status.values()),
         "note": (
             "Only script research is connected. Video and Shorts production "
             "are not implemented."
@@ -1442,6 +1455,37 @@ async def telegram_webhook(request: Request):
             }
             lines = [f"{labels.get(row['status'], row['status'])}: {row['total']}" for row in counts]
             await telegram_send(chat_id, "وضعیت صف تولید Oveixshow:\n" + ("\n".join(lines) if lines else "هنوز پرونده‌ای ثبت نشده است."))
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/report"):
+            report = production_report()
+            if not report.get("date"):
+                await telegram_send(chat_id, "گزارش فعلاً در دسترس نیست؛ اتصال دیتابیس را بررسی کن.")
+                return JSONResponse({"ok": True})
+            labels = {
+                "received": "دریافت‌شده",
+                "reviewed": "بررسی‌شده",
+                "ready_for_production": "آماده تولید",
+                "in_production": "در حال تولید",
+                "quality_check": "کنترل کیفیت",
+                "ready_for_delivery": "آماده تحویل",
+                "delivered": "تحویل‌شده",
+                "failed": "نیازمند بررسی",
+            }
+            job_lines = [
+                f"{labels.get(key, key)}: {value}"
+                for key, value in report.get("media_jobs_by_status", {}).items()
+            ]
+            message_text = (
+                f"گزارش روزانه Oveixshow — {report['date']}\\n"
+                f"اسکریپت‌های ذخیره‌شده: {report['scripts_generated_today']}\\n"
+                f"درخواست‌های Gemini: {report['gemini_requests_today']}/{report['gemini_request_limit']}\\n"
+                f"ویدیوهای بلند تکمیل‌شده: {report['completed_long_videos']}\\n"
+                f"شورت‌های تکمیل‌شده: {report['completed_shorts']}\\n"
+                "پرونده‌های ورودی: " + str(report.get("media_jobs_total", 0)) + "\\n"
+                + ("\\n".join(job_lines) if job_lines else "هنوز پرونده‌ای در صف نیست.")
+                + "\\n\\n" + report["note"]
+            )
+            await telegram_send(chat_id, message_text)
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/jobs"):
             with connect_db() as conn:

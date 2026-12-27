@@ -119,7 +119,10 @@ The workflow is deliberately gated:
   only the missing secret names, never secret values.
 
 Before enabling this workflow, rotate credentials that were previously
-exposed. Then add these repository Actions secrets under
+exposed. Add the repository Actions variable `MEDIA_WORKER_ENABLED=false`
+under Settings → Secrets and variables → Actions → Variables. The workflow
+will not process tasks unless this variable is explicitly changed to `true`.
+Then add these repository Actions secrets under
 Settings → Secrets and variables → Actions:
 
 - `DATABASE_URL` — the rotated Neon production connection string.
@@ -138,18 +141,21 @@ screenshots, or chat messages. The worker does not need `GEMINI_API_KEY` or
 1. Rotate the previously exposed Neon password, B2 application key, and
    Telegram bot token. Update Render's private environment values as needed.
 2. Add the six rotated values above as GitHub Actions repository secrets.
-3. From the feature branch, open Actions → Oveixshow One-Task Media Worker →
-   Run workflow. Leave `process_one_task` false for the first safe no-op.
-4. For a real smoke test, first enqueue one small, known-good media task, then
-   manually run the workflow with `process_one_task=true`. Verify the Actions
-   log, B2 output, Neon task status, and Telegram notification.
-5. Only after the smoke test succeeds should this PR be reviewed for merge.
-   Once merged, the 30-minute schedule becomes active on `main`.
+3. Review and merge this PR only after credentials and secrets are ready. The
+   workflow remains inactive while `MEDIA_WORKER_ENABLED` is false.
+4. After the new Render code is deployed, set `DISABLE_MEDIA_WORKER=1` on the
+   Render web service and redeploy it. Confirm the embedded Render worker has
+   stopped before enabling the external worker.
+5. Enqueue one small, known-good media task. Set the Actions variable
+   `MEDIA_WORKER_ENABLED=true`, then manually run Actions → Oveixshow One-Task
+   Media Worker with `process_one_task=true`. Verify the Actions log, B2 output,
+   Neon task status, and Telegram notification.
+6. After the smoke test succeeds, leave the variable true. The 30-minute
+   schedule on `main` will then process at most one queued task per run.
 
-Do not merge this PR or disable Render's embedded worker until credentials
-are rotated, Actions secrets are configured, and the one-task smoke test passes.
-Keep the embedded Render worker enabled until the external worker has been
-verified; do not run both processors at the same time after cutover.
+Do not set `MEDIA_WORKER_ENABLED=true` until the Render embedded worker has
+been disabled and redeployed. Never run both processors at the same time.
+Do not reset failed tasks or enqueue production tasks as part of setup.
 
 ### Capacity and limitations
 

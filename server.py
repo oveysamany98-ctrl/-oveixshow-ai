@@ -42,7 +42,7 @@ DAILY_LIMITS = {
 
 # In-memory counters reset whenever the server restarts or spins down.
 MAX_SCRIPTS_PER_DAY = DAILY_LIMITS["long_videos"]["maximum"]
-MAX_REQUESTS_PER_DAY = 6
+MAX_REQUESTS_PER_DAY = 25
 
 usage = {"date": "", "requests": 0, "scripts": 0}
 research_busy = False

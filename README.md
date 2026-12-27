@@ -30,12 +30,12 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Media metadata registration and automatic creation of a production queue job.
 - Controlled job stages with transition validation and event history.
 - Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/create <topic>`, `/scripts`, and `/script <id>` (daily scripts, queue stages, and Gemini usage).
-- MCP tools: `list_incoming_media`, `list_production_jobs`, and `update_production_job`.
+- MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, and `assemble_video_from_media` (silent visual MP4 rough cut from ordered R2 video IDs).
 - R2 setup guide: [R2_SETUP.md](R2_SETUP.md).
 
 ## Not implemented yet
 
-- Actual video generation/rendering provider integration.
+- Narration, subtitles, music mixing, and publish-ready final export. The current `assemble_video_from_media` tool creates only a silent visual rough cut.
 - Automated scene assembly, narration, music, subtitles, and export.
 - Automatic extraction and rendering of the two Shorts.
 - Executable SEO and thumbnail generation.

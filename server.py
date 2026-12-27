@@ -374,7 +374,7 @@ CREATE TABLE IF NOT EXISTS production_job_events (
 
 CREATE TABLE IF NOT EXISTS media_processing_tasks (
     id BIGSERIAL PRIMARY KEY,
-    task_type TEXT NOT NULL CHECK (task_type IN ('assemble','mux','render_edit'))
+    task_type TEXT NOT NULL CHECK (task_type IN ('assemble','mux','render_edit')),
     payload JSONB NOT NULL,
     user_id BIGINT NOT NULL,
     chat_id BIGINT NOT NULL,
@@ -398,7 +398,7 @@ ALTER TABLE telegram_clip_collections
     ADD COLUMN IF NOT EXISTS rough_cut_task_id BIGINT
     REFERENCES media_processing_tasks(id) ON DELETE SET NULL;
 
-DO $
+DO $migrate$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM pg_constraint
@@ -417,7 +417,7 @@ BEGIN
             ADD CONSTRAINT media_processing_tasks_task_type_check
             CHECK (task_type IN ('assemble','mux','render_edit'));
     END IF;
-END $;
+END $migrate$;
 
 """
 

@@ -1,4 +1,4 @@
-# Cloudflare R2 setup for Oveixshow
+# Deprecated: Cloudflare R2 setup\n\nOveixshow is moving to Backblaze B2. Follow [B2_SETUP.md](B2_SETUP.md) instead. Do not configure the Cloudflare R2 variables described in this retired guide.\n
 
 This setup is required before Telegram media intake can store files durably. The application does not create a paid fallback or purchase storage.
 

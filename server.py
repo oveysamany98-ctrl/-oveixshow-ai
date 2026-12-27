@@ -2,6 +2,7 @@ import asyncio
 import hmac
 import hashlib
 import json
+import logging
 import re
 import os
 import uuid
@@ -14,6 +15,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
+
+# Prevent HTTP client request URLs (which may contain Telegram bot tokens) from appearing in logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 import psycopg
 import uvicorn
 from psycopg.rows import dict_row

@@ -58,6 +58,33 @@ class ClaudeEditorPlanTests(unittest.TestCase):
         with self.assertRaises(ClaudeEditorError):
             validate_edit_plan(plan, self.clips)
 
+
+    def test_accepts_exact_nine_second_brand_intro(self):
+        clips = [{"duration_seconds": 9.0, "file_name": "oveixshow_logo_motion.mp4"}]
+        plan = {
+            "version": "1.0", "title": "Oveixshow", "summary": "Brand opener",
+            "target_aspect_ratio": "16:9",
+            "segments": [{
+                "clip_index": 0, "start_seconds": 0, "end_seconds": 9,
+                "purpose": "brand_intro", "on_screen_text": "", "notes": "Approved logo motion",
+            }],
+        }
+        result = validate_edit_plan(plan, clips)
+        self.assertEqual(result["segments"][0]["purpose"], "brand_intro")
+
+    def test_rejects_brand_intro_that_is_not_nine_seconds(self):
+        clips = [{"duration_seconds": 12.0, "file_name": "logo.mp4"}]
+        plan = {
+            "version": "1.0", "title": "Oveixshow", "summary": "Brand opener",
+            "target_aspect_ratio": "16:9",
+            "segments": [{
+                "clip_index": 0, "start_seconds": 0, "end_seconds": 8.5,
+                "purpose": "brand_intro", "on_screen_text": "", "notes": "Wrong duration",
+            }],
+        }
+        with self.assertRaisesRegex(ClaudeEditorError, "exactly 9 seconds"):
+            validate_edit_plan(plan, clips)
+
     def test_missing_credentials_fail_before_network_request(self):
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "", "ANTHROPIC_MODEL": ""}, clear=False):
             with self.assertRaisesRegex(ClaudeEditorError, "ANTHROPIC_API_KEY"):

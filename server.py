@@ -2211,7 +2211,7 @@ async def telegram_webhook(request: Request):
                 "/status — وضعیت صف تولید\n"
                 "/jobs — پنج پرونده اخیر\n"
                 "/report — گزارش روزانه تولید و مصرف API\n"
-                "/ideas — پیشنهاد ۸ موضوع برای انتخاب (با مصرف سهمیه Gemini؛ بدون ادعای ترند زنده)\\n"
+                "/ideas — پیشنهاد ۸ موضوع برای انتخاب (با مصرف سهمیه Gemini؛ بدون ادعای ترند زنده)\n"
                 "/create موضوع — ساخت اسکریپت و بسته تولید محتوا (با مصرف سهمیه Gemini)\n"
                 "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
                 "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
@@ -2230,7 +2230,7 @@ async def telegram_webhook(request: Request):
             await telegram_send(chat_id, "دارم ۸ ایده متناسب با کانال Oveixshow آماده می‌کنم. این پیشنهادها تحلیل هوش مصنوعی‌اند، نه رتبه‌بندی زنده ترندها.")
             result = await suggest_topics()
             if result.get("success"):
-                await telegram_send_long(chat_id, result["ideas"] + "\\n\\nبرای ساخت اسکریپت یکی از آن‌ها را انتخاب کن و بفرست:\\n/create عنوان موضوع")
+                await telegram_send_long(chat_id, result["ideas"] + "\n\nبرای ساخت اسکریپت یکی از آن‌ها را انتخاب کن و بفرست:\n/create عنوان موضوع")
             else:
                 await telegram_send(chat_id, "ساخت پیشنهادها انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
             return JSONResponse({"ok": True})
@@ -2434,14 +2434,14 @@ async def telegram_webhook(request: Request):
                 for key, value in report.get("media_jobs_by_status", {}).items()
             ]
             message_text = (
-                f"گزارش روزانه Oveixshow — {report['date']}\\n"
-                f"اسکریپت‌های ذخیره‌شده: {report['scripts_generated_today']}\\n"
-                f"درخواست‌های Gemini: {report['gemini_requests_today']}/{report['gemini_request_limit']}\\n"
-                f"ویدیوهای بلند تکمیل‌شده: {report['completed_long_videos']}\\n"
-                f"شورت‌های تکمیل‌شده: {report['completed_shorts']}\\n"
-                "پرونده‌های ورودی: " + str(report.get("media_jobs_total", 0)) + "\\n"
-                + ("\\n".join(job_lines) if job_lines else "هنوز پرونده‌ای در صف نیست.")
-                + "\\n\\n" + report["note"]
+                f"گزارش روزانه Oveixshow — {report['date']}\n"
+                f"اسکریپت‌های ذخیره‌شده: {report['scripts_generated_today']}\n"
+                f"درخواست‌های Gemini: {report['gemini_requests_today']}/{report['gemini_request_limit']}\n"
+                f"ویدیوهای بلند تکمیل‌شده: {report['completed_long_videos']}\n"
+                f"شورت‌های تکمیل‌شده: {report['completed_shorts']}\n"
+                "پرونده‌های ورودی: " + str(report.get("media_jobs_total", 0)) + "\n"
+                + ("\n".join(job_lines) if job_lines else "هنوز پرونده‌ای در صف نیست.")
+                + "\n\n" + report["note"]
             )
             await telegram_send(chat_id, message_text)
             return JSONResponse({"ok": True})

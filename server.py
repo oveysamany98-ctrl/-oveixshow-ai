@@ -57,7 +57,7 @@ AGENTS = {
 }
 
 DAILY_LIMITS = {
-    "long_videos": {"minimum": 2, "maximum": 3},
+    "long_videos": {"minimum": 2, "maximum": 2},
     "shorts": {"minimum": 2, "maximum": 2},
     "shorts_source": "Selected highlights from daily long videos",
     "gemini_requests": MAX_REQUESTS_PER_DAY,

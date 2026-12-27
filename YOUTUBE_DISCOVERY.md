@@ -36,7 +36,7 @@ Google currently documents a separate daily quota bucket for `search.list` and a
 
 ## Not yet implemented
 
-- Search-result picker for ambiguous channel names (direct channel resolution currently resolves the first matching channel).
+
 - Durable grouping/order of multiple user-uploaded clips into a single reaction job.
 - Creator-style analysis and original virtual-host performance planning.
 - Final AI video editing and rendering pipeline.

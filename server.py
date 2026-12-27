@@ -889,7 +889,7 @@ def get_agent_instructions(agent: str) -> str:
         continuity = read_agent_file("virtual_host_continuity.md")
         if continuity != "Instruction file not found.":
             instructions += (
-                "\\n\\n===== CANONICAL VIRTUAL HOST CONTINUITY SPECIFICATION =====\\n"
+                "\n\n===== CANONICAL VIRTUAL HOST CONTINUITY SPECIFICATION =====\n"
                 + continuity
             )
     return instructions
@@ -1072,7 +1072,7 @@ async def researcher(topic: str) -> dict:
     continuity = read_agent_file("virtual_host_continuity.md")
     if continuity != "Instruction file not found.":
         instructions += (
-            "\\n\\n===== CANONICAL VIRTUAL HOST CONTINUITY SPECIFICATION =====\\n"
+            "\n\n===== CANONICAL VIRTUAL HOST CONTINUITY SPECIFICATION =====\n"
             + continuity
         )
     if instructions == "Instruction file not found.":

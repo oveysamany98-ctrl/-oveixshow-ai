@@ -283,6 +283,28 @@ CREATE TABLE IF NOT EXISTS media_objects (
     content_type TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS production_jobs (
+    id BIGSERIAL PRIMARY KEY,
+    media_object_id BIGINT NOT NULL UNIQUE REFERENCES media_objects(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'received'
+        CHECK (status IN ('received','reviewed','ready_for_production','in_production','quality_check','ready_for_delivery','delivered','failed')),
+    brief TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS production_jobs_status_idx
+    ON production_jobs (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS production_job_events (
+    id BIGSERIAL PRIMARY KEY,
+    job_id BIGINT NOT NULL REFERENCES production_jobs(id) ON DELETE CASCADE,
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 """
 
 
@@ -1199,8 +1221,14 @@ async def media_complete(request: Request):
                 cur.execute(
                     """INSERT INTO media_objects
                        (user_id, chat_id, object_key, file_name, file_size, content_type)
-                       VALUES (%s,%s,%s,%s,%s,%s)""",
+                       VALUES (%s,%s,%s,%s,%s,%s)
+                       RETURNING id""",
                     (owner["user_id"], owner["chat_id"], key, name, size, content_type),
+                )
+                media_row = cur.fetchone()
+                cur.execute(
+                    "INSERT INTO production_jobs (media_object_id) VALUES (%s) ON CONFLICT (media_object_id) DO NOTHING",
+                    (media_row["id"],),
                 )
                 cur.execute(
                     "UPDATE media_upload_tokens SET used_at=NOW() WHERE token_hash=%s",
@@ -1255,6 +1283,96 @@ def list_incoming_media(limit: int = 20) -> dict:
             "media_storage_error",
             "Could not list incoming media or create private download links. Check R2 configuration.",
         )
+
+
+
+@mcp.tool()
+def list_production_jobs(limit: int = 20, status: str = "") -> dict:
+    """List the media intake queue and current production stage."""
+
+    limit = max(1, min(int(limit), 50))
+    allowed = {
+        "received", "reviewed", "ready_for_production", "in_production",
+        "quality_check", "ready_for_delivery", "delivered", "failed",
+    }
+    status = (status or "").strip()
+    if status and status not in allowed:
+        return failure("invalid_status", "Unknown production status.")
+    try:
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                if status:
+                    cur.execute(
+                        """SELECT j.id, j.status, j.brief, j.notes, j.created_at, j.updated_at,
+                                  m.id AS media_id, m.file_name, m.file_size, m.content_type
+                           FROM production_jobs j
+                           JOIN media_objects m ON m.id=j.media_object_id
+                           WHERE j.status=%s ORDER BY j.created_at DESC LIMIT %s""",
+                        (status, limit),
+                    )
+                else:
+                    cur.execute(
+                        """SELECT j.id, j.status, j.brief, j.notes, j.created_at, j.updated_at,
+                                  m.id AS media_id, m.file_name, m.file_size, m.content_type
+                           FROM production_jobs j
+                           JOIN media_objects m ON m.id=j.media_object_id
+                           ORDER BY j.created_at DESC LIMIT %s""",
+                        (limit,),
+                    )
+                rows = cur.fetchall()
+        return {"success": True, "count": len(rows), "jobs": rows}
+    except Exception as exc:
+        return failure("database_error", "Could not read production queue.", detail=str(exc)[:200])
+
+
+@mcp.tool()
+def update_production_job(job_id: int, status: str, note: str = "", brief: str = "") -> dict:
+    """Advance one media job through the controlled production lifecycle."""
+
+    transitions = {
+        "received": {"reviewed", "failed"},
+        "reviewed": {"ready_for_production", "failed"},
+        "ready_for_production": {"in_production", "failed"},
+        "in_production": {"quality_check", "failed"},
+        "quality_check": {"in_production", "ready_for_delivery", "failed"},
+        "ready_for_delivery": {"delivered", "failed"},
+        "delivered": set(),
+        "failed": {"reviewed"},
+    }
+    if status not in transitions:
+        return failure("invalid_status", "Unknown production status.")
+    note = (note or "").strip()[:2000]
+    brief = (brief or "").strip()[:4000]
+    try:
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT status FROM production_jobs WHERE id=%s FOR UPDATE", (int(job_id),))
+                row = cur.fetchone()
+                if row is None:
+                    return failure("not_found", "Production job was not found.")
+                previous = row["status"]
+                if status != previous and status not in transitions.get(previous, set()):
+                    return failure("invalid_transition", f"Cannot move a job from {previous} to {status}.")
+                cur.execute(
+                    """UPDATE production_jobs
+                       SET status=%s,
+                           brief=CASE WHEN %s <> '' THEN %s ELSE brief END,
+                           notes=CASE WHEN %s <> '' THEN %s ELSE notes END,
+                           updated_at=NOW()
+                       WHERE id=%s""",
+                    (status, brief, brief, note, note, int(job_id)),
+                )
+                if status != previous or note:
+                    cur.execute(
+                        """INSERT INTO production_job_events (job_id, from_status, to_status, note)
+                           VALUES (%s,%s,%s,%s)""",
+                        (int(job_id), previous, status, note or None),
+                    )
+        return {"success": True, "job_id": int(job_id), "previous_status": previous, "status": status}
+    except Exception as exc:
+        return failure("database_error", "Could not update production job.", detail=str(exc)[:200])
 
 
 async def telegram_webhook(request: Request):
@@ -1324,8 +1442,14 @@ async def telegram_webhook(request: Request):
                     cur.execute(
                         """INSERT INTO media_objects
                            (user_id, chat_id, object_key, file_name, file_size, content_type)
-                           VALUES (%s,%s,%s,%s,%s,%s)""",
+                           VALUES (%s,%s,%s,%s,%s,%s)
+                           RETURNING id""",
                         (user_id, chat_id, object_key, file_name, len(downloaded.content), content_type),
+                    )
+                    media_row = cur.fetchone()
+                    cur.execute(
+                        "INSERT INTO production_jobs (media_object_id) VALUES (%s) ON CONFLICT (media_object_id) DO NOTHING",
+                        (media_row["id"],),
                     )
             await telegram_send(chat_id, "فایل دریافت شد و به‌صورت پایدار در فضای ابری پروژه ثبت شد. ✅")
             return JSONResponse({"ok": True})

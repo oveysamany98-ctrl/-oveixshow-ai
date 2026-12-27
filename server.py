@@ -717,6 +717,60 @@ def extract_text(data):
     return "".join(pieces)
 
 
+def build_topic_ideas_prompt(channel_context=""):
+    context = channel_context.strip()[:1000]
+    extra = ("Additional channel context: " + context) if context else ""
+    return f"""You are the Oveixshow Persian YouTube topic strategist.
+Channel niche: funny, trends, hidden-camera concepts, surprising stories, internet culture and entertaining explainers.
+Audience language: Persian. Audience expects a strong hook, fast pacing and a clear payoff.
+{extra}
+
+Generate exactly 8 original video topic ideas suitable for a Persian channel.
+For each idea provide:
+- a short clickable Persian title
+- the core premise in one sentence
+- why viewers may care or share it
+- a 5-second opening hook
+- a feasibility score from 1 to 10 for a faceless channel using a fictional AI host, licensed/original visuals and Persian narration
+- a note on what facts or rights need checking
+
+Important honesty rules:
+- You do NOT have live access to YouTube or social-platform trend rankings in this request.
+- Do not call these ideas currently viral, trending today, or verified trends.
+- Describe them as trend-inspired hypotheses based on durable formats and audience interests.
+- Do not copy another creator's script, footage, title, or distinctive concept.
+- Avoid dangerous pranks, harassment, humiliation, deception, or unsafe hidden-camera setups.
+- Prefer ideas that can become one 10–15 minute long video and later yield two distinct Shorts.
+Return Persian only, numbered 1–8. End with one recommended idea and explain briefly why."""
+
+
+@mcp.tool()
+async def suggest_topics(channel_context: str = "") -> dict:
+    """Generate eight Persian channel topic ideas; not a live trend-ranking search."""
+    api_key, model = get_settings()
+    if not api_key:
+        return failure("missing_key", "GEMINI_API_KEY is not configured on the server.")
+    data, error = await call_gemini(
+        payload={"model": model, "input": build_topic_ideas_prompt(channel_context), "store": False},
+        api_key=api_key,
+        budget=90,
+        purpose="topic_ideas",
+        retry_503=True,
+    )
+    if error:
+        return error
+    ideas = extract_text(data).strip()
+    if not ideas:
+        return failure("empty_response", "Gemini returned no topic ideas.")
+    return {
+        "success": True,
+        "status": "suggestions_ready",
+        "live_trends_verified": False,
+        "ideas": ideas,
+        "next_step": "Choose an idea and send /create followed by its topic.",
+    }
+
+
 @mcp.tool()
 def system_status() -> dict:
     """Show current system status and durable daily usage."""
@@ -2157,6 +2211,7 @@ async def telegram_webhook(request: Request):
                 "/status — وضعیت صف تولید\n"
                 "/jobs — پنج پرونده اخیر\n"
                 "/report — گزارش روزانه تولید و مصرف API\n"
+                "/ideas — پیشنهاد ۸ موضوع برای انتخاب (با مصرف سهمیه Gemini؛ بدون ادعای ترند زنده)\\n"
                 "/create موضوع — ساخت اسکریپت و بسته تولید محتوا (با مصرف سهمیه Gemini)\n"
                 "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
                 "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
@@ -2171,6 +2226,14 @@ async def telegram_webhook(request: Request):
             return JSONResponse({"ok": True})
         command_text = (message.get("text") or "").strip()
         command_name = command_text.split(maxsplit=1)[0] if command_text else ""
+        if command_name == "/ideas":
+            await telegram_send(chat_id, "دارم ۸ ایده متناسب با کانال Oveixshow آماده می‌کنم. این پیشنهادها تحلیل هوش مصنوعی‌اند، نه رتبه‌بندی زنده ترندها.")
+            result = await suggest_topics()
+            if result.get("success"):
+                await telegram_send_long(chat_id, result["ideas"] + "\\n\\nبرای ساخت اسکریپت یکی از آن‌ها را انتخاب کن و بفرست:\\n/create عنوان موضوع")
+            else:
+                await telegram_send(chat_id, "ساخت پیشنهادها انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+            return JSONResponse({"ok": True})
         if command_name == "/create":
             parts = command_text.split(maxsplit=1)
             if len(parts) != 2 or not parts[1].strip():

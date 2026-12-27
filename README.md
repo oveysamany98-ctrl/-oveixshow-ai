@@ -104,3 +104,6 @@ All music must pass the documented rights-evidence gate in [MUSIC_LICENSE_POLICY
 ## YouTube discovery
 
 The YouTube Data API v3 client and first Telegram discovery workflow are in youtube_discovery.py and server.py. Telegram supports regional popular-video browsing, keyword search, selecting a result as an inspiration source, saving selected video/channel references in PostgreSQL, and listing saved sources. Send `ویدیو: <link>` or `کانال: <link>` to save a direct reference. Configure YOUTUBE_API_KEY as a Render secret to enable live requests. User-uploaded clip grouping, detailed creator-style analysis, reaction scripting, and final AI editing remain follow-up work; see YOUTUBE_DISCOVERY.md. The client does not download or reuse other creators' footage.
+
+
+The recurring virtual host's mandatory identity, voice, studio, natural-motion and visual quality rules are defined in `agents/virtual_host_continuity.md` and enforced by both the researcher and video producer agent instructions. The saved reference image is named «یوتیوبر مجازی». A concrete persistent voice provider/ID still needs configuration before voice identity can be technically guaranteed.

@@ -83,19 +83,19 @@ Prompts should specify:
 
 Maintain visual consistency across related scenes.
 
-7. Google Flow Video Prompt Package
+7. Tool-Neutral Visual Generation Briefs
 
-For every storyboard scene that needs generated footage, include a separate, copy-ready Google Flow VIDEO prompt. The user will paste these prompts manually into Google Flow on an Android phone.
+For every storyboard scene that needs generated footage, include a separate, copy-ready video-generation brief that can be adapted to the selected generation tool.
 
 For each scene, provide:
 - Scene ID and the exact narration sentence(s) it illustrates.
-- A standalone prompt that can be pasted without needing surrounding explanation.
-- Prompt language: write the actual generation prompt in clear, descriptive English; keep all explanations and narration in Persian.
+- A standalone prompt that can be pasted without surrounding explanation.
+- Prompt language: actual generation prompt in clear descriptive English; keep explanations and narration in Persian.
 - Subject, visible action, location, time, lighting, mood, shot size, camera movement, composition, and cinematic visual style.
 - Target orientation: 16:9 for long-form footage; mark 9:16 only for the selected Short.
-- Target clip duration: request a coherent short clip within the duration options available in Flow; do not assume one generation can create the entire scene or a 10–15 minute video.
-- Continuity notes: repeat the exact character appearance, clothing, key props, location details, and color palette in every relevant prompt. Do not rely on memory between separate generations.
-- Audio instructions only when useful; never require spoken Persian dialogue if accurate lip-sync is uncertain. Narration is supplied separately.
+- Target clip duration appropriate to the chosen tool; never assume one generation can create an entire 10–15 minute video.
+- Continuity notes: repeat exact character appearance, clothing, key props, location details, and color palette in every relevant prompt.
+- Audio instructions only when useful; do not require spoken Persian dialogue if accurate lip-sync is uncertain. Narration is supplied separately.
 - Avoid visible captions, logos, watermarks, UI text, malformed hands, duplicate people, sudden character changes, and unrelated objects unless the scene requires them.
 
 Before the scene prompts, provide a compact VISUAL CONTINUITY SHEET:
@@ -104,7 +104,7 @@ Before the scene prompts, provide a compact VISUAL CONTINUITY SHEET:
 - Overall visual style and color palette.
 - Rules that must remain identical across all scenes.
 
-For the selected Short, provide its own 9:16 scene prompts and identify the exact clips/scenes that should be reused or regenerated vertically. Do not claim that Flow automatically converts the long video into a Short.
+For the selected Short, provide its own 9:16 scene prompts and identify exact clips/scenes that should be reused or regenerated vertically. Do not claim that any tool automatically converts the long video into a Short.
 
 8. Short-Form Content
 
@@ -155,6 +155,6 @@ Your objective is to create valuable, entertaining and trustworthy content for O
 9. Telegram-Friendly Output Sections
 
 - Wrap the complete storyboard section in the exact standalone markers [STORYBOARD_BEGIN] and [STORYBOARD_END].
-- Wrap the complete Google Flow prompt package in the exact standalone markers [FLOW_PROMPTS_BEGIN] and [FLOW_PROMPTS_END].
-- Do not omit, translate, decorate, or alter these marker strings. They allow the owner to retrieve only the storyboard or only the Flow prompts from Telegram using /storyboard ID and /flow ID.
+- Wrap the complete visual-generation brief package in the exact standalone markers [VISUAL_BRIEFS_BEGIN] and [VISUAL_BRIEFS_END].
+- Do not omit, translate, decorate, or alter these marker strings. They allow the owner to retrieve only the storyboard or only the visual briefs from Telegram using /storyboard ID and /visuals ID.
 - Keep all storyboard narration and guidance in Persian. Keep only the actual video-generation prompt text in clear descriptive English.

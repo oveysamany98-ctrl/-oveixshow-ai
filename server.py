@@ -1270,6 +1270,9 @@ def telegram_main_keyboard():
                 {"text": "🔎 جستجوی یوتیوب", "callback_data": "yt_search"},
             ],
             [
+                {"text": "📌 منابع الهام ذخیره‌شده", "callback_data": "yt_sources"},
+            ],
+            [
                 {"text": "🧩 راهنمای ربات", "callback_data": "menu_help"},
             ],
         ]
@@ -2399,6 +2402,26 @@ async def telegram_webhook(request: Request):
                 await telegram_send(chat_id, "برای فعال‌شدن جستجوی زنده، کلید YOUTUBE_API_KEY باید در بخش Environment سرویس Render ثبت شود. کلید را داخل تلگرام یا این گفتگو نفرست.")
             except (YouTubeAPIError, Exception) as exc:
                 await telegram_send(chat_id, f"دریافت ترندهای یوتیوب ناموفق بود ({type(exc).__name__}).")
+            return JSONResponse({"ok": True})
+        if command_name in {"yt_sources", "/youtube_sources"}:
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, source_type, title, source_url
+                           FROM youtube_inspiration_sources
+                           WHERE user_id=%s AND chat_id=%s
+                           ORDER BY created_at DESC LIMIT 15""",
+                        (user_id, chat_id),
+                    )
+                    saved_sources = cur.fetchall()
+            if not saved_sources:
+                await telegram_send(chat_id, "هنوز منبع الهامی ذخیره نکرده‌ای. از بخش ترندها یک ویدیو انتخاب کن یا «ویدیو: لینک» و «کانال: لینک» بفرست.")
+            else:
+                lines = [
+                    f"#{row['id']} — {'ویدیو' if row['source_type'] == 'video' else 'کانال'} — {row['title']}\\n{row['source_url']}"
+                    for row in saved_sources
+                ]
+                await telegram_send_long(chat_id, "📌 منابع الهام ذخیره‌شده (۱۵ مورد اخیر):\\n\\n" + "\\n\\n".join(lines))
             return JSONResponse({"ok": True})
         if command_name == "yt_search":
             await telegram_send(chat_id, "عبارت جستجو را این‌طور بفرست:\nجستجوی یوتیوب: موضوع موردنظر\nمثال: جستجوی یوتیوب: چالش خنده‌دار")

@@ -159,6 +159,47 @@ async def resolve_video(value):
     return videos[0]
 
 
+async def search_channels(query, limit=8):
+    """Search public channels and return selectable, hydrated channel summaries."""
+    query = (query or "").strip()
+    if not query:
+        return []
+    matches = await _get("search", {
+        "part": "snippet",
+        "type": "channel",
+        "q": query[:180],
+        "maxResults": max(1, min(int(limit), 25)),
+    })
+    channel_ids = [
+        item.get("id", {}).get("channelId")
+        for item in matches
+        if item.get("id", {}).get("channelId")
+    ]
+    if not channel_ids:
+        return []
+    channels = await _get("channels", {
+        "part": "snippet,statistics,contentDetails",
+        "id": ",".join(channel_ids[:50]),
+    })
+    by_id = {channel.get("id"): channel for channel in channels}
+    ordered = [by_id[channel_id] for channel_id in channel_ids if channel_id in by_id]
+    results = []
+    for channel in ordered:
+        snippet = channel.get("snippet") or {}
+        stats = channel.get("statistics") or {}
+        results.append({
+            "channel_id": channel.get("id"),
+            "title": snippet.get("title", ""),
+            "description": snippet.get("description", "")[:1000],
+            "subscribers": int(stats.get("subscriberCount") or 0),
+            "video_count": int(stats.get("videoCount") or 0),
+            "views": int(stats.get("viewCount") or 0),
+            "uploads_playlist": (channel.get("contentDetails") or {}).get("relatedPlaylists", {}).get("uploads"),
+            "url": "https://www.youtube.com/channel/" + str(channel.get("id", "")),
+        })
+    return results
+
+
 async def resolve_channel(value):
     parsed = parse_channel_id_or_handle(value)
     if not parsed:

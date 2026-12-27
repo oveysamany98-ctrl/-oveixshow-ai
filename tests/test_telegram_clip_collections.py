@@ -33,6 +33,13 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn("🎞 مجموعه کلیپ‌ها", self.source)
         self.assertIn('"callback_data": "clip_start"', self.source)
 
+    def test_ready_collection_can_queue_owner_scoped_rough_cut_once(self):
+        self.assertIn("rough_cut_task_id BIGINT", self.source)
+        self.assertIn('if command_name == "clip_rough_cut":', self.source)
+        self.assertIn("VALUES ('assemble', %s::jsonb, %s, %s)", self.source)
+        self.assertIn("m.user_id=%s AND m.chat_id=%s", self.source)
+        self.assertIn('"callback_data": "clip_rough_cut"', self.source)
+
 
 if __name__ == "__main__":
     unittest.main()

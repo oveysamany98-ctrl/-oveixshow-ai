@@ -2099,6 +2099,107 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
         return failure("queue_error", "Could not queue the EDL render.", detail=str(exc)[:250])
 
 
+def inspect_media_for_edit_planner(media_ids, user_id, chat_id):
+    """Download owner-scoped clips temporarily and return verified metadata only."""
+    ids = [int(value) for value in media_ids]
+    if not ids or len(ids) > 40 or any(value <= 0 for value in ids):
+        raise ValueError("Provide 1 to 40 valid media IDs.")
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, user_id, chat_id, object_key, file_name, content_type "
+                "FROM media_objects WHERE id = ANY(%s)", (ids,))
+            rows = {int(row["id"]): row for row in cur.fetchall()}
+    if any(value not in rows for value in ids):
+        raise ValueError("One or more source clips were not found.")
+    ordered = [rows[value] for value in ids]
+    if any(int(row["user_id"]) != int(user_id) or int(row["chat_id"]) != int(chat_id)
+           or not str(row["content_type"] or "").startswith("video/") for row in ordered):
+        raise ValueError("Every source must be a video owned by this Telegram user and chat.")
+    storage, bucket = b2_storage_client()
+    try:
+        import imageio_ffmpeg
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception as exc:
+        raise RuntimeError("The bundled FFmpeg executable is unavailable.") from exc
+    clips = []
+    with tempfile.TemporaryDirectory(prefix="oveixshow-plan-") as workdir:
+        for index, row in enumerate(ordered):
+            local_path = Path(workdir) / f"planner_source_{index:03d}.mp4"
+            storage.download_file(bucket, row["object_key"], str(local_path))
+            if not local_path.is_file() or local_path.stat().st_size <= 0:
+                raise RuntimeError(f"Could not download source clip #{row['id']}.")
+            probe = subprocess.run(
+                [ffmpeg, "-hide_banner", "-i", str(local_path)],
+                capture_output=True, text=True, timeout=60, check=False)
+            stderr = probe.stderr or ""
+            match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", stderr)
+            if not match:
+                raise RuntimeError(f"Could not verify duration for source clip #{row['id']}.")
+            hours, minutes, seconds = match.groups()
+            duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+            dimensions = re.search(r"(\\d{2,5})x(\\d{2,5})", stderr)
+            clips.append({
+                "file_name": str(row["file_name"] or f"clip_{index + 1}")[:120],
+                "duration_seconds": duration,
+                "width": int(dimensions.group(1)) if dimensions else 0,
+                "height": int(dimensions.group(2)) if dimensions else 0,
+            })
+    return clips
+
+
+@mcp.tool()
+async def plan_and_queue_edit(media_ids: list[int], transcript: str = "",
+                              target_aspect_ratio: str = "16:9",
+                              target_duration_seconds: int = 300,
+                              output_name: str = "oveixshow_edited.mp4",
+                              allow_paid_planner: bool = False) -> dict:
+    """Use the optional paid Claude planner, then queue the validated FFmpeg render.
+
+    The paid planner is disabled unless the caller explicitly sets
+    allow_paid_planner=true. No AI API is called by default.
+    """
+    if allow_paid_planner is not True:
+        return failure(
+            "paid_planner_not_authorized",
+            "Claude planning can incur API charges. Set allow_paid_planner=true only when you explicitly approve that API call.")
+    if target_aspect_ratio not in {"16:9", "9:16"}:
+        return failure("invalid_aspect_ratio", "Target aspect ratio must be 16:9 or 9:16.")
+    if len(str(transcript or "")) > 60000:
+        return failure("transcript_too_long", "Transcript must be 60,000 characters or fewer.")
+    try:
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+        if owner is None:
+            return failure("owner_not_configured", "Telegram owner is not configured.")
+        ids = [int(value) for value in media_ids]
+        clips = await asyncio.to_thread(
+            inspect_media_for_edit_planner, ids, owner["user_id"], owner["chat_id"])
+        from claude_editor import create_edit_plan
+        plan = await create_edit_plan(
+            clips=clips, transcript=str(transcript or ""),
+            target_aspect_ratio=target_aspect_ratio,
+            target_duration_seconds=target_duration_seconds)
+        queued = queue_edit_render(ids, plan, output_name)
+        if not queued.get("success"):
+            return queued
+        return {
+            **queued,
+            "edit_plan": plan,
+            "planner": "claude",
+            "message": "Claude created the edit plan and the validated FFmpeg render was queued. The worker will verify source timings again before rendering."
+        }
+    except Exception as exc:
+        return failure(
+            "planning_or_queue_error",
+            "Could not create and queue the edit plan.",
+            detail=str(exc)[:500])
+
+
 @mcp.tool()
 def list_production_jobs(limit: int = 20, status: str = "") -> dict:
     """List the media intake queue and current production stage."""

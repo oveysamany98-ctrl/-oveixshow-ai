@@ -54,6 +54,16 @@ class TelegramInlineNavigationTests(unittest.TestCase):
         self.assertIn('if command_name == "/visuals":', source)
         self.assertIn('"[VISUAL_BRIEFS_BEGIN]", "[VISUAL_BRIEFS_END]"', source)
 
+    def test_visual_prompts_are_sent_as_separate_copyable_messages(self):
+        source = SERVER_PATH.read_text(encoding="utf-8")
+        self.assertIn("def extract_copy_ready_video_prompts(", source)
+        self.assertIn("def telegram_send_copyable_prompts(", source)
+        self.assertIn(r"[[COPY_PROMPT_BEGIN]]", source)
+        self.assertIn(r"[[COPY_PROMPT_END]]", source)
+        self.assertIn("await telegram_send_copyable_prompts(", source)
+        self.assertIn("220–350 words", source)
+        self.assertIn("3,200 characters", source)
+
 
 if __name__ == "__main__":
     unittest.main()

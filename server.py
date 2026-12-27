@@ -1267,7 +1267,6 @@ async def telegram_send(chat_id, message, reply_markup=None):
     if reply_markup:
         payload["reply_markup"] = reply_markup
     await telegram_call("sendMessage", payload)
-    await telegram_call("sendMessage", {"chat_id": chat_id, "text": message[:4000]})
 
 async def telegram_send_long(chat_id, message):
     text_value = str(message or "")

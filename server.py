@@ -952,8 +952,8 @@ MANDATORY OUTPUT, IN THIS EXACT ORDER:
 2. Research summary: separate verified facts, uncertainty, and interpretation. Never fabricate sources, URLs, quotations, statistics, or claims. If live verification is unavailable, clearly label what needs checking.
 3. Visual continuity sheet: the recurring fictional adult Oveixshow host must retain the approved blonde-haired face and identity; the same creator-room, background arrangement, lighting, camera framing, and blue gaming chair must recur. Choose ONE outfit for this video (wardrobe may vary between videos: feminine top, stylish long-sleeve shirt, sweater, sweatshirt, sporty layer, etc.). Keep that exact outfit unchanged in every host scene in this video. Never change the host's face, hair, identity, room, or chair.
 4. Full Persian spoken script for a 10–15 minute video, with a strong first 5–10 second hook, natural conversational language, meaningful story progression, curiosity loops, concrete examples, and a satisfying payoff. Avoid robotic phrasing, filler, repeated summaries, and generic introductions.
-5. COMPLETE scene-by-scene storyboard covering the entire runtime. For EVERY scene include scene ID, start/end timecode, duration, exact Persian narration/dialogue, visual action, whether the host appears, host expression/action/position and exact host line if present, shot size, camera angle/movement, transition, sound design/music cue, aspect ratio, and continuity notes. Scene durations MUST add up to the target runtime. Do not replace this with a short outline.
-6. Google Flow prompt package: one standalone, copy-ready English VIDEO prompt for EVERY scene requiring generated footage. Repeat the full relevant character/outfit/set details in every host prompt; do not assume Flow remembers previous generations. State 16:9, intended short clip duration within Flow's available options, camera/action/lighting/composition/style, and no unwanted text, captions, logos, or watermarks. Keep Persian narration and instructions outside the English generation prompt. Do not depend on accurate lip-sync; use separate Persian narration if needed.
+5. COMPLETE scene-by-scene storyboard covering the entire runtime. For EVERY scene include scene ID, start/end timecode, duration, exact Persian narration/dialogue, visual action, whether the host appears, host expression/action/position and exact host line if present, shot size, camera angle/movement, transition, sound design/music cue, aspect ratio, and continuity notes. Scene durations MUST add up to the target runtime. Do not replace this with a short outline. Put this section between the exact standalone markers [STORYBOARD_BEGIN] and [STORYBOARD_END].
+6. Google Flow prompt package: one standalone, copy-ready English VIDEO prompt for EVERY scene requiring generated footage. Repeat the full relevant character/outfit/set details in every host prompt; do not assume Flow remembers previous generations. State 16:9, intended short clip duration within Flow's available options, camera/action/lighting/composition/style, and no unwanted text, captions, logos, or watermarks. Keep Persian narration and instructions outside the English generation prompt. Do not depend on accurate lip-sync; use separate Persian narration if needed. Put this section between the exact standalone markers [FLOW_PROMPTS_BEGIN] and [FLOW_PROMPTS_END].
 7. Short candidate: choose the strongest self-contained moment from this long video, give exact source timecodes, Persian hook/narration, vertical 9:16 storyboard, and separate 9:16 Flow prompts. State which long-video clips can be reused and which must be regenerated vertically.
 8. Final production checklist: list any facts, assets, or technical items that still need human verification.
 
@@ -1456,6 +1456,8 @@ async def telegram_webhook(request: Request):
                 "/create موضوع — ساخت اسکریپت و پرامپت‌های Google Flow (با مصرف سهمیه Gemini)\n"
                 "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
                 "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
+                "/storyboard شناسه — دریافت فقط استوری‌بورد کامل\n"
+                "/flow شناسه — دریافت فقط پرامپت‌های آماده Google Flow\n"
                 "/help — راهنما\n"
                 "فایل ویدیو را هم می‌توانی مستقیم ارسال کنی.",
             )
@@ -1491,6 +1493,44 @@ async def telegram_webhook(request: Request):
                 for row in saved_scripts
             ]
             await telegram_send(chat_id, "آخرین اسکریپت‌های ذخیره‌شده:\n" + ("\n".join(lines) if lines else "هنوز اسکریپتی ذخیره نشده است."))
+            return JSONResponse({"ok": True})
+        if command_name in {"/storyboard", "/flow"}:
+            parts = command_text.split(maxsplit=1)
+            if len(parts) != 2 or not parts[1].isdigit():
+                usage = "/storyboard 12" if command_name == "/storyboard" else "/flow 12"
+                await telegram_send(chat_id, "شناسه را این‌طور بفرست: " + usage)
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, topic, script_text FROM scripts WHERE id=%s",
+                        (int(parts[1]),),
+                    )
+                    saved_script = cur.fetchone()
+            if not saved_script:
+                await telegram_send(chat_id, "اسکریپتی با این شناسه پیدا نشد.")
+                return JSONResponse({"ok": True})
+            if command_name == "/storyboard":
+                start_marker, end_marker = "[STORYBOARD_BEGIN]", "[STORYBOARD_END]"
+                label = "استوری‌بورد"
+            else:
+                start_marker, end_marker = "[FLOW_PROMPTS_BEGIN]", "[FLOW_PROMPTS_END]"
+                label = "پرامپت‌های Google Flow"
+            body = saved_script["script_text"]
+            start = body.find(start_marker)
+            end = body.find(end_marker, start + len(start_marker)) if start >= 0 else -1
+            if start < 0 or end < 0:
+                await telegram_send(
+                    chat_id,
+                    "این اسکریپت با قالب جدیدِ بخش‌بندی‌شده ساخته نشده است. متن کامل را با /script "
+                    + str(saved_script["id"]) + " دریافت کن.",
+                )
+            else:
+                extracted = body[start + len(start_marker):end].strip()
+                await telegram_send_long(
+                    chat_id,
+                    f"{label} اسکریپت #{saved_script['id']} — {saved_script['topic']}\n\n{extracted}",
+                )
             return JSONResponse({"ok": True})
         if command_name == "/script":
             parts = command_text.split(maxsplit=1)

@@ -2441,6 +2441,71 @@ async def telegram_webhook(request: Request):
             except (YouTubeAPIError, Exception) as exc:
                 await telegram_send(chat_id, f"دریافت ترندهای یوتیوب ناموفق بود ({type(exc).__name__}).")
             return JSONResponse({"ok": True})
+        if command_name in {"/analyze_source", "analyze_source"}:
+            parts = command_text.split(maxsplit=1)
+            if len(parts) < 2 or not parts[1].strip().isdigit():
+                await telegram_send(chat_id, "شناسه منبع را بفرست: /analyze_source 12")
+                return JSONResponse({"ok": True})
+            source_id = int(parts[1].strip())
+            try:
+                with connect_db() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """SELECT id, source_type, source_id, title, metadata
+                               FROM youtube_inspiration_sources
+                               WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                            (source_id, user_id, chat_id),
+                        )
+                        source = cur.fetchone()
+                if not source:
+                    await telegram_send(chat_id, "این منبع پیدا نشد یا متعلق به این حساب نیست.")
+                    return JSONResponse({"ok": True})
+                if source["source_type"] == "channel":
+                    channel = await resolve_channel(source["source_id"])
+                    recent = await get_channel_recent_videos(channel, limit=10)
+                    profile = analyze_creator_style(channel, recent)
+                else:
+                    video = await resolve_video(source["source_id"])
+                    channel = {
+                        "title": video.get("channel_title", ""),
+                        "url": "https://www.youtube.com/channel/" + str(video.get("channel_id") or ""),
+                    }
+                    profile = analyze_creator_style(channel, [video])
+                    profile["analysis_scope"] = "single_video_metadata"
+                with connect_db() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """INSERT INTO youtube_source_analyses
+                               (source_id, user_id, chat_id, analysis)
+                               VALUES (%s, %s, %s, %s::jsonb)
+                               RETURNING id""",
+                            (source_id, user_id, chat_id, json.dumps(profile, ensure_ascii=False)),
+                        )
+                        analysis_id = cur.fetchone()["id"]
+                signals = profile.get("format_signals") or {}
+                lines = [
+                    f"📊 تحلیل اولیه منبع #{source_id}",
+                    f"عنوان: {profile.get('channel_title') or source.get('title')}",
+                    f"نمونه بررسی‌شده: {profile.get('sample_size', 0)} ویدیو",
+                    f"میانگین طول عنوان: {signals.get('average_title_characters') or 'نامشخص'} کاراکتر",
+                    f"سهم عنوان‌های سؤالی: {signals.get('question_title_share_percent') if signals.get('question_title_share_percent') is not None else 'نامشخص'}٪",
+                    f"سهم عنوان‌های عدددار: {signals.get('numbered_title_share_percent') if signals.get('numbered_title_share_percent') is not None else 'نامشخص'}٪",
+                    f"میانگین مدت ویدیو: {signals.get('average_duration_minutes') or 'نامشخص'} دقیقه",
+                    f"فاصله میانگین انتشار: {signals.get('average_upload_gap_days') or 'نامشخص'} روز",
+                    "",
+                    "نمونه موضوع‌ها:",
+                ]
+                lines.extend("• " + title for title in profile.get("topic_examples", [])[:8])
+                lines.extend([
+                    "",
+                    "⚠️ این تحلیل فقط بر اساس اطلاعات عمومی یوتیوب است؛ ریتم تدوین، شوخی‌ها، اجرا و ساختار صحنه‌ها هنوز از خود ویدیو بررسی نشده‌اند.",
+                    "مرحله بعد می‌تواند از این الگوها یک ایده و سناریوی تازه برای Oveixshow بسازد؛ بدون کپی محتوا.",
+                    f"شناسه گزارش ذخیره‌شده: {analysis_id}",
+                ])
+                await telegram_send_long(chat_id, "\n".join(lines))
+            except Exception as exc:
+                await telegram_send(chat_id, f"تحلیل منبع انجام نشد ({type(exc).__name__}).")
+            return JSONResponse({"ok": True})
         if command_name in {"yt_sources", "/youtube_sources"}:
             with connect_db() as conn:
                 with conn.cursor() as cur:

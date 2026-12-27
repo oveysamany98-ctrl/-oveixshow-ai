@@ -1408,13 +1408,14 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
                         (ids[0],),
                     )
                     owner = cur.fetchone()
+                    if owner is None:
+                        raise RuntimeError("Source media owner record disappeared during assembly.")
                     cur.execute(
                         """INSERT INTO media_objects
                            (user_id, chat_id, object_key, file_name, file_size, content_type)
                            VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
                         (
-                            owner["user_id"] if owner else 0,
-                            owner["chat_id"] if owner else 0,
+                            owner["user_id"], owner["chat_id"],
                             object_key, safe_name, file_size, "video/mp4",
                         ),
                     )

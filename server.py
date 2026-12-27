@@ -1421,15 +1421,15 @@ async def telegram_send_copyable_prompts(chat_id, visual_briefs, script_id, topi
     )
     for scene_id, prompt in prompts:
         header = f"📋 پرامپت صحنه {scene_id} — آماده کپی"
-        if len(prompt) <= 3500:
+        if len(prompt) <= 3850:
             await telegram_send(chat_id, header + "\n\n" + prompt)
         else:
             await telegram_send(
                 chat_id,
                 header + "\nاین پرامپت بلند است و برای کپی کامل در چند بخش پیوسته ارسال می‌شود.",
             )
-            for offset in range(0, len(prompt), 3500):
-                await telegram_send(chat_id, prompt[offset:offset + 3500])
+            for offset in range(0, len(prompt), 3850):
+                await telegram_send(chat_id, prompt[offset:offset + 3850])
 
 
 def save_youtube_source_sync(user_id, chat_id, source_type, source):

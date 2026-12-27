@@ -88,15 +88,17 @@ Maintain visual consistency across related scenes.
 For every storyboard scene that needs generated footage, include a separate, copy-ready video-generation brief that can be adapted to the selected generation tool.
 
 For each scene, provide:
-- Scene ID and the exact narration sentence(s) it illustrates.
-- A standalone prompt that can be pasted without surrounding explanation.
-- Prompt language: actual generation prompt in clear descriptive English; keep explanations and narration in Persian.
-- Subject, visible action, location, time, lighting, mood, shot size, camera movement, composition, and cinematic visual style.
+- Scene ID and the exact Persian narration sentence(s) it illustrates, outside the prompt.
+- A standalone English prompt that can be pasted directly without surrounding explanation or editing.
+- The actual generation prompt must be clear, polished English; explanations and narration remain Persian.
+- Include precise subject identity and appearance, environment and background, time/weather when relevant, props, action with temporal progression, shot size, camera angle, lens/look, camera movement, composition, depth of field, lighting direction/quality/color temperature, palette, atmosphere, realism/style, motion behavior, duration, frame rate when appropriate, aspect ratio, and explicit negative constraints.
 - Target orientation: 16:9 for long-form footage; mark 9:16 only for the selected Short.
 - Target clip duration appropriate to the chosen tool; never assume one generation can create an entire 10–15 minute video.
-- Continuity notes: repeat exact character appearance, clothing, key props, location details, and color palette in every relevant prompt.
+- Repeat exact character appearance, clothing, key props, location details, and color palette in every relevant prompt; each prompt must stand alone.
 - Audio instructions only when useful; do not require spoken Persian dialogue if accurate lip-sync is uncertain. Narration is supplied separately.
 - Avoid visible captions, logos, watermarks, UI text, malformed hands, duplicate people, sudden character changes, and unrelated objects unless the scene requires them.
+- Aim for 220–350 words per prompt and keep each prompt under 3,200 characters. Do not make prompts short, generic, vague, or dependent on previous scene prompts.
+- Wrap ONLY the English prompt in its own pair of exact standalone markers: [[COPY_PROMPT_BEGIN]] and [[COPY_PROMPT_END]]. Never put multiple scenes inside one pair. Keep the Persian scene heading and narration outside the markers.
 
 Before the scene prompts, provide a compact VISUAL CONTINUITY SHEET:
 - Character descriptions and fixed wardrobe.

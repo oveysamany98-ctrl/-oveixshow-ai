@@ -9,7 +9,7 @@ This feature uses the read-only official YouTube Data API v3 and a Persian Teleg
 - Show title, channel, views, publication date, duration, and an estimated views-per-hour heuristic.
 - Select a search/chart result with a Telegram inline button and persist it as an inspiration reference in PostgreSQL.
 - Save a direct video reference with `ویدیو: <YouTube link>`.
-- Save a channel reference with `کانال: <channel URL, @handle, or name>`, and inspect its recent public uploads.
+- Save a channel reference with `کانال: <channel URL, @handle, or name>`; ambiguous names show selectable channel results, and the chosen channel's recent public uploads are displayed.
 - List saved references with the Telegram button **منابع الهام ذخیره‌شده** or `/youtube_sources`.
 
 ## Important chart limitation

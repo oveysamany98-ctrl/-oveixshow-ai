@@ -12,6 +12,10 @@ This runbook describes the real, currently supported production path. It does no
 - Visual generation is still a manual step. A production video-generation API and fixed voice provider/voice ID are not yet configured inside the backend.
 - Do not mark a video delivered until a playable MP4 has been checked.
 
+## Mandatory Parisa opening and Oveix Show logo motion
+
+Every long-form video starts with the recurring host Parisa (پریسا): a natural Persian greeting and self-introduction, a topic-specific preview/tease, and an invitation to stay until the end. Once her spoken intro ends, the editor inserts the approved Oveix Show logo-motion asset for exactly 9.000 seconds, then starts the main content immediately. The logo segment must be represented as `LOGO_MOTION_9S` / EDL purpose `brand_intro`. It must use the real approved logo-motion file; never fabricate or approximate the logo. The asset is not currently present in the repository, so it must be supplied to the editor/clip collection before automated EDL insertion can be completed. Shorts are cut from the main content and omit this long-form logo segment.
+
 ## Phone-first production sequence
 
 ### 1. Create and review the script
@@ -30,7 +34,7 @@ This runbook describes the real, currently supported production path. It does no
 
 ### 3. Assemble the long video
 1. Import the scene clips into a phone editor such as CapCut, if available to the owner.
-2. Arrange clips in storyboard order and trim them to the approved narration timing.
+2. Arrange clips in storyboard order and trim them to the approved narration timing. Place Parisa's spoken intro first, then the approved Oveix Show logo-motion asset for exactly 9.000 seconds, then begin the main content immediately. If the logo asset is not available, stop and request the approved file rather than using a fake logo.
 3. Add the approved Persian narration, subtitles, music, and sound effects. Keep speech clearly louder than music.
 4. Use only licensed, original, or otherwise permitted music and footage.
 5. Export MP4, 16:9, preferably 1080p at 30 FPS.

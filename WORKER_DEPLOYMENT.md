@@ -1,0 +1,171 @@
+# Standalone Media Worker
+
+This worker is designed to move FFmpeg work off the Render web service while
+keeping Telegram, MCP, and the existing PostgreSQL queue on Render.
+
+## Current state
+
+- `worker.py` is a separate process entrypoint.
+- It consumes the existing `media_processing_tasks` table using PostgreSQL
+  `FOR UPDATE SKIP LOCKED`.
+- Only one worker process should be run initially. The queue supports safe
+  claiming, but the first production rollout is intentionally serial.
+- The worker reuses the existing assembly/mux functions, B2 storage, task
+  heartbeat, bounded retry logic, and Telegram notifications.
+- The worker does not publish to YouTube.
+
+## Required environment
+
+Configure these values in the worker host's secret/environment manager.
+Never commit credentials to Git:
+
+- `DATABASE_URL`
+- `B2_ENDPOINT_URL`
+- `B2_KEY_ID`
+- `B2_APPLICATION_KEY`
+- `B2_BUCKET_NAME`
+- `TELEGRAM_BOT_TOKEN`
+
+Optional:
+
+- `MEDIA_WORKER_POLL_SECONDS=3`
+- `MEDIA_WORKER_RECOVERY_SECONDS=60`
+- `LOG_LEVEL=INFO`
+
+The worker also imports `server.py`, so install the repository's full
+`requirements.txt` and use a supported Python version.
+
+## Install and smoke test on a Linux host
+
+From the repository checkout:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+python -m py_compile server.py worker.py
+```
+
+The smoke test must print a usable FFmpeg executable path. Do not route real
+production tasks to this host until this check passes.
+
+## Run
+
+```bash
+. .venv/bin/activate
+python -u worker.py
+```
+
+Run it under a process supervisor (for example, systemd) so it starts after
+reboot and restarts after an unexpected exit. Keep exactly one worker instance
+for the initial rollout.
+
+## Safe cutover order
+
+1. Provision and secure the separate Linux host.
+2. Install the repository and dependencies; configure the environment values,
+   but do not start the worker yet.
+3. Deploy the web-service code that supports `DISABLE_MEDIA_WORKER`, then set
+   `DISABLE_MEDIA_WORKER=1` on Render and redeploy. This deliberately pauses
+   media processing while leaving queued tasks safely stored in PostgreSQL.
+4. Start `worker.py` on the separate host and confirm its startup/recovery logs.
+5. Submit one small test task and verify the output appears in B2, the new
+   media row is registered in PostgreSQL, and Telegram reports completion.
+6. Verify `/queue` reports completion. Only then treat the external worker
+   as the active media processor.
+
+Do not run the external worker alongside the old embedded Render worker during
+the initial cutover: both can claim different tasks and increase total resource
+use. If the external worker is stopped, tasks remain in PostgreSQL but pause
+until a worker is available.
+
+## Important limits
+
+This separation removes FFmpeg from Render's 512 MB web instance; it does not
+prove that every possible video can be processed. Start with one task at a
+time, test representative source sizes and durations, and monitor memory,
+disk, CPU, and processing time before increasing concurrency.
+
+A free cloud VM is not a guaranteed capacity commitment. Check the provider's
+current free-tier eligibility, region capacity, idle-instance policy, and
+billing safeguards before relying on it. Do not create paid resources or
+upgrade an account as part of this setup.
+
+This worker currently performs the existing silent rough-cut assembly and
+narration/subtitle mux only. It is not yet the complete AI editing agent, and
+it does not generate the two Shorts, voiceover, music, styled captions,
+thumbnails, or final SEO package.
+
+
+## GitHub Actions one-task runner (no always-on VM)
+
+The repository also includes `.github/workflows/media-worker.yml`. This is the
+preferred no-card pilot for the current public repository: GitHub-hosted
+standard runners for public repositories are free, and the worker runs on a
+fresh hosted Linux VM rather than the 512 MB Render instance.
+
+The workflow is deliberately gated:
+
+- A scheduled run is configured every 30 minutes, but GitHub runs scheduled
+  workflows only from the repository's default branch. It therefore does not
+  become active until this feature branch is merged into `main`.
+- Manual runs from this feature branch require the
+  `process_one_task=true` input. Leaving it false is a safe no-op.
+- Each run claims and processes at most one queued task, then exits. The
+  concurrency group prevents overlapping production worker runs.
+- If required secrets are missing, the workflow skips processing and prints
+  only the missing secret names, never secret values.
+
+Before enabling this workflow, rotate credentials that were previously
+exposed. Add the repository Actions variable `MEDIA_WORKER_ENABLED=false`
+under Settings → Secrets and variables → Actions → Variables. The workflow
+will not process tasks unless this variable is explicitly changed to `true`.
+Then add these repository Actions secrets under
+Settings → Secrets and variables → Actions:
+
+- `DATABASE_URL` — the rotated Neon production connection string.
+- `B2_ENDPOINT_URL` — the B2 S3 endpoint.
+- `B2_KEY_ID` — a newly created, bucket-scoped B2 application key ID.
+- `B2_APPLICATION_KEY` — the secret for that new B2 key.
+- `B2_BUCKET_NAME` — the private media bucket name.
+- `TELEGRAM_BOT_TOKEN` — the newly rotated Telegram bot token.
+
+Never put secret values in source files, workflow YAML, issues, pull requests,
+screenshots, or chat messages. The worker does not need `GEMINI_API_KEY` or
+`MCP_API_KEY`.
+
+### Safe rollout
+
+1. Rotate the previously exposed Neon password, B2 application key, and
+   Telegram bot token. Update Render's private environment values as needed.
+2. Add the six rotated values above as GitHub Actions repository secrets.
+3. Review and merge this PR only after credentials and secrets are ready. The
+   workflow remains inactive while `MEDIA_WORKER_ENABLED` is false.
+4. After the new Render code is deployed, set `DISABLE_MEDIA_WORKER=1` on the
+   Render web service and redeploy it. Confirm the embedded Render worker has
+   stopped before enabling the external worker.
+5. Enqueue one small, known-good media task. Set the Actions variable
+   `MEDIA_WORKER_ENABLED=true`, then manually run Actions → Oveixshow One-Task
+   Media Worker with `process_one_task=true`. Verify the Actions log, B2 output,
+   Neon task status, and Telegram notification.
+6. After the smoke test succeeds, leave the variable true. The 30-minute
+   schedule on `main` will then process at most one queued task per run.
+
+Do not set `MEDIA_WORKER_ENABLED=true` until the Render embedded worker has
+been disabled and redeployed. Never run both processors at the same time.
+Do not reset failed tasks or enqueue production tasks as part of setup.
+
+### Capacity and limitations
+
+The current repository is public, so standard GitHub-hosted runners are free
+for this workflow. Public standard Ubuntu runners currently provide 4 CPUs and
+16 GB RAM; this is materially more headroom than Render Free's 512 MB. This
+does not make GitHub Actions a persistent server: each run is temporary, the
+schedule may be delayed, and each run handles only one task.
+
+This only moves the existing `assemble` and `mux` tasks off Render. It does
+not yet implement the complete AI video editor or the daily two-long/two-Short
+production pipeline. It is a low-cost worker pilot, not a guarantee that all
+future video sizes and durations will fit within one run.

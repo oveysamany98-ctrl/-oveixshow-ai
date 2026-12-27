@@ -2291,18 +2291,24 @@ async def telegram_webhook(request: Request):
     return JSONResponse({"ok": True})
 
 
-@asynccontextmanager
-async def media_worker_lifespan(app):
-    await start_media_worker()
-    try:
-        yield
-    finally:
-        await stop_media_worker()
+def combined_media_worker_lifespan(mcp_lifespan):
+    @asynccontextmanager
+    async def lifespan(app):
+        # Preserve the MCP SDK lifespan: its session manager must be running
+        # before any Streamable HTTP request can be handled.
+        async with mcp_lifespan(app):
+            await start_media_worker()
+            try:
+                yield
+            finally:
+                await stop_media_worker()
+    return lifespan
 
 
 if __name__ == "__main__":
     recover_abandoned_script_runs_sync()
     starlette_app = mcp.streamable_http_app()
+    mcp_lifespan = starlette_app.router.lifespan_context
     starlette_app.router.routes.extend([
         Route("/telegram/webhook", telegram_webhook, methods=["POST"]),
         Route("/media/upload/{token}", media_upload_page, methods=["GET"]),
@@ -2310,7 +2316,7 @@ if __name__ == "__main__":
         Route("/media/complete", media_complete, methods=["POST"]),
     ])
     asyncio.run(register_telegram_webhook())
-    starlette_app.router.lifespan_context = media_worker_lifespan
+    starlette_app.router.lifespan_context = combined_media_worker_lifespan(mcp_lifespan)
     app = MCPAPIKeyMiddleware(starlette_app)
 
 

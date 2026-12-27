@@ -3294,7 +3294,15 @@ async def telegram_webhook(request: Request):
                 script_id = result.get("script_id")
                 await telegram_send(
                     chat_id,
-                    f"اسکریپت و بسته تولید ذخیره شد. شناسه: {script_id}\nبرای دیدن نوشته‌های ذخیره‌شده، دکمه «اسکریپت‌ها» را بزن.",
+                    f"اسکریپت، استوری‌بورد و پرامپت‌های صحنه‌ای ذخیره شد. شناسه: {script_id}\n"
+                    "اول استوری‌بورد را بررسی کن؛ سپس پرامپت‌های انگلیسی هر صحنه را جداگانه دریافت کن و در ابزار تولید ویدیوی دلخواهت با گوشی اجرا کن. "
+                    "بعد کلیپ‌ها را به مجموعه کلیپ‌های ربات بفرست.",
+                    reply_markup={"inline_keyboard": [
+                        [{"text": "📋 دریافت استوری‌بورد", "callback_data": f"script_storyboard:{script_id}"}],
+                        [{"text": "🎥 دریافت پرامپت‌های صحنه", "callback_data": f"script_visuals:{script_id}"}],
+                        [{"text": "📚 اسکریپت‌های ذخیره‌شده", "callback_data": "menu_scripts"}],
+                        [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+                    ]},
                 )
             else:
                 await telegram_send_menu(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
@@ -3388,6 +3396,12 @@ async def telegram_webhook(request: Request):
             ]
             await telegram_send(chat_id, "آخرین اسکریپت‌های ذخیره‌شده:\n" + ("\n".join(lines) if lines else "هنوز اسکریپتی ذخیره نشده است."))
             return JSONResponse({"ok": True})
+        if command_name.startswith("script_storyboard:"):
+            command_text = "/storyboard " + command_name.split(":", 1)[1]
+            command_name = "/storyboard"
+        if command_name.startswith("script_visuals:"):
+            command_text = "/visuals " + command_name.split(":", 1)[1]
+            command_name = "/visuals"
         if command_name == "/storyboard":
             parts = command_text.split(maxsplit=1)
             if len(parts) != 2 or not parts[1].isdigit():
@@ -3421,6 +3435,40 @@ async def telegram_webhook(request: Request):
                 await telegram_send_long(
                     chat_id,
                     f"{label} اسکریپت #{saved_script['id']} — {saved_script['topic']}\n\n{extracted}",
+                )
+            return JSONResponse({"ok": True})
+        if command_name == "/visuals":
+            parts = command_text.split(maxsplit=1)
+            if len(parts) != 2 or not parts[1].isdigit():
+                await telegram_send(chat_id, "شناسه را این‌طور بفرست: /visuals 12")
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, topic, script_text FROM scripts WHERE id=%s",
+                        (int(parts[1]),),
+                    )
+                    saved_script = cur.fetchone()
+            if not saved_script:
+                await telegram_send(chat_id, "اسکریپتی با این شناسه پیدا نشد.")
+                return JSONResponse({"ok": True})
+            start_marker, end_marker = "[VISUAL_BRIEFS_BEGIN]", "[VISUAL_BRIEFS_END]"
+            body = saved_script["script_text"]
+            start = body.find(start_marker)
+            end = body.find(end_marker, start + len(start_marker)) if start >= 0 else -1
+            if start < 0 or end < 0:
+                await telegram_send(
+                    chat_id,
+                    "برای این اسکریپت پرامپت‌های مستقل صحنه پیدا نشد. متن کامل را با /script "
+                    + str(saved_script["id"]) + " دریافت کن.",
+                )
+            else:
+                extracted = body[start + len(start_marker):end].strip()
+                await telegram_send_long(
+                    chat_id,
+                    f"🎥 پرامپت‌های تصویری اسکریپت #{saved_script['id']} — {saved_script['topic']}\n\n"
+                    "هر پرامپت را جداگانه کپی و اجرا کن. توضیحات و نریشن فارسی‌اند؛ متن داخل پرامپت‌های تولید ویدیو انگلیسی است.\n\n"
+                    + extracted,
                 )
             return JSONResponse({"ok": True})
         if command_name == "/script":

@@ -1,32 +1,43 @@
 # YouTube discovery and inspiration
 
-The first implementation slice adds a read-only client for the official YouTube Data API v3.
+This feature uses the read-only official YouTube Data API v3 and a Persian Telegram workflow.
 
-## Capabilities in this slice
+## Implemented
 
-- Read the YouTube most-popular chart for a selected region (default planned region: Turkey).
-- Search public videos by keyword and sort by date, relevance, or view count.
-- Resolve a public video URL/ID and retrieve its title, channel, publication date, duration, views, and likes.
-- Resolve a public channel ID, @handle, or name and retrieve public channel statistics plus its recent uploads.
-- Estimate recent view velocity from public view counts and publication time. This is a heuristic, not an official YouTube viral score.
+- Browse YouTube's regional `mostPopular` chart for Turkey.
+- Search public videos by keyword, ordered by view count and limited to recent uploads.
+- Show title, channel, views, publication date, duration, and an estimated views-per-hour heuristic.
+- Select a search/chart result with a Telegram inline button and persist it as an inspiration reference in PostgreSQL.
+- Save a direct video reference with `ویدیو: <YouTube link>`.
+- Save a channel reference with `کانال: <channel URL, @handle, or name>`, and inspect its recent public uploads.
+- List saved references with the Telegram button **منابع الهام ذخیره‌شده** or `/youtube_sources`.
+
+## Important chart limitation
+
+The API's `videos.list(chart=mostPopular)` endpoint is not a universal all-category Trending feed. Since YouTube's 2025 chart change, it focuses on Trending Music, Movies, and Gaming charts. Use keyword search for other niches and treat chart results as a limited discovery source, not a complete viral ranking. Views-per-hour is a rough estimate from total views and age, not a measured real-time growth rate or official YouTube viral score.
 
 ## Configuration
 
-Set the Render environment variable YOUTUBE_API_KEY to a Google Cloud API key with YouTube Data API v3 enabled. Keep the value in Render's secret environment settings; never commit it or send it in Telegram.
+Set `YOUTUBE_API_KEY` in the Render service's secret environment settings, with YouTube Data API v3 enabled. Never send the key in Telegram or commit it to Git.
 
-The client fails closed with a clear configuration error when the key is missing. It does not scrape YouTube pages, download creator videos, or copy source footage.
+The client fails closed with a clear message when the key is missing. It does not scrape YouTube pages or download third-party videos.
 
-## Planned Telegram workflow
+## Telegram workflow
 
-1. Browse popular YouTube videos by region/category.
-2. Search for a topic and inspect matching videos.
-3. Choose one video or a channel as an inspiration reference.
-4. Upload the user's own short clips through Telegram and order them.
-5. Select a format such as try not to laugh, reaction, review, or explainer.
-6. Generate an original Persian script and a distinct virtual-host performance plan; render only with media the user owns, has permission to use, or that is otherwise licensed for the intended use.
+1. Tap **ترندهای یوتیوب** or **جستجوی یوتیوب**.
+2. For keyword search, send `جستجوی یوتیوب: موضوع`.
+3. Tap a result to save it as a source, or send a direct `ویدیو:` / `کانال:` reference.
+4. Review saved sources using **منابع الهام ذخیره‌شده**.
+5. Future stages will analyze source structure/style, accept and group the user's own clips, generate an original Persian reaction/try-not-to-laugh/review script, and send the result to a real editing pipeline.
 
-The current PR implements the API client and parser tests only. Telegram browsing/selection UI, persistent reference records, clip grouping, channel-style analysis, virtual-host reaction generation, and final AI editing are separate follow-up implementation steps and are not claimed as live yet.
+## Quota and caching
 
-## Quota notes
+Google currently documents a separate daily quota bucket for `search.list` and a default 100 calls/day for that method; most other read/list methods typically cost one unit in the shared quota pool. Avoid repeated polling and cache recent discovery results. Consult the current Google quota page before scaling usage.
 
-YouTube Data API quota costs vary by endpoint. search.list is comparatively expensive, so trend chart browsing should use videos.list with chart=mostPopular where available, while keyword searches should be used deliberately and cached. The system should not poll search endpoints continuously.
+## Not yet implemented
+
+- Search-result picker for ambiguous channel names (direct channel resolution currently resolves the first matching channel).
+- Durable grouping/order of multiple user-uploaded clips into a single reaction job.
+- Creator-style analysis and original virtual-host performance planning.
+- Final AI video editing and rendering pipeline.
+- Voice identity provider and fixed voice ID for the virtual host.

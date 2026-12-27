@@ -1221,6 +1221,42 @@ async def media_complete(request: Request):
         return JSONResponse({"error": "تأیید فایل انجام نشد؛ فایل یا اتصال فضای R2 را بررسی کن."}, status_code=503)
 
 
+@mcp.tool()
+def list_incoming_media(limit: int = 20) -> dict:
+    """List privately uploaded source media and return short-lived download URLs."""
+
+    limit = max(1, min(int(limit), 50))
+    try:
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT id, file_name, file_size, content_type, object_key, created_at
+                       FROM media_objects
+                       ORDER BY created_at DESC
+                       LIMIT %s""",
+                    (limit,),
+                )
+                rows = cur.fetchall()
+        storage, bucket = r2_storage_client()
+        media = []
+        for row in rows:
+            item = dict(row)
+            item["download_url"] = storage.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": bucket, "Key": item["object_key"]},
+                ExpiresIn=900,
+            )
+            item["download_url_expires_in_seconds"] = 900
+            media.append(item)
+        return {"success": True, "count": len(media), "media": media}
+    except Exception:
+        return failure(
+            "media_storage_error",
+            "Could not list incoming media or create private download links. Check R2 configuration.",
+        )
+
+
 async def telegram_webhook(request: Request):
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
     if not token:

@@ -64,6 +64,15 @@ class TelegramInlineNavigationTests(unittest.TestCase):
         self.assertIn("220–350 words", source)
         self.assertIn("3,200 characters", source)
 
+    def test_selected_youtube_reference_guides_original_script_generation(self):
+        source = SERVER_PATH.read_text(encoding="utf-8")
+        self.assertIn("def get_latest_youtube_inspiration_sync(", source)
+        self.assertIn("async def researcher(topic: str, inspiration_context: str = \"\")", source)
+        self.assertIn("OPTIONAL SELECTED YOUTUBE INSPIRATION", source)
+        self.assertIn("Never copy its script, narration, footage", source)
+        self.assertIn("get_latest_youtube_inspiration_sync, user_id, chat_id", source)
+        self.assertIn("await researcher(parts[1].strip(), inspiration_context)", source)
+
 
 if __name__ == "__main__":
     unittest.main()

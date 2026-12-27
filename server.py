@@ -1401,7 +1401,7 @@ def list_incoming_media(limit: int = 20) -> dict:
 
 
 @mcp.tool()
-def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixshow_rough_cut.mp4", width: int = 1920, height: int = 1080) -> dict:
+def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixshow_rough_cut.mp4", width: int = 1280, height: int = 720) -> dict:
     """Create a silent MP4 rough cut by concatenating uploaded video clips in the supplied order.
 
     This is a visual assembly step only: it does not create narration, subtitles, music,
@@ -1413,8 +1413,8 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
             return failure("invalid_media_ids", "Provide between 1 and 40 valid media IDs in the required scene order.")
         width = int(width)
         height = int(height)
-        if width < 320 or height < 320 or width > 1920 or height > 1920 or width % 2 or height % 2:
-            return failure("invalid_dimensions", "Output dimensions must be even numbers between 320 and 1920.")
+        if width < 320 or height < 320 or width > 1280 or height > 1280 or width * height > 921600 or width % 2 or height % 2:
+            return failure("invalid_dimensions", "For the free worker, output dimensions must be even, no larger than 1280 per side, and no more than 720p pixel area.")
         safe_name = Path(str(output_name)).name[:100]
         if not safe_name.lower().endswith(".mp4"):
             safe_name += ".mp4"
@@ -1449,34 +1449,70 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
                 if not local_path.exists() or local_path.stat().st_size == 0:
                     return failure("download_failed", f"Could not download source clip #{row['id']} from private storage.")
                 local_inputs.append(local_path)
-            output_path = work / "rough_cut.mp4"
-            command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error"]
-            for path in local_inputs:
-                command.extend(["-i", str(path)])
-            filters = []
-            labels = []
-            for index in range(len(local_inputs)):
-                label = f"v{index}"
-                filters.append(
-                    f"[{index}:v:0]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[{label}]"
+            # Normalize one source at a time. The previous filter_complex graph opened
+            # every input decoder simultaneously and could exceed Render Free's 512 MB RAM.
+            normalized_paths = []
+            for index, source_path in enumerate(local_inputs):
+                normalized_path = work / f"normalized_{index:03d}.mp4"
+                normalize_command = [
+                    ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                    "-threads", "1", "-filter_threads", "1",
+                    "-i", str(source_path),
+                    "-vf",
+                    f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p",
+                    "-an", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-crf", "26", "-threads", "1", "-pix_fmt", "yuv420p",
+                    "-r", "30", "-movflags", "+faststart", str(normalized_path),
+                ]
+                print(
+                    f"Assembly: low-memory normalize {index + 1}/{len(local_inputs)} "
+                    f"at {width}x{height}.",
+                    flush=True,
                 )
-                labels.append(f"[{label}]")
-            filters.append("".join(labels) + f"concat=n={len(local_inputs)}:v=1:a=0[outv]")
-            command.extend([
-                "-filter_complex", ";".join(filters),
-                "-map", "[outv]", "-an", "-c:v", "libx264",
-                "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
-                str(output_path),
-            ])
-            print(f"Assembly: starting FFmpeg for {len(local_inputs)} input clip(s), output={width}x{height}.", flush=True)
+                try:
+                    normalized = subprocess.run(
+                        normalize_command, capture_output=True, text=True,
+                        timeout=900, check=False,
+                    )
+                except subprocess.TimeoutExpired:
+                    return failure("assembly_timeout", f"Normalizing source clip #{index + 1} exceeded the 15-minute limit.")
+                if normalized.returncode != 0 or not normalized_path.exists() or normalized_path.stat().st_size == 0:
+                    detail = (normalized.stderr or "FFmpeg normalization failed.")[-1200:]
+                    return failure(
+                        "assembly_failed",
+                        f"FFmpeg could not normalize source clip #{index + 1}.",
+                        detail=detail,
+                    )
+                normalized_paths.append(normalized_path)
+
+            concat_list = work / "concat_list.txt"
+            concat_list.write_text(
+                "".join(f"file '{path.as_posix()}'\n" for path in normalized_paths),
+                encoding="utf-8",
+            )
+            output_path = work / "rough_cut.mp4"
+            concat_command = [
+                ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                "-threads", "1", "-f", "concat", "-safe", "0",
+                "-i", str(concat_list), "-map", "0:v:0", "-an",
+                "-c", "copy", "-movflags", "+faststart", str(output_path),
+            ]
+            print(
+                f"Assembly: concatenating {len(normalized_paths)} normalized clip(s) "
+                f"without re-encoding, output={width}x{height}.",
+                flush=True,
+            )
             try:
-                completed = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
+                completed = subprocess.run(
+                    concat_command, capture_output=True, text=True,
+                    timeout=900, check=False,
+                )
             except subprocess.TimeoutExpired:
-                return failure("assembly_timeout", "Video assembly exceeded the 15-minute processing limit.")
+                return failure("assembly_timeout", "Final video concatenation exceeded the 15-minute processing limit.")
             if completed.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
-                detail = (completed.stderr or "FFmpeg failed.")[-1200:]
-                return failure("assembly_failed", "FFmpeg could not assemble the selected clips.", detail=detail)
+                detail = (completed.stderr or "FFmpeg concatenation failed.")[-1200:]
+                return failure("assembly_failed", "FFmpeg could not concatenate the normalized clips.", detail=detail)
             print(f"Assembly: FFmpeg completed; output size={output_path.stat().st_size} bytes. Uploading to B2.", flush=True)
             object_key = "outputs/" + uuid.uuid4().hex + ".mp4"
             storage.upload_file(
@@ -1907,8 +1943,8 @@ async def process_media_task(task):
                 assemble_video_from_media,
                 payload["media_ids"],
                 payload.get("output_name", "oveixshow_rough_cut.mp4"),
-                payload.get("width", 1920),
-                payload.get("height", 1080),
+                payload.get("width", 1280),
+                payload.get("height", 720),
             )
         elif task_type == "mux":
             result = await asyncio.to_thread(

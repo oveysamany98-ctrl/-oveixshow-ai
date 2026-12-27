@@ -1020,7 +1020,8 @@ Return the entire package in Persian, except the actual Google Flow generation p
                 run_id,
                 "failed",
                 error_type="empty_response",
-            )            return failure(
+            )
+            return failure(
                 "empty_response",
                 "Gemini returned no script text.",
             )

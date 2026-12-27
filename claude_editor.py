@@ -28,9 +28,9 @@ EDIT_PLAN_SCHEMA = {
                 "type": "object",
                 "additionalProperties": False,
                 "properties": {
-                    "clip_index": {"type": "integer", "minimum": 0},
-                    "start_seconds": {"type": "number", "minimum": 0},
-                    "end_seconds": {"type": "number", "minimum": 0},
+                    "clip_index": {"type": "integer"},
+                    "start_seconds": {"type": "number"},
+                    "end_seconds": {"type": "number"},
                     "purpose": {
                         "type": "string",
                         "enum": ["hook", "setup", "payoff", "reaction", "transition", "outro"],

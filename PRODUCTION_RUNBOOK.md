@@ -4,16 +4,18 @@ This runbook describes the real, currently supported production path. It does no
 
 ## Current implementation boundary
 
-- `/create <topic>` asks the Researcher to create and store a script package. It consumes Gemini quota.
-- `/scripts`, `/script <id>`, `/storyboard <id>`, and `/visuals <id>` (retrieval command not yet wired) retrieve saved text. They do not call Gemini.
-- Visual generation is currently a manual step using a tool selected by the owner. No provider-specific video-generation API is integrated.
-- Telegram/B2 intake stores uploaded media and creates a tracking job. It does not render or edit video.
+- The Persian Telegram inline menu is the preferred user interface. Topic text is requested only after the owner taps a topic-creation or search action; legacy slash commands remain available for maintenance and compatibility.
+- Script/storyboard generation uses Gemini and consumes quota only when the owner explicitly starts a generation action. Reading saved output does not call Gemini.
+- The branch adds official read-only YouTube discovery and creator-source saving; live requests require `YOUTUBE_API_KEY` on Render.
+- The branch adds button-first clip collections, private B2 uploads, clip ordering/removal, and a guarded rough-cut action that submits one ordered FFmpeg assembly task to the existing worker queue.
+- An optional Claude edit-planning module produces validated EDL JSON from owner-provided clip metadata/transcripts. It is not yet connected to Telegram, does not inspect raw video frames or transcribe audio, and requires `ANTHROPIC_API_KEY` plus `ANTHROPIC_MODEL`.
+- Visual generation is still a manual step. A production video-generation API and fixed voice provider/voice ID are not yet configured inside the backend.
 - Do not mark a video delivered until a playable MP4 has been checked.
 
 ## Phone-first production sequence
 
 ### 1. Create and review the script
-1. In the private Oveixshow Telegram bot, send `/create <موضوع>` only when you intentionally want to spend Gemini quota.
+1. In the owner-only Oveixshow Telegram bot, tap the Persian topic/script creation button and send the topic when requested. This intentionally spends Gemini quota.
 2. Save the returned script ID.
 3. Retrieve `/script <id>` and review factual claims, Persian wording, story arc, and runtime.
 4. Retrieve `/storyboard <id>`. Confirm scene durations add up to the target 10–15 minutes and that every scene has a clear visual purpose.
@@ -96,21 +98,23 @@ The branch contains two server-side assembly tools. They are not available on th
 - Review the resulting MP4 on a phone before moving its production job to ready_for_delivery. Check Persian subtitle rendering and audio synchronization in the target playback app.
 - These tools do not generate narration, write subtitle timing, create Shorts, or publish to YouTube.
 
-## Phone commands for automated rough-cut assembly (branch only)
+## Telegram clip collections and rough-cut (development branch)
 
-These commands are included in the development branch but are not live until the owner explicitly approves deployment.
+These controls are in PR #12 and are not live until the branch is approved for merge and deployment.
 
-1. Upload video clips, narration audio, and optional UTF-8 SRT files to the private bot (or use `/upload` for large files).
-2. Send `/media` to list the latest stored files and their numeric IDs.
-3. Send `/assemble 12,13,14` with video IDs in the intended order. The bot stores the request in the PostgreSQL queue and replies with its task ID. The worker later sends the output media ID and job ID. The output is silent.
-4. Send `/media` again to find the assembled MP4 and narration/SRT IDs.
-5. Send `/mux 20 21 22` to add narration ID 21 and optional SRT ID 22 to video ID 20. Omit the third ID if no subtitle file is used.
-6. Open and review the output on a phone. Subtitle track appearance depends on the playback app; it is not burned into the image.
+1. Tap **🎞 مجموعه کلیپ‌ها** in the Persian inline menu.
+2. Upload user-owned video clips through the one-time private B2 upload link. Use **➕ افزودن کلیپ دیگر** for additional files.
+3. Tap **📋 نمایش و مرتب‌سازی کلیپ‌ها** and use the up/down/delete controls to set the order.
+4. Tap **🏁 پایان دریافت کلیپ‌ها**, then **🎬 ساخت مونتاژ اولیه**. The bot inserts one owner-scoped `assemble` task into PostgreSQL and stores its task ID on the collection to prevent duplicate submissions.
+5. The existing worker normalizes and concatenates the clips into a silent MP4 and reports the output media ID and production job ID.
+6. Review the file on a phone. This is only a rough cut: it does not add narration, subtitles, music, scene-level AI editing, Shorts, or YouTube publishing.
 
-Processing runs through the PostgreSQL-backed queue described below. If the process stops mid-task, a stale running task is eligible for retry after 60 minutes. These commands do not generate narration or subtitle timing, add background music, or publish to YouTube.
+Legacy `/media`, `/assemble`, and `/mux` commands remain available for maintenance and compatibility.
+
+Processing runs through the PostgreSQL-backed queue described below. If a worker stops mid-task, stale-task recovery can return eligible work to the queue. These commands do not generate narration or subtitle timing, add background music, or publish to YouTube.
 
 ## Persistent media processing queue (development branch)
 
-`/assemble` and `/mux` now insert requests into the PostgreSQL table `media_processing_tasks`. The Render process starts one queue worker on application startup. The worker claims one task at a time with `FOR UPDATE SKIP LOCKED`, stores status/results/errors, and sends the owner a Telegram message when processing ends. `/queue` shows the latest 20 requests. Each task gets at most two attempts. A task left in `running` after a process interruption is eligible for recovery after 60 minutes; recovery is checked periodically. This queue survives app restarts because the task record is in Postgres, but it is not an independent worker service and should be treated as a single-Render-instance MVP. Do not merge/deploy until CI passes and an end-to-end test with B2 media has been run.
+`/assemble` and `/mux` now insert requests into the PostgreSQL table `media_processing_tasks`. The Render web process is configured with `DISABLE_MEDIA_WORKER=1`; the GitHub Actions one-task worker owns the queue. It claims at most one task per run with `FOR UPDATE SKIP LOCKED`, stores status/results/errors, and sends the owner a Telegram message when processing ends. The workflow is gated by `MEDIA_WORKER_ENABLED=true` and uses the repository Actions secrets described in `WORKER_DEPLOYMENT.md`. `/queue` shows the latest 20 requests. Each task gets at most two attempts. A task left in `running` after a process interruption is eligible for recovery after 60 minutes; recovery is checked periodically. This queue survives app restarts because the task record is in Postgres, but it is not an independent worker service and should be treated as a single-Render-instance MVP. Do not merge/deploy until CI passes and an end-to-end test with B2 media has been run.
 
-Operational caveats: this is a single-process worker, not an always-on independent service. On Render's free instance, sleeping pauses processing until a request wakes the service. The database preserves queued requests, but delivery is at-least-once: if the process stops after an output is created but before the task is marked completed, a retry may create a duplicate output. Check `/queue` and `/media` before retrying manually. No real B2-backed end-to-end test has been completed yet.
+Operational caveats: GitHub Actions is a scheduled, temporary worker, not an always-on service; scheduled starts may be delayed and at most one task is processed per run. The PostgreSQL queue preserves pending work between runs. Delivery is at-least-once: if a worker stops after uploading an output but before marking the task complete, a retry may create a duplicate output. A prior B2/FFmpeg smoke task verified download, normalization, concatenation, upload, and database registration; it did not validate AI editing or publish-ready quality. Check `/queue` and `/media` before retrying manually.

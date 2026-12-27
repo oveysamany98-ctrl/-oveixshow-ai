@@ -15,6 +15,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
+from youtube_discovery import (
+    YouTubeConfigError, YouTubeAPIError, get_trending_videos,
+    search_videos, resolve_video, resolve_channel, get_channel_recent_videos,
+)
 
 # Prevent HTTP client request URLs (which may contain Telegram bot tokens) from appearing in logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -251,6 +255,20 @@ CREATE TABLE IF NOT EXISTS scripts (
 
 CREATE INDEX IF NOT EXISTS scripts_date_idx
     ON scripts (usage_date, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS youtube_inspiration_sources (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    source_type TEXT NOT NULL CHECK (source_type IN ('video','channel')),
+    source_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS youtube_inspiration_sources_owner_idx
+    ON youtube_inspiration_sources (user_id, chat_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS telegram_owner (
     singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
@@ -1248,6 +1266,10 @@ def telegram_main_keyboard():
                 {"text": "📤 ارسال فایل", "callback_data": "menu_upload"},
             ],
             [
+                {"text": "🔥 ترندهای یوتیوب", "callback_data": "yt_trends"},
+                {"text": "🔎 جستجوی یوتیوب", "callback_data": "yt_search"},
+            ],
+            [
                 {"text": "🧩 راهنمای ربات", "callback_data": "menu_help"},
             ],
         ]
@@ -1272,6 +1294,53 @@ async def telegram_send_long(chat_id, message):
     text_value = str(message or "")
     for offset in range(0, len(text_value), 3500):
         await telegram_send(chat_id, text_value[offset:offset + 3500])
+
+
+def save_youtube_source_sync(user_id, chat_id, source_type, source):
+    source_id = source.get("video_id") if source_type == "video" else source.get("channel_id")
+    title = source.get("title") or "بدون عنوان"
+    source_url = source.get("url") or ""
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO youtube_inspiration_sources
+                   (user_id, chat_id, source_type, source_id, title, source_url, metadata)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb)
+                   RETURNING id""",
+                (user_id, chat_id, source_type, str(source_id or ""), title,
+                 source_url, json.dumps(source, ensure_ascii=False)),
+            )
+            return cur.fetchone()["id"]
+
+
+def youtube_video_keyboard(videos):
+    rows = []
+    for index, video in enumerate(videos, 1):
+        title = str(video.get("title") or "ویدیوی بدون عنوان").replace("\n", " ")
+        label = f"{index}. {title[:42]}"
+        video_id = str(video.get("video_id") or "")
+        if video_id:
+            rows.append([{"text": label[:60], "callback_data": "ytv:" + video_id}])
+    rows.append([{"text": "🔄 نمایش ترندها", "callback_data": "yt_trends"}])
+    return {"inline_keyboard": rows}
+
+
+def format_youtube_videos(videos, heading):
+    if not videos:
+        return heading + "\nنتیجه‌ای پیدا نشد."
+    lines = [heading, ""]
+    for index, video in enumerate(videos, 1):
+        title = video.get("title") or "بدون عنوان"
+        channel = video.get("channel_title") or "کانال نامشخص"
+        views = int(video.get("views") or 0)
+        velocity = video.get("views_per_hour")
+        lines.append(
+            f"{index}) {title}\n"
+            f"کانال: {channel} | بازدید: {views:,}"
+            + (f" | بازدید ساعتیِ تخمینی: {velocity:,.1f}" if velocity is not None else "")
+        )
+    lines.append("\nبرای ذخیره یک منبع الهام، دکمه همان ویدیو را بزن.")
+    return "\n\n".join(lines)
 
 
 def media_rows_have_same_owner(rows):
@@ -2318,7 +2387,92 @@ async def telegram_webhook(request: Request):
                     detail = f"خواندن تنظیمات CORS ناموفق بود ({code or type(exc).__name__})."
                 await telegram_send(chat_id, "بررسی CORS انجام نشد: " + detail)
             return JSONResponse({"ok": True})
-        if (command_name == "/help" or command_name == "menu_help"):
+        if command_name in {"yt_trends", "/trends"}:
+            try:
+                videos = await get_trending_videos(region="TR", limit=8)
+                await telegram_send(
+                    chat_id,
+                    format_youtube_videos(videos, "🔥 ویدیوهای محبوب یوتیوب در منطقه ترکیه"),
+                    reply_markup=youtube_video_keyboard(videos),
+                )
+            except YouTubeConfigError:
+                await telegram_send(chat_id, "برای فعال‌شدن جستجوی زنده، کلید YOUTUBE_API_KEY باید در بخش Environment سرویس Render ثبت شود. کلید را داخل تلگرام یا این گفتگو نفرست.")
+            except (YouTubeAPIError, Exception) as exc:
+                await telegram_send(chat_id, f"دریافت ترندهای یوتیوب ناموفق بود ({type(exc).__name__}).")
+            return JSONResponse({"ok": True})
+        if command_name == "yt_search":
+            await telegram_send(chat_id, "عبارت جستجو را این‌طور بفرست:\nجستجوی یوتیوب: موضوع موردنظر\nمثال: جستجوی یوتیوب: چالش خنده‌دار")
+            return JSONResponse({"ok": True})
+        if plain_text.startswith("جستجوی یوتیوب:"):
+            query = plain_text.split(":", 1)[1].strip()
+            if len(query) < 2:
+                await telegram_send(chat_id, "بعد از «جستجوی یوتیوب:» موضوع را هم بنویس.")
+                return JSONResponse({"ok": True})
+            try:
+                videos = await search_videos(query, region="TR", order="viewCount", limit=8, days=30)
+                await telegram_send(
+                    chat_id,
+                    format_youtube_videos(videos, f"🔎 نتایج جستجوی یوتیوب برای: {query}"),
+                    reply_markup=youtube_video_keyboard(videos),
+                )
+            except YouTubeConfigError:
+                await telegram_send(chat_id, "کلید YOUTUBE_API_KEY هنوز در Render تنظیم نشده است؛ آن را در چت ارسال نکن.")
+            except Exception as exc:
+                await telegram_send(chat_id, f"جستجوی یوتیوب انجام نشد ({type(exc).__name__}).")
+            return JSONResponse({"ok": True})
+        if command_name.startswith("ytv:"):
+            video_id = command_name.split(":", 1)[1]
+            try:
+                video = await resolve_video(video_id)
+                source_record_id = await asyncio.to_thread(
+                    save_youtube_source_sync, user_id, chat_id, "video", video
+                )
+                await telegram_send(
+                    chat_id,
+                    "✅ ویدیو به‌عنوان منبع الهام ذخیره شد.\n"
+                    f"عنوان: {video.get('title')}\n"
+                    f"کانال: {video.get('channel_title')}\n"
+                    f"لینک: {video.get('url')}\n"
+                    f"شناسه منبع ذخیره‌شده: {source_record_id}\n\n"
+                    "از ایده، ساختار و موضوع الهام می‌گیریم؛ خود ویدیو یا متن سازنده کپی نمی‌شود."
+                )
+            except YouTubeConfigError:
+                await telegram_send(chat_id, "کلید YOUTUBE_API_KEY در Render تنظیم نشده است.")
+            except Exception as exc:
+                await telegram_send(chat_id, f"ذخیره منبع انجام نشد ({type(exc).__name__}).")
+            return JSONResponse({"ok": True})
+        if plain_text.startswith("ویدیو:"):
+            try:
+                video = await resolve_video(plain_text.split(":", 1)[1].strip())
+                source_record_id = await asyncio.to_thread(
+                    save_youtube_source_sync, user_id, chat_id, "video", video
+                )
+                await telegram_send(chat_id, f"✅ منبع ویدیو ذخیره شد: {video.get('title')}\nشناسه: {source_record_id}\n{video.get('url')}")
+            except Exception as exc:
+                await telegram_send(chat_id, f"ویدیو قابل دریافت نبود ({type(exc).__name__}).")
+            return JSONResponse({"ok": True})
+        if plain_text.startswith("کانال:"):
+            try:
+                channel = await resolve_channel(plain_text.split(":", 1)[1].strip())
+                source_record_id = await asyncio.to_thread(
+                    save_youtube_source_sync, user_id, chat_id, "channel", channel
+                )
+                recent = await get_channel_recent_videos(channel, limit=5)
+                summary = (
+                    f"✅ کانال به‌عنوان منبع الهام ذخیره شد.\n"
+                    f"نام: {channel.get('title')}\n"
+                    f"تعداد ویدیوها: {channel.get('video_count')}\n"
+                    f"شناسه منبع: {source_record_id}\n{channel.get('url')}"
+                )
+                if recent:
+                    summary += "\n\n۵ ویدیوی اخیر:\n" + "\n".join(
+                        f"• {item.get('title')} — {item.get('url')}" for item in recent
+                    )
+                await telegram_send_long(chat_id, summary)
+            except Exception as exc:
+                await telegram_send(chat_id, f"کانال پیدا یا ذخیره نشد ({type(exc).__name__}).")
+            return JSONResponse({"ok": True})
+        if command_name == "/help" or command_name == "menu_help":
             await telegram_send_menu(
                 chat_id,
                 "راهنمای سریع Oveixshow 🧩\n\n"

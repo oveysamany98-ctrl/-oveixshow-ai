@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import uuid
+import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -14,7 +15,7 @@ import uvicorn
 from psycopg.rows import dict_row
 from mcp.server.fastmcp import FastMCP
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 
@@ -257,6 +258,25 @@ CREATE TABLE IF NOT EXISTS telegram_uploads (
     file_name TEXT,
     file_size BIGINT,
     local_path TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS media_upload_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS media_objects (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    object_key TEXT NOT NULL UNIQUE,
+    file_name TEXT NOT NULL,
+    file_size BIGINT NOT NULL,
+    content_type TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 """
@@ -1020,6 +1040,157 @@ async def register_telegram_webhook():
 async def telegram_send(chat_id, message):
     await telegram_call("sendMessage", {"chat_id": chat_id, "text": message[:4000]})
 
+
+def r2_storage_client():
+    account = (os.environ.get("R2_ACCOUNT_ID") or "").strip()
+    access = (os.environ.get("R2_ACCESS_KEY_ID") or "").strip()
+    secret = (os.environ.get("R2_SECRET_ACCESS_KEY") or "").strip()
+    bucket = (os.environ.get("R2_BUCKET_NAME") or "").strip()
+    if not all((account, access, secret, bucket)):
+        raise RuntimeError("R2 storage is not configured.")
+    import boto3
+    client = boto3.client(
+        "s3",
+        endpoint_url=f"https://{account}.r2.cloudflarestorage.com",
+        aws_access_key_id=access,
+        aws_secret_access_key=secret,
+        region_name="auto",
+    )
+    return client, bucket
+
+
+def issue_media_upload_link(user_id, chat_id):
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO media_upload_tokens
+                   (token_hash, user_id, chat_id, expires_at)
+                   VALUES (%s, %s, %s, NOW() + INTERVAL '30 minutes')""",
+                (token_hash, user_id, chat_id),
+            )
+    base = (os.environ.get("RENDER_EXTERNAL_URL") or "https://oveixshow-ai.onrender.com").rstrip("/")
+    return base + "/media/upload/" + raw_token
+
+
+async def media_upload_page(request: Request):
+    token = request.path_params["token"]
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT 1 FROM media_upload_tokens
+                   WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()""",
+                (token_hash,),
+            )
+            valid = cur.fetchone()
+    if not valid:
+        return HTMLResponse("این لینک منقضی یا قبلاً استفاده شده است.", status_code=410)
+    page = r"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>آپلود Oveixshow</title>
+<style>body{font-family:sans-serif;max-width:560px;margin:40px auto;padding:18px;background:#111;color:#eee}
+main{background:#222;padding:22px;border-radius:16px}input,button{width:100%;padding:14px;margin:12px 0;box-sizing:border-box}
+button{background:#e5b52b;border:0;border-radius:9px;font-weight:bold}progress{width:100%}small{color:#bbb}</style>
+<main><h2>ارسال فایل به Oveixshow 🎬</h2><p>فایل ویدیویی بلند را از گوشی انتخاب کن.</p>
+<input id="file" type="file" accept="video/*,.mp4,.mov,.mkv">
+<button id="send">شروع آپلود</button><progress id="progress" value="0" max="100"></progress><p id="status">حداکثر حجم هر فایل: ۲ گیگابایت.</p>
+<small>لینک یک‌بارمصرف است و پس از ۳۰ دقیقه منقضی می‌شود.</small></main>
+<script>
+const token=location.pathname.split('/').pop(), fileInput=document.getElementById('file');
+document.getElementById('send').onclick=async()=>{
+ const f=fileInput.files[0], status=document.getElementById('status'), bar=document.getElementById('progress');
+ if(!f){status.textContent='ابتدا فایل را انتخاب کن.';return}
+ if(f.size>2*1024*1024*1024){status.textContent='حجم فایل بیشتر از ۲ گیگابایت است.';return}
+ const type=f.type||'application/octet-stream';
+ try{
+  status.textContent='در حال آماده‌سازی آپلود...';
+  const p=await fetch('/media/presign',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,name:f.name,size:f.size,content_type:type})});
+  const d=await p.json(); if(!p.ok)throw new Error(d.error||'خطا در آماده‌سازی');
+  status.textContent='در حال ارسال فایل...';
+  const put=await fetch(d.upload_url,{method:'PUT',headers:{'Content-Type':type},body:f});
+  if(!put.ok)throw new Error('ذخیره فایل در فضای ابری ناموفق بود؛ تنظیم CORS سطل R2 را بررسی کن.');
+  const done=await fetch('/media/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,key:d.key,name:f.name,size:f.size,content_type:type})});
+  const result=await done.json(); if(!done.ok)throw new Error(result.error||'ثبت فایل ناموفق بود');
+  bar.value=100;status.textContent='فایل با موفقیت دریافت شد. می‌توانی به تلگرام برگردی. ✅';
+ }catch(e){status.textContent=e.message}
+};
+</script></html>"""
+    return HTMLResponse(page)
+
+
+async def media_presign(request: Request):
+    try:
+        data = await request.json()
+        token = str(data.get("token") or "")
+        name = Path(str(data.get("name") or "video.mp4")).name[:180]
+        size = int(data.get("size") or 0)
+        content_type = str(data.get("content_type") or "application/octet-stream")[:120]
+        if size <= 0 or size > 2 * 1024 * 1024 * 1024:
+            return JSONResponse({"error": "حجم فایل باید بین ۱ بایت تا ۲ گیگابایت باشد."}, status_code=400)
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT user_id, chat_id FROM media_upload_tokens
+                       WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()""",
+                    (token_hash,),
+                )
+                owner = cur.fetchone()
+        if not owner:
+            return JSONResponse({"error": "لینک آپلود نامعتبر یا منقضی است."}, status_code=401)
+        client, bucket = r2_storage_client()
+        key = "incoming/" + uuid.uuid4().hex + Path(name).suffix[:12]
+        url = client.generate_presigned_url(
+            "put_object",
+            Params={"Bucket": bucket, "Key": key, "ContentType": content_type},
+            ExpiresIn=900,
+        )
+        return JSONResponse({"upload_url": url, "key": key})
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)[:300]}, status_code=503)
+
+
+async def media_complete(request: Request):
+    try:
+        data = await request.json()
+        token = str(data.get("token") or "")
+        key = str(data.get("key") or "")
+        name = Path(str(data.get("name") or "video.mp4")).name[:180]
+        size = int(data.get("size") or 0)
+        content_type = str(data.get("content_type") or "application/octet-stream")[:120]
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        ensure_schema_sync()
+        client, bucket = r2_storage_client()
+        head = client.head_object(Bucket=bucket, Key=key)
+        actual_size = int(head.get("ContentLength") or 0)
+        if actual_size != size or actual_size <= 0 or actual_size > 2 * 1024 * 1024 * 1024:
+            return JSONResponse({"error": "اندازه فایل تأیید نشد."}, status_code=400)
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT user_id, chat_id FROM media_upload_tokens
+                       WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()
+                       FOR UPDATE""",
+                    (token_hash,),
+                )
+                owner = cur.fetchone()
+                if not owner:
+                    return JSONResponse({"error": "لینک آپلود نامعتبر یا منقضی است."}, status_code=401)
+                cur.execute(
+                    """INSERT INTO media_objects
+                       (user_id, chat_id, object_key, file_name, file_size, content_type)
+                       VALUES (%s,%s,%s,%s,%s,%s)""",
+                    (owner["user_id"], owner["chat_id"], key, name, size, content_type),
+                )
+                cur.execute("UPDATE media_upload_tokens SET used_at=NOW() WHERE token_hash=%s", (token_hash,))
+        return JSONResponse({"success": True, "message": "فایل در فضای ذخیره‌سازی پایدار ثبت شد."})
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)[:300]}, status_code=503)
+
+
 async def telegram_webhook(request: Request):
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
     if not token:
@@ -1051,14 +1222,19 @@ async def telegram_webhook(request: Request):
             await telegram_send(chat_id, "این ربات خصوصی است و دسترسی شما تأیید نشده است.")
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/start"):
-            await telegram_send(chat_id, "سلام! اتصال ربات Oveixshow برقرار شد. 🎬 حالا می‌توانی فایل ویدیویی بفرستی.")
+            await telegram_send(chat_id, "سلام! ربات Oveixshow متصل است. برای دریافت فایل حجیم دستور /upload را بفرست.")
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/upload"):
+            link = issue_media_upload_link(user_id, chat_id)
+            await telegram_send(chat_id, "لینک امن و یک‌بارمصرف آپلود (اعتبار ۳۰ دقیقه):\n" + link)
             return JSONResponse({"ok": True})
         media = message.get("video") or message.get("document")
         if media:
             file_id = media.get("file_id")
             file_size = int(media.get("file_size") or 0)
             if file_size > 20 * 1024 * 1024:
-                await telegram_send(chat_id, "حجم فایل بیشتر از سقف دریافت فعلی ربات (۲۰ مگابایت) است.")
+                link = issue_media_upload_link(user_id, chat_id)
+                await telegram_send(chat_id, "این فایل از محدودیت دانلود مستقیم تلگرام بزرگ‌تر است. از لینک امن زیر استفاده کن (۲ گیگابایت، اعتبار ۳۰ دقیقه):\n" + link)
                 return JSONResponse({"ok": True})
             info = await telegram_call("getFile", {"file_id": file_id})
             path = info.get("file_path")
@@ -1085,7 +1261,12 @@ async def telegram_webhook(request: Request):
 if __name__ == "__main__":
     recover_abandoned_script_runs_sync()
     starlette_app = mcp.streamable_http_app()
-    starlette_app.router.routes.append(Route("/telegram/webhook", telegram_webhook, methods=["POST"]))
+    starlette_app.router.routes.extend([
+        Route("/telegram/webhook", telegram_webhook, methods=["POST"]),
+        Route("/media/upload/{token}", media_upload_page, methods=["GET"]),
+        Route("/media/presign", media_presign, methods=["POST"]),
+        Route("/media/complete", media_complete, methods=["POST"]),
+    ])
     asyncio.run(register_telegram_webhook())
     app = MCPAPIKeyMiddleware(starlette_app)
 

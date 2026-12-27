@@ -1267,7 +1267,9 @@ MANDATORY OUTPUT, IN THIS EXACT ORDER:
 
 QUALITY RULES:
 - The script must sound like a compelling human storyteller, not a generic AI explainer.
-- The recurring host's on-screen name is Parisa (پریسا); use that exact name in scripts and storyboard labels. - Every long-form video MUST start with Parisa's spoken self-introduction, a topic-specific preview and invitation to stay until the end, followed by a separate exact 9.000-second Oveix Show logo-motion asset, then the main content immediately. - Use the host to bridge selected sections, react where useful, and close; do not force her into every scene.
+- The recurring host's on-screen name is Parisa (پریسا); use that exact name in scripts and storyboard labels.
+- Every long-form video MUST start with Parisa's spoken self-introduction, a topic-specific preview and invitation to stay until the end, followed by a separate exact 9.000-second Oveix Show logo-motion asset, then the main content immediately.
+- Use the host to bridge selected sections, react where useful, and close; do not force her into every scene.
 - Maintain continuity of the same host identity and room. Wardrobe changes only between separate videos, never within one video.
 - Do not claim a video has been generated, edited, rendered, or exported. This task produces a script, storyboard, and prompts only.
 - Do not invent sources. If a source cannot be verified, mark it clearly as unverified.

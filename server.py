@@ -266,8 +266,12 @@ CREATE TABLE IF NOT EXISTS media_upload_tokens (
     user_id BIGINT NOT NULL,
     chat_id BIGINT NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
-    used_at TIMESTAMPTZ
+    used_at TIMESTAMPTZ,
+    object_key TEXT,
+    expected_size BIGINT
 );
+ALTER TABLE media_upload_tokens ADD COLUMN IF NOT EXISTS object_key TEXT;
+ALTER TABLE media_upload_tokens ADD COLUMN IF NOT EXISTS expected_size BIGINT;
 
 CREATE TABLE IF NOT EXISTS media_objects (
     id BIGSERIAL PRIMARY KEY,
@@ -1127,30 +1131,40 @@ async def media_presign(request: Request):
         name = Path(str(data.get("name") or "video.mp4")).name[:180]
         size = int(data.get("size") or 0)
         content_type = str(data.get("content_type") or "application/octet-stream")[:120]
-        if size <= 0 or size > 2 * 1024 * 1024 * 1024:
-            return JSONResponse({"error": "حجم فایل باید بین ۱ بایت تا ۲ گیگابایت باشد."}, status_code=400)
+        if not token or size <= 0 or size > 2 * 1024 * 1024 * 1024:
+            return JSONResponse({"error": "لینک یا اندازه فایل معتبر نیست؛ سقف ۲ گیگابایت است."}, status_code=400)
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         ensure_schema_sync()
+        key = "incoming/" + uuid.uuid4().hex + Path(name).suffix[:12]
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    """SELECT user_id, chat_id FROM media_upload_tokens
-                       WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()""",
+                    """SELECT user_id, chat_id, object_key
+                       FROM media_upload_tokens
+                       WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()
+                       FOR UPDATE""",
                     (token_hash,),
                 )
                 owner = cur.fetchone()
-        if not owner:
-            return JSONResponse({"error": "لینک آپلود نامعتبر یا منقضی است."}, status_code=401)
+                if not owner:
+                    return JSONResponse({"error": "لینک آپلود نامعتبر یا منقضی است."}, status_code=401)
+                if owner["object_key"]:
+                    return JSONResponse({"error": "برای این لینک قبلاً آپلود آغاز شده است؛ لینک تازه از ربات بگیر."}, status_code=409)
+                cur.execute(
+                    """UPDATE media_upload_tokens
+                       SET object_key=%s, expected_size=%s
+                       WHERE token_hash=%s""",
+                    (key, size, token_hash),
+                )
         client, bucket = r2_storage_client()
-        key = "incoming/" + uuid.uuid4().hex + Path(name).suffix[:12]
         url = client.generate_presigned_url(
             "put_object",
             Params={"Bucket": bucket, "Key": key, "ContentType": content_type},
             ExpiresIn=900,
         )
         return JSONResponse({"upload_url": url, "key": key})
-    except Exception as exc:
-        return JSONResponse({"error": str(exc)[:300]}, status_code=503)
+    except Exception:
+        return JSONResponse({"error": "آماده‌سازی آپلود انجام نشد؛ تنظیمات فضای R2 را بررسی کن."}, status_code=503)
 
 
 async def media_complete(request: Request):
@@ -1161,34 +1175,40 @@ async def media_complete(request: Request):
         name = Path(str(data.get("name") or "video.mp4")).name[:180]
         size = int(data.get("size") or 0)
         content_type = str(data.get("content_type") or "application/octet-stream")[:120]
+        if not token or not key.startswith("incoming/") or size <= 0 or size > 2 * 1024 * 1024 * 1024:
+            return JSONResponse({"error": "اطلاعات فایل معتبر نیست."}, status_code=400)
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         ensure_schema_sync()
-        client, bucket = r2_storage_client()
-        head = client.head_object(Bucket=bucket, Key=key)
-        actual_size = int(head.get("ContentLength") or 0)
-        if actual_size != size or actual_size <= 0 or actual_size > 2 * 1024 * 1024 * 1024:
-            return JSONResponse({"error": "اندازه فایل تأیید نشد."}, status_code=400)
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    """SELECT user_id, chat_id FROM media_upload_tokens
+                    """SELECT user_id, chat_id, object_key, expected_size
+                       FROM media_upload_tokens
                        WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()
                        FOR UPDATE""",
                     (token_hash,),
                 )
                 owner = cur.fetchone()
-                if not owner:
-                    return JSONResponse({"error": "لینک آپلود نامعتبر یا منقضی است."}, status_code=401)
+                if not owner or owner["object_key"] != key or owner["expected_size"] != size:
+                    return JSONResponse({"error": "مجوز آپلود نامعتبر یا منقضی است."}, status_code=401)
+                client, bucket = r2_storage_client()
+                head = client.head_object(Bucket=bucket, Key=key)
+                actual_size = int(head.get("ContentLength") or 0)
+                if actual_size != size or actual_size <= 0 or actual_size > 2 * 1024 * 1024 * 1024:
+                    return JSONResponse({"error": "اندازه فایل تأیید نشد."}, status_code=400)
                 cur.execute(
                     """INSERT INTO media_objects
                        (user_id, chat_id, object_key, file_name, file_size, content_type)
                        VALUES (%s,%s,%s,%s,%s,%s)""",
                     (owner["user_id"], owner["chat_id"], key, name, size, content_type),
                 )
-                cur.execute("UPDATE media_upload_tokens SET used_at=NOW() WHERE token_hash=%s", (token_hash,))
+                cur.execute(
+                    "UPDATE media_upload_tokens SET used_at=NOW() WHERE token_hash=%s",
+                    (token_hash,),
+                )
         return JSONResponse({"success": True, "message": "فایل در فضای ذخیره‌سازی پایدار ثبت شد."})
-    except Exception as exc:
-        return JSONResponse({"error": str(exc)[:300]}, status_code=503)
+    except Exception:
+        return JSONResponse({"error": "تأیید فایل انجام نشد؛ فایل یا اتصال فضای R2 را بررسی کن."}, status_code=503)
 
 
 async def telegram_webhook(request: Request):

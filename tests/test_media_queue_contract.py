@@ -6,7 +6,8 @@ import server
 class MediaQueueContractTest(unittest.TestCase):
     def test_queue_schema_and_worker_are_registered(self):
         self.assertIn("CREATE TABLE IF NOT EXISTS media_processing_tasks", server.SCHEMA_SQL)
-        self.assertIn("FOR UPDATE SKIP LOCKED", server.__dict__["claim_media_task_sync"].__code__.co_consts[1])
+        import inspect
+        self.assertIn("FOR UPDATE SKIP LOCKED", inspect.getsource(server.claim_media_task_sync))
         self.assertTrue(callable(server.start_media_worker))
         self.assertTrue(callable(server.stop_media_worker))
 

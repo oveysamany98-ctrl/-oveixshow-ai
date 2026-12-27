@@ -99,3 +99,8 @@ All music must pass the documented rights-evidence gate in [MUSIC_LICENSE_POLICY
 - Automatic: send `/auto` to generate proposals, have AI choose one, and generate its script. This uses multiple Gemini requests.
 - The current idea generator is deliberately honest: it creates trend-inspired proposals but does not claim live YouTube trend verification. Live trend-source integration remains future work; automatic AI selection among generated proposals is implemented.
 - Topic suggestions consume Gemini request quota. They do not create scripts or start video production by themselves.
+
+
+## YouTube discovery
+
+The first read-only YouTube Data API v3 client is in youtube_discovery.py. It supports regional popularity charts, keyword video search, resolving public video URLs, resolving channel IDs/@handles/names, and listing recent public uploads. Configure YOUTUBE_API_KEY as a Render secret to enable live requests. Telegram UI integration and inspiration-to-production workflow are follow-up work; see YOUTUBE_DISCOVERY.md. The client does not download or reuse other creators' footage.

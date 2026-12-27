@@ -102,12 +102,12 @@ These commands are included in the development branch but are not live until the
 
 1. Upload video clips, narration audio, and optional UTF-8 SRT files to the private bot (or use `/upload` for large files).
 2. Send `/media` to list the latest stored files and their numeric IDs.
-3. Send `/assemble 12,13,14` with video IDs in the intended order. The bot acknowledges the request, runs the assembly in the background, and replies with the new output media ID and job ID. The output is silent.
+3. Send `/assemble 12,13,14` with video IDs in the intended order. The bot stores the request in the PostgreSQL queue and replies with its task ID. The worker later sends the output media ID and job ID. The output is silent.
 4. Send `/media` again to find the assembled MP4 and narration/SRT IDs.
 5. Send `/mux 20 21 22` to add narration ID 21 and optional SRT ID 22 to video ID 20. Omit the third ID if no subtitle file is used.
 6. Open and review the output on a phone. Subtitle track appearance depends on the playback app; it is not burned into the image.
 
-Background processing runs inside the Render service process. If the service restarts or sleeps during a long task, the in-memory task can be interrupted; this is not yet a durable worker queue. Do not restart or redeploy while a job is running. These commands do not generate narration or subtitle timing, add background music, or publish to YouTube.
+Processing runs through the PostgreSQL-backed queue described below. If the process stops mid-task, a stale running task is eligible for retry after 60 minutes. These commands do not generate narration or subtitle timing, add background music, or publish to YouTube.
 
 ## Persistent media processing queue (development branch)
 

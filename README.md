@@ -80,3 +80,8 @@ See [R2_SETUP.md](R2_SETUP.md). Never commit credentials.
 ## Phone-first production guide
 
 See [PRODUCTION_RUNBOOK.md](PRODUCTION_RUNBOOK.md) for the practical mobile workflow from script review and Google Flow scene generation through editing, Shorts creation, and Telegram delivery. It documents manual steps and current limitations; it does not claim those steps are automated.
+
+
+### Music and copyright
+
+All music must pass the documented rights-evidence gate in [MUSIC_LICENSE_POLICY.md](MUSIC_LICENSE_POLICY.md). If permission for monetized YouTube synchronization cannot be verified, the track is omitted and the export remains without background music. No zero-claim guarantee is made.

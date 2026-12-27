@@ -1999,7 +1999,7 @@ async def telegram_webhook(request: Request):
             link = issue_media_upload_link(user_id, chat_id)
             await telegram_send(chat_id, "لینک امن و یک‌بارمصرف آپلود (اعتبار ۳۰ دقیقه):\n" + link)
             return JSONResponse({"ok": True})
-        if (message.get("text") or "").strip().split(maxsplit=1)[0] == "/b2cors":
+        if (message.get("text") or "").strip().startswith("/b2cors"):
             try:
                 client, bucket = b2_storage_client()
                 cors = await asyncio.to_thread(client.get_bucket_cors, Bucket=bucket)

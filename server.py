@@ -1225,14 +1225,48 @@ async def register_telegram_webhook():
         await telegram_call("setWebhook", {
             "url": base_url + "/telegram/webhook",
             "secret_token": telegram_secret(token),
-            "allowed_updates": ["message"],
+            "allowed_updates": ["message", "callback_query"],
             "drop_pending_updates": False,
         })
     except Exception:
         # Telegram outages must not prevent the MCP service from starting.
         return
 
-async def telegram_send(chat_id, message):
+def telegram_main_keyboard():
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "🎬 ساخت ویدیو", "callback_data": "menu_create"},
+                {"text": "💡 پیشنهاد موضوع", "callback_data": "menu_ideas"},
+            ],
+            [
+                {"text": "🤖 تولید خودکار", "callback_data": "menu_auto"},
+                {"text": "📚 اسکریپت‌ها", "callback_data": "menu_scripts"},
+            ],
+            [
+                {"text": "📊 وضعیت تولید", "callback_data": "menu_status"},
+                {"text": "📤 ارسال فایل", "callback_data": "menu_upload"},
+            ],
+            [
+                {"text": "🧩 راهنمای ربات", "callback_data": "menu_help"},
+            ],
+        ]
+    }
+
+
+async def telegram_send_menu(chat_id, message="به دستیار هوشمند Oveixshow خوش آمدی! ✨"):
+    await telegram_call("sendMessage", {
+        "chat_id": chat_id,
+        "text": message[:4000],
+        "reply_markup": telegram_main_keyboard(),
+    })
+
+
+async def telegram_send(chat_id, message, reply_markup=None):
+    payload = {"chat_id": chat_id, "text": message[:4000]}
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
+    await telegram_call("sendMessage", payload)
     await telegram_call("sendMessage", {"chat_id": chat_id, "text": message[:4000]})
 
 async def telegram_send_long(chat_id, message):
@@ -2149,7 +2183,20 @@ async def telegram_webhook(request: Request):
         update = await request.json()
     except Exception:
         return JSONResponse({"ok": False}, status_code=400)
-    message = update.get("message") or {}
+    callback = update.get("callback_query") or {}
+    callback_id = callback.get("id")
+    if callback:
+        callback_message = callback.get("message") or {}
+        message = dict(callback_message)
+        message["text"] = str(callback.get("data") or "")
+        message["from"] = callback.get("from") or {}
+        if callback_id:
+            try:
+                await telegram_call("answerCallbackQuery", {"callback_query_id": callback_id})
+            except Exception:
+                pass
+    else:
+        message = update.get("message") or {}
     sender = message.get("from") or {}
     chat = message.get("chat") or {}
     user_id, chat_id = sender.get("id"), chat.get("id")
@@ -2171,8 +2218,8 @@ async def telegram_webhook(request: Request):
         if not telegram_owner_chat_allowed(chat.get("type"), user_id, chat_id, owner):
             await telegram_send(chat_id, "این ربات خصوصی است و دسترسی شما تأیید نشده است.")
             return JSONResponse({"ok": True})
-        if (message.get("text") or "").startswith("/start"):
-            await telegram_send(chat_id, "سلام! ربات Oveixshow متصل است. برای دریافت فایل حجیم دستور /upload را بفرست.")
+        if (message.get("text") or "").startswith("/start") or (message.get("text") or "") == "menu_home":
+            await telegram_send_menu(chat_id, "سلام! 👋\\nبه مرکز فرماندهی Oveixshow خوش آمدی.\\nاز دکمه‌های شیشه‌ای زیر برای مدیریت تولید محتوا استفاده کن.")
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/upload"):
             link = issue_media_upload_link(user_id, chat_id)
@@ -2180,6 +2227,30 @@ async def telegram_webhook(request: Request):
             return JSONResponse({"ok": True})
         command_text = (message.get("text") or "").strip()
         command_name = command_text.split(maxsplit=1)[0] if command_text else ""
+        menu_actions = {
+            "menu_create": ("ساخت ویدیو 🎬", "موضوع ویدیوی موردنظرت را این‌طور بفرست: «ساخت موضوع: داستان عجیب ...»\\nیا از دکمه «پیشنهاد موضوع» استفاده کن."),
+            "menu_ideas": ("پیشنهاد موضوع 💡", None),
+            "menu_auto": ("تولید خودکار 🤖", None),
+            "menu_scripts": ("فهرست اسکریپت‌ها 📚", None),
+            "menu_status": ("وضعیت تولید 📊", None),
+            "menu_upload": ("ارسال فایل 📤", None),
+            "menu_help": ("راهنمای ربات 🧩", None),
+        }
+        if command_name in menu_actions:
+            label, reply = menu_actions[command_name]
+            if reply:
+                await telegram_send_menu(chat_id, reply)
+                return JSONResponse({"ok": True})
+            command_name = {
+                "menu_ideas": "/ideas", "menu_auto": "/auto",
+                "menu_scripts": "/scripts", "menu_status": "/status",
+                "menu_upload": "/upload", "menu_help": "/help",
+            }[command_name]
+            command_text = command_name
+        plain_text = (message.get("text") or "").strip()
+        if plain_text.startswith("ساخت موضوع:"):
+            command_name = "/create"
+            command_text = "/create " + plain_text.split(":", 1)[1].strip()
         if command_name == "/b2corsfix":
             try:
                 client, bucket = b2_storage_client()
@@ -2248,27 +2319,17 @@ async def telegram_webhook(request: Request):
                     detail = f"خواندن تنظیمات CORS ناموفق بود ({code or type(exc).__name__})."
                 await telegram_send(chat_id, "بررسی CORS انجام نشد: " + detail)
             return JSONResponse({"ok": True})
-        if (message.get("text") or "").startswith("/help"):
-            await telegram_send(
+        if (command_name == "/help" or command_name == "menu_help"):
+            await telegram_send_menu(
                 chat_id,
-                "دستورهای ربات Oveixshow:\n"
-                "/upload — دریافت لینک امن برای فایل‌های حجیم\n"
-                "/b2cors — بررسی قانون واقعی CORS در API فضای B2\n"
-                "/status — وضعیت صف تولید\n"
-                "/jobs — پنج پرونده اخیر\n"
-                "/report — گزارش روزانه تولید و مصرف API\n"
-                "/ideas — پیشنهاد ۸ موضوع برای انتخاب (با مصرف سهمیه Gemini؛ بدون ادعای ترند زنده)\n"
-                "/auto — انتخاب خودکار یک موضوع و ساخت اسکریپت (مصرف بیشتر سهمیه Gemini)\n"
-                "/create موضوع — ساخت اسکریپت و بسته تولید محتوا (با مصرف سهمیه Gemini)\n"
-                "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
-                "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
-                "/storyboard شناسه — دریافت فقط استوری‌بورد کامل\n"
-                "/media — فهرست فایل‌ها و شناسه‌های ذخیره‌شده\n"
-                "/queue — وضعیت ۲۰ درخواست آخر پردازش\n"
-                "/assemble شناسه‌ها — مونتاژ کلیپ‌ها به ترتیب شناسه‌ها، مثال: /assemble 12,13,14\n"
-                "/mux شناسه_ویدیو شناسه_نریشن [شناسه_SRT] — افزودن نریشن و زیرنویس\n"
-                "/help — راهنما\n"
-                "فایل ویدیو را هم می‌توانی مستقیم ارسال کنی.",
+                "راهنمای سریع Oveixshow 🧩\\n\\n"
+                "🎬 ساخت ویدیو: موضوع را با عبارت «ساخت موضوع: ...» بفرست.\\n"
+                "💡 پیشنهاد موضوع: دریافت ۸ ایده فارسی.\\n"
+                "🤖 تولید خودکار: انتخاب موضوع و ساخت اسکریپت.\\n"
+                "📚 اسکریپت‌ها: مشاهده نوشته‌های ذخیره‌شده.\\n"
+                "📊 وضعیت تولید: بررسی صف پردازش.\\n"
+                "📤 ارسال فایل: دریافت پیوند امن آپلود.\\n\\n"
+                "همه کارها از دکمه‌های پایین انجام می‌شوند؛ نیازی به حفظ دستورهای انگلیسی نیست."
             )
             return JSONResponse({"ok": True})
         command_text = (message.get("text") or "").strip()
@@ -2287,7 +2348,7 @@ async def telegram_webhook(request: Request):
             if result.get("success"):
                 await telegram_send_long(chat_id, result["ideas"] + "\n\nبرای ساخت اسکریپت یکی از آن‌ها را انتخاب کن و بفرست:\n/create عنوان موضوع")
             else:
-                await telegram_send(chat_id, "ساخت پیشنهادها انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+                await telegram_send_menu(chat_id, "ساخت پیشنهادها انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
             return JSONResponse({"ok": True})
         if command_name == "/create":
             parts = command_text.split(maxsplit=1)

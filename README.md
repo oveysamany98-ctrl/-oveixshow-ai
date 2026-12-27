@@ -14,7 +14,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 
 - Python MCP server hosted on Render.
 - PostgreSQL (Neon) stores usage accounting, scripts, Telegram ownership, upload tokens, media metadata, production jobs, and job history.
-- Gemini-backed Persian script generation with daily request accounting.
+- Gemini-backed Persian script generation with daily request accounting; researcher instructions require a visual-continuity sheet and copy-ready, scene-by-scene Google Flow prompts (English generation text, Persian guidance).
 - Private Telegram webhook for owner-only commands and media intake.
 - Private Cloudflare R2 bucket for durable source media.
 - Production instructions live under `agents/`.

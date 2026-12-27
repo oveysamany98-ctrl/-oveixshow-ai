@@ -1458,7 +1458,7 @@ async def telegram_webhook(request: Request):
                 f"#{row['id']} — {row['topic']} ({row['word_count']} واژه)"
                 for row in saved_scripts
             ]
-            await telegram_send(chat_id, "آخرین اسکریپت‌های ذخیره‌شده:\\n" + ("\\n".join(lines) if lines else "هنوز اسکریپتی ذخیره نشده است."))
+            await telegram_send(chat_id, "آخرین اسکریپت‌های ذخیره‌شده:\n" + ("\n".join(lines) if lines else "هنوز اسکریپتی ذخیره نشده است."))
             return JSONResponse({"ok": True})
         if command_name == "/script":
             parts = command_text.split(maxsplit=1)
@@ -1477,7 +1477,7 @@ async def telegram_webhook(request: Request):
             else:
                 await telegram_send_long(
                     chat_id,
-                    f"اسکریپت #{saved_script['id']} — {saved_script['topic']}\\n\\n{saved_script['script_text']}",
+                    f"اسکریپت #{saved_script['id']} — {saved_script['topic']}\n\n{saved_script['script_text']}",
                 )
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/status"):

@@ -1089,6 +1089,16 @@ TELEGRAM_API = "https://api.telegram.org"
 def telegram_secret(token):
     return hashlib.sha256(("oveixshow-telegram-webhook:" + token).encode()).hexdigest()
 
+
+def telegram_owner_chat_allowed(chat_type, user_id, chat_id, owner):
+    """Only allow the claimed owner in the same private one-to-one chat."""
+    return bool(
+        chat_type == "private"
+        and owner
+        and int(owner["user_id"]) == int(user_id)
+        and int(owner["chat_id"]) == int(chat_id)
+    )
+
 async def telegram_call(method, payload, timeout=20):
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
     if not token:
@@ -1945,17 +1955,20 @@ async def telegram_webhook(request: Request):
     user_id, chat_id = sender.get("id"), chat.get("id")
     if not user_id or not chat_id:
         return JSONResponse({"ok": True})
+    # Never process commands or send private production data in groups/channels.
+    if chat.get("type") != "private":
+        return JSONResponse({"ok": True})
     try:
         ensure_schema_sync()
         with connect_db() as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT user_id FROM telegram_owner WHERE singleton = TRUE")
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton = TRUE")
                 owner = cur.fetchone()
                 if owner is None and (message.get("text") or "").split()[:1] == ["/start"]:
                     cur.execute("INSERT INTO telegram_owner (singleton, user_id, chat_id) VALUES (TRUE, %s, %s) ON CONFLICT (singleton) DO NOTHING", (user_id, chat_id))
-                    cur.execute("SELECT user_id FROM telegram_owner WHERE singleton = TRUE")
+                    cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton = TRUE")
                     owner = cur.fetchone()
-        if owner is None or owner["user_id"] != user_id:
+        if not telegram_owner_chat_allowed(chat.get("type"), user_id, chat_id, owner):
             await telegram_send(chat_id, "این ربات خصوصی است و دسترسی شما تأیید نشده است.")
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/start"):

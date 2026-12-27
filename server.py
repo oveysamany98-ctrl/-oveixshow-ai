@@ -1136,6 +1136,15 @@ async def telegram_send_long(chat_id, message):
         await telegram_send(chat_id, text_value[offset:offset + 3500])
 
 
+def media_rows_have_same_owner(rows):
+    """Return true only when every media row belongs to one Telegram owner/chat."""
+    rows = list(rows)
+    if not rows:
+        return False
+    first_owner = (rows[0]["user_id"], rows[0]["chat_id"])
+    return all((row["user_id"], row["chat_id"]) == first_owner for row in rows)
+
+
 def b2_storage_client():
     endpoint = (os.environ.get("B2_ENDPOINT_URL") or "").strip().rstrip("/")
     access = (os.environ.get("B2_KEY_ID") or "").strip()
@@ -1397,13 +1406,15 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT id, object_key, file_name, content_type FROM media_objects WHERE id = ANY(%s)",
+                    "SELECT id, user_id, chat_id, object_key, file_name, content_type FROM media_objects WHERE id = ANY(%s)",
                     (ids,),
                 )
                 rows = {int(row["id"]): row for row in cur.fetchall()}
         if any(media_id not in rows for media_id in ids):
             return failure("media_not_found", "One or more media IDs were not found in the media library.")
         ordered = [rows[media_id] for media_id in ids]
+        if not media_rows_have_same_owner(ordered):
+            return failure("owner_mismatch", "All source clips must belong to the same Telegram owner and private chat.")
         if any(not str(row["content_type"] or "").startswith("video/") for row in ordered):
             return failure("unsupported_media", "Every selected source must be a video file.")
         storage, bucket = b2_storage_client()
@@ -1550,9 +1561,8 @@ def mux_narration_and_subtitles(
                 or subtitle_name.endswith(".srt")
             ):
                 return failure("unsupported_subtitles", "Subtitles must be a plain-text SRT file.")
-        for row in rows.values():
-            if row["user_id"] != video["user_id"] or row["chat_id"] != video["chat_id"]:
-                return failure("owner_mismatch", "All source files must belong to the same Telegram owner.")
+        if not media_rows_have_same_owner(rows.values()):
+            return failure("owner_mismatch", "All source files must belong to the same Telegram owner and private chat.")
         storage, bucket = b2_storage_client()
         try:
             import imageio_ffmpeg

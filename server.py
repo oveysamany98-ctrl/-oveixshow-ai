@@ -146,12 +146,19 @@ async def test_gemini_connection() -> dict:
             }
 
         if response.status_code >= 400:
-            return {
-                "success": False,
-                "status": "api_error",
-                "http_status": response.status_code,
-                "message": "Gemini returned an error. Check model access and API settings.",
-            }
+    try:
+        error_data = response.json()
+    except ValueError:
+        error_data = {"message": response.text[:1000]}
+
+    return {
+        "success": False,
+        "status": "api_error",
+        "http_status": response.status_code,
+        "model": model,
+        "google_error": error_data,
+        "message": "Gemini API returned an error. No paid fallback was attempted.",
+    }
 
         data = response.json()
         output_text = ""

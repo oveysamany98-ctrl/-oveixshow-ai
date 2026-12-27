@@ -1201,7 +1201,7 @@ document.getElementById('send').onclick=async()=>{
   const d=await p.json(); if(!p.ok)throw new Error(d.error||'خطا در آماده‌سازی');
   status.textContent='در حال ارسال فایل...';
   const put=await fetch(d.upload_url,{method:'PUT',headers:{'Content-Type':type},body:f});
-  if(!put.ok)throw new Error('ذخیره فایل در فضای ابری ناموفق بود؛ تنظیم CORS سطل R2 را بررسی کن.');
+  if(!put.ok)throw new Error('ذخیره فایل در فضای ابری ناموفق بود؛ تنظیم CORS سطل B2 را بررسی کن.');
   const done=await fetch('/media/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,key:d.key,name:f.name,size:f.size,content_type:type})});
   const result=await done.json(); if(!done.ok)throw new Error(result.error||'ثبت فایل ناموفق بود');
   bar.value=100;status.textContent='فایل با موفقیت دریافت شد. می‌توانی به تلگرام برگردی. ✅';
@@ -1251,7 +1251,7 @@ async def media_presign(request: Request):
                 )
         return JSONResponse({"upload_url": url, "key": key})
     except Exception:
-        return JSONResponse({"error": "آماده‌سازی آپلود انجام نشد؛ تنظیمات فضای R2 را بررسی کن."}, status_code=503)
+        return JSONResponse({"error": "آماده‌سازی آپلود انجام نشد؛ تنظیمات فضای B2 را بررسی کن."}, status_code=503)
 
 
 async def media_complete(request: Request):
@@ -1311,7 +1311,7 @@ async def media_complete(request: Request):
             pass
         return JSONResponse({"success": True, "message": "فایل در فضای ذخیره‌سازی پایدار ثبت شد."})
     except Exception:
-        return JSONResponse({"error": "تأیید فایل انجام نشد؛ فایل یا اتصال فضای R2 را بررسی کن."}, status_code=503)
+        return JSONResponse({"error": "تأیید فایل انجام نشد؛ فایل یا اتصال فضای B2 را بررسی کن."}, status_code=503)
 
 
 @mcp.tool()
@@ -1346,7 +1346,7 @@ def list_incoming_media(limit: int = 20) -> dict:
     except Exception:
         return failure(
             "media_storage_error",
-            "Could not list incoming media or create private download links. Check R2 configuration.",
+            "Could not list incoming media or create private download links. Check B2 configuration.",
         )
 
 
@@ -1473,7 +1473,7 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
             "note": "This is a silent visual rough cut, not a finished or publish-ready video. Add narration, subtitles, and licensed music, then perform quality checks.",
         }
     except Exception as exc:
-        return failure("assembly_error", "Video assembly failed. Check R2 configuration and source files.", detail=str(exc)[:300])
+        return failure("assembly_error", "Video assembly failed. Check B2 configuration and source files.", detail=str(exc)[:300])
 
 
 @mcp.tool()
@@ -1630,7 +1630,7 @@ def mux_narration_and_subtitles(
             "note": "Subtitles are selectable, not burned into the picture. This is not yet a final publish-ready export; review synchronization and playback.",
         }
     except Exception as exc:
-        return failure("mux_error", "Could not add narration and subtitles. Check R2 configuration and source files.", detail=str(exc)[:300])
+        return failure("mux_error", "Could not add narration and subtitles. Check B2 configuration and source files.", detail=str(exc)[:300])
 
 
 @mcp.tool()

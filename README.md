@@ -101,6 +101,10 @@ All music must pass the documented rights-evidence gate in [MUSIC_LICENSE_POLICY
 - Topic suggestions consume Gemini request quota. They do not create scripts or start video production by themselves.
 
 
+## Clip collection rough-cut queue
+
+Telegram clip collections can now be marked ready and submitted once to the existing ordered FFmpeg assembly queue. The resulting rough cut is a basic normalized concatenation only; it is not AI-directed editing, narration, subtitles, or a publish-ready reaction video. See `CLIP_COLLECTIONS.md`.
+
 ## YouTube discovery
 
 The YouTube Data API v3 client and first Telegram discovery workflow are in youtube_discovery.py and server.py. Telegram supports regional popular-video browsing, keyword search, selecting a result as an inspiration source, saving selected video/channel references in PostgreSQL, and listing saved sources. Send `ویدیو: <link>` or `کانال: <link>` to save a direct reference. Configure YOUTUBE_API_KEY as a Render secret to enable live requests. User-uploaded clip grouping, detailed creator-style analysis, reaction scripting, and final AI editing remain follow-up work; see YOUTUBE_DISCOVERY.md. The client does not download or reuse other creators' footage.

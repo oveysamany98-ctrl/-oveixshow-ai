@@ -29,7 +29,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Direct persistence of small Telegram uploads to B2.
 - Media metadata registration and automatic creation of a production queue job.
 - Controlled job stages with transition validation and event history.
-- Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/ideas`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]` (phone-first media intake and rough-cut/narration assembly).
+- Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/ideas`, `/auto`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]` (phone-first media intake and rough-cut/narration assembly).
 - MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds a narration track and optional selectable SRT subtitle track to an assembled MP4; no background music). Telegram also exposes these two assembly operations through `/assemble` and `/mux`; requests are persisted in a PostgreSQL-backed worker queue and can be inspected with `/queue`.
 - Backblaze B2 setup guide: [B2_SETUP.md](B2_SETUP.md).
 
@@ -96,5 +96,6 @@ All music must pass the documented rights-evidence gate in [MUSIC_LICENSE_POLICY
 
 - Manual: send `/create <topic>` to start a script from a topic chosen by the owner.
 - Assisted / hybrid: send `/ideas` to generate eight Persian topic proposals, then choose one and send it with `/create <topic>`.
-- The current idea generator is deliberately honest: it creates trend-inspired proposals but does not claim live YouTube trend verification. Live trend discovery and a fully automatic topic-selection mode remain future work.
+- Automatic: send `/auto` to generate proposals, have AI choose one, and generate its script. This uses multiple Gemini requests.
+- The current idea generator is deliberately honest: it creates trend-inspired proposals but does not claim live YouTube trend verification. Live trend-source integration remains future work; automatic AI selection among generated proposals is implemented.
 - Topic suggestions consume Gemini request quota. They do not create scripts or start video production by themselves.

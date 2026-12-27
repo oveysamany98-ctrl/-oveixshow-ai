@@ -1348,20 +1348,28 @@ def youtube_channel_keyboard(channels):
         channel_id = str(channel.get("channel_id") or "")
         if channel_id:
             rows.append([{"text": f"{index}. {title[:48]}"[:60], "callback_data": "ytc:" + channel_id}])
+    rows.extend([
+        [{"text": "📌 منابع ذخیره‌شده", "callback_data": "yt_sources"}],
+        [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+    ])
     return {"inline_keyboard": rows}
 
 
 def youtube_video_keyboard(videos):
     rows = []
     for index, video in enumerate(videos, 1):
-        title = str(video.get("title") or "ویدیوی بدون عنوان").replace("\n", " ")
+        title = str(video.get("title") or "ویدیوی بدون عنوان").replace("\\n", " ")
         label = f"{index}. {title[:42]}"
         video_id = str(video.get("video_id") or "")
         if video_id:
             rows.append([{"text": label[:60], "callback_data": "ytv:" + video_id}])
-    rows.append([{"text": "🔄 نمایش ترندها", "callback_data": "yt_trends"}])
+    rows.extend([
+        [{"text": "🔄 نمایش ترندها", "callback_data": "yt_trends"}],
+        [{"text": "🔎 جستجوی موضوع دیگر", "callback_data": "yt_search"}],
+        [{"text": "📌 منابع ذخیره‌شده", "callback_data": "yt_sources"}],
+        [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+    ])
     return {"inline_keyboard": rows}
-
 
 def format_youtube_videos(videos, heading):
     if not videos:

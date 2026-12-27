@@ -15,9 +15,9 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 try:
-LOCAL_TZ = ZoneInfo("Europe/Istanbul")
+    LOCAL_TZ = ZoneInfo("Europe/Istanbul")
 except ZoneInfoNotFoundError:
-LOCAL_TZ = timezone(timedelta(hours=3))  # Istanbul is fixed at UTC+3
+    LOCAL_TZ = timezone(timedelta(hours=3))  # Istanbul is fixed at UTC+3
 
 mcp = FastMCP(
 "Oveixshow Master Manager",

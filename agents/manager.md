@@ -120,10 +120,10 @@ YouTube Analytics must eventually provide real channel performance data.
 IMPORTANT IMPLEMENTATION REALITY — this section overrides aspirational workflow language above whenever a capability is not yet connected:
 
 - The current executable Gemini workflow is Research & Script only. It creates and saves a script package when the owner explicitly sends /create.
-- The storyboard and Google Flow prompts are instructions generated as text. Google Flow is not controlled by an official API integration in this project; the owner currently copies prompts into Flow manually on a phone and returns generated clips through Telegram/R2.
+- The storyboard and Google Flow prompts are instructions generated as text. Google Flow is not controlled by an official API integration in this project; the owner currently copies prompts into Flow manually on a phone and returns generated clips through Telegram/Backblaze B2.
 - The Video Production and SEO & Thumbnail agents are instruction files, not autonomous running services. Do not claim they have executed.
 - No automated video rendering, narration generation, subtitles, scene assembly, Short extraction, thumbnail generation, YouTube upload, scheduling, or analytics integration is currently implemented.
-- The media queue and R2 storage track and receive files; they do not themselves render videos.
+- The media queue and Backblaze B2 storage track and receive files; they do not themselves render videos.
 - Telegram can deliver scripts and status messages, and receive media, only after the current PR is deployed and the required environment/storage setup is completed.
 - The daily target of 2–3 long videos and exactly 2 Shorts is a production policy, not a claim that the current system can already fulfill it.
 

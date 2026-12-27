@@ -2134,12 +2134,12 @@ def inspect_media_for_edit_planner(media_ids, user_id, chat_id):
                 [ffmpeg, "-hide_banner", "-i", str(local_path)],
                 capture_output=True, text=True, timeout=60, check=False)
             stderr = probe.stderr or ""
-            match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", stderr)
+            match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", stderr)
             if not match:
                 raise RuntimeError(f"Could not verify duration for source clip #{row['id']}.")
             hours, minutes, seconds = match.groups()
             duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
-            dimensions = re.search(r"(\\d{2,5})x(\\d{2,5})", stderr)
+            dimensions = re.search(r"(\d{2,5})x(\d{2,5})", stderr)
             clips.append({
                 "file_name": str(row["file_name"] or f"clip_{index + 1}")[:120],
                 "duration_seconds": duration,

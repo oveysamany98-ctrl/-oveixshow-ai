@@ -2430,6 +2430,13 @@ async def process_media_task(task):
                     f"شناسه پرونده: {result.get('production_job_id')}\n"
                     "فایل خروجی بی‌صداست؛ برای افزودن نریشن از /mux استفاده کن."
                 )
+            elif task_type == "render_edit":
+                message = (
+                    f"تدوین EDL درخواست #{task_id} تمام شد.\n"
+                    f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
+                    f"مدت: {result.get('duration_seconds')} ثانیه | قطعه‌ها: {result.get('segment_count')}\n"
+                    "خروجی بی‌صداست؛ نریشن، زیرنویس و بررسی نهایی هنوز لازم است."
+                )
             else:
                 message = (
                     f"پردازش درخواست #{task_id} تمام شد.\n"

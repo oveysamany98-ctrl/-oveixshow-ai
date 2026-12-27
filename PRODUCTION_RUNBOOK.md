@@ -71,3 +71,16 @@ This runbook describes the real, currently supported production path. It does no
 - No public YouTube upload or scheduling without explicit owner approval.
 - Never claim that a script, storyboard, prompt package, or uploaded source file is a finished video.
 - Daily target is 2–3 long videos and exactly 2 Shorts, with each Short sourced from a different long video. Treat this as a target, not a claim of current automated capacity.
+
+
+## سیاست اجباری موسیقی و کپی‌رایت
+
+- فقط موسیقی با مجوز روشن برای همگام‌سازی با ویدیو و انتشار/درآمدزایی در YouTube مجاز است.
+- منبع اول، کتابخانه رسمی YouTube Audio Library است؛ شرایط انتساب هر قطعه جداگانه رعایت و مدرک آن نگهداری شود.
+- «رایگان» یا «No Copyright» بودن عنوان ویدیو یا سایت، مدرک مجوز نیست.
+- موسیقی معروف، ریمیکس، کاور و صدای ترند شبکه‌های اجتماعی بدون اجازه کتبی مناسب ممنوع است.
+- مجوزهای Creative Commons باید موردبه‌مورد بررسی شوند؛ مجوزهای دارای محدودیت NonCommercial برای ویدیوهای درآمدزا قابل قبول نیستند.
+- عنوان، سازنده، منبع دقیق، نسخه مجوز، تاریخ دریافت، متن انتساب و اجازه استفاده تجاری باید ثبت و مدرک ذخیره شود.
+- اگر مجوز روشن نیست، موسیقی حذف می‌شود؛ خروجی بی‌موسیقی بهتر از ریسک بی‌دلیل است.
+- هیچ قطعه‌ای تضمین صددرصدی در برابر Content ID ندارد؛ حتی مجوزدارها ممکن است اشتباهاً Claim شوند، پس مدرک نگهداری شود.
+جزئیات کامل: `MUSIC_LICENSE_POLICY.md`.

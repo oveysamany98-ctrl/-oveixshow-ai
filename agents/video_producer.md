@@ -115,3 +115,8 @@ Select moments containing important information, humor, surprise, suspense or au
 Do not fabricate footage or report a completed export without a verified file.
 
 If fewer than two suitable long videos are available, report the limitation rather than inventing a source.
+
+
+## Music Rights Gate
+
+Follow `MUSIC_LICENSE_POLICY.md` for every video and Short. A track marked "free" or "no copyright" is not automatically cleared. Before adding music, record its title, creator, exact source, licence/version, download date, monetized YouTube synchronization permission, attribution text and restrictions. Prefer the official YouTube Audio Library or original commissioned music. Exclude unclear licences and all non-commercial-only licences from monetized videos. If no track has verified permission, leave the video silent rather than inserting unverified music. Never promise zero Content ID claims; preserve licence evidence for any review or dispute.

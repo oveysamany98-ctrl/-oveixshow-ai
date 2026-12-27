@@ -1464,7 +1464,7 @@ async def telegram_webhook(request: Request):
                 script_id = result.get("script_id")
                 await telegram_send(
                     chat_id,
-                    f"اسکریپت و بسته پرامپت‌ها ذخیره شد. شناسه: {script_id}\\nبرای دریافت فهرست: /scripts\\nبرای دریافت کامل: /script {script_id}",
+                    f"اسکریپت و بسته پرامپت‌ها ذخیره شد. شناسه: {script_id}\nبرای دریافت فهرست: /scripts\nبرای دریافت کامل: /script {script_id}",
                 )
             else:
                 await telegram_send(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))

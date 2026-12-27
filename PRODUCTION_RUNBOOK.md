@@ -7,7 +7,7 @@ This runbook describes the real, currently supported production path. It does no
 - `/create <topic>` asks the Researcher to create and store a script package. It consumes Gemini quota.
 - `/scripts`, `/script <id>`, `/storyboard <id>`, and `/flow <id>` retrieve saved text. They do not call Gemini.
 - Google Flow generation is a manual phone step. There is no official Flow API integration in this project.
-- Telegram/R2 intake stores uploaded media and creates a tracking job. It does not render or edit video.
+- Telegram/B2 intake stores uploaded media and creates a tracking job. It does not render or edit video.
 - Do not mark a video delivered until a playable MP4 has been checked.
 
 ## Phone-first production sequence
@@ -89,7 +89,7 @@ This runbook describes the real, currently supported production path. It does no
 
 The branch contains two server-side assembly tools. They are not available on the live Render service until the owner explicitly approves merging and deployment.
 
-- assemble_video_from_media(media_ids, output_name, width, height) downloads selected video IDs from private R2 in the supplied order and creates a silent MP4 rough cut.
+- assemble_video_from_media(media_ids, output_name, width, height) downloads selected video IDs from private B2 in the supplied order and creates a silent MP4 rough cut.
 - mux_narration_and_subtitles(video_media_id, narration_media_id, subtitle_media_id, output_name) adds an existing narration audio file and, optionally, an existing .srt subtitle file to an assembled MP4. The narration must cover the video duration. Subtitles are stored as a selectable MP4 text track, not burned into the picture.
 - All input media must belong to the same Telegram owner. The narration/subtitle files must first be uploaded to the media library.
 - No background music is added by this tool. Music remains excluded unless its commercial YouTube licence has been checked and documented under MUSIC_LICENSE_POLICY.md.
@@ -111,6 +111,6 @@ Processing runs through the PostgreSQL-backed queue described below. If the proc
 
 ## Persistent media processing queue (development branch)
 
-`/assemble` and `/mux` now insert requests into the PostgreSQL table `media_processing_tasks`. The Render process starts one queue worker on application startup. The worker claims one task at a time with `FOR UPDATE SKIP LOCKED`, stores status/results/errors, and sends the owner a Telegram message when processing ends. `/queue` shows the latest 20 requests. Each task gets at most two attempts. A task left in `running` after a process interruption is eligible for recovery after 60 minutes; recovery is checked periodically. This queue survives app restarts because the task record is in Postgres, but it is not an independent worker service and should be treated as a single-Render-instance MVP. Do not merge/deploy until CI passes and an end-to-end test with R2 media has been run.
+`/assemble` and `/mux` now insert requests into the PostgreSQL table `media_processing_tasks`. The Render process starts one queue worker on application startup. The worker claims one task at a time with `FOR UPDATE SKIP LOCKED`, stores status/results/errors, and sends the owner a Telegram message when processing ends. `/queue` shows the latest 20 requests. Each task gets at most two attempts. A task left in `running` after a process interruption is eligible for recovery after 60 minutes; recovery is checked periodically. This queue survives app restarts because the task record is in Postgres, but it is not an independent worker service and should be treated as a single-Render-instance MVP. Do not merge/deploy until CI passes and an end-to-end test with B2 media has been run.
 
-Operational caveats: this is a single-process worker, not an always-on independent service. On Render's free instance, sleeping pauses processing until a request wakes the service. The database preserves queued requests, but delivery is at-least-once: if the process stops after an output is created but before the task is marked completed, a retry may create a duplicate output. Check `/queue` and `/media` before retrying manually. No real R2-backed end-to-end test has been completed yet.
+Operational caveats: this is a single-process worker, not an always-on independent service. On Render's free instance, sleeping pauses processing until a request wakes the service. The database preserves queued requests, but delivery is at-least-once: if the process stops after an output is created but before the task is marked completed, a retry may create a duplicate output. Check `/queue` and `/media` before retrying manually. No real B2-backed end-to-end test has been completed yet.

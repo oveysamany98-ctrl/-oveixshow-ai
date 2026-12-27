@@ -2332,10 +2332,12 @@ async def telegram_webhook(request: Request):
                 "همه کارها از دکمه‌های پایین انجام می‌شوند؛ نیازی به حفظ دستورهای انگلیسی نیست."
             )
             return JSONResponse({"ok": True})
-        command_text = (message.get("text") or "").strip()
-        command_name = command_text.split(maxsplit=1)[0] if command_text else ""
+        if command_name == "/upload":
+            link = issue_media_upload_link(user_id, chat_id)
+            await telegram_send_menu(chat_id, "پیوند امن ارسال فایل (اعتبار ۳۰ دقیقه):\\n" + link)
+            return JSONResponse({"ok": True})
         if command_name == "/auto":
-            await telegram_send(chat_id, "حالت خودکار فعال شد: ایده‌سازی، انتخاب بهترین موضوع و ساخت اسکریپت. این فرایند چند درخواست Gemini مصرف می‌کند و ترند زنده را تأیید نمی‌کند.")
+            await telegram_send_menu(chat_id, "حالت خودکار فعال شد: ایده‌سازی، انتخاب بهترین موضوع و ساخت اسکریپت. این فرایند چند درخواست هوش مصنوعی مصرف می‌کند و ترند زنده را تأیید نمی‌کند.")
             result = await auto_researcher()
             if result.get("success"):
                 await telegram_send(chat_id, f"موضوع انتخاب‌شده: {result.get('topic')}\nاسکریپت ذخیره شد. شناسه: {result.get('script_id')}\nبرای دریافت: /script {result.get('script_id')}")
@@ -2343,7 +2345,7 @@ async def telegram_webhook(request: Request):
                 await telegram_send(chat_id, "فرایند خودکار کامل نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
             return JSONResponse({"ok": True})
         if command_name == "/ideas":
-            await telegram_send(chat_id, "دارم ۸ ایده متناسب با کانال Oveixshow آماده می‌کنم. این پیشنهادها تحلیل هوش مصنوعی‌اند، نه رتبه‌بندی زنده ترندها.")
+            await telegram_send_menu(chat_id, "دارم ۸ ایده متناسب با کانال Oveixshow آماده می‌کنم. این پیشنهادها تحلیل هوش مصنوعی‌اند، نه رتبه‌بندی زنده ترندها.")
             result = await suggest_topics()
             if result.get("success"):
                 await telegram_send_long(chat_id, result["ideas"] + "\n\nبرای ساخت اسکریپت یکی از آن‌ها را انتخاب کن و بفرست:\n/create عنوان موضوع")
@@ -2355,16 +2357,16 @@ async def telegram_webhook(request: Request):
             if len(parts) != 2 or not parts[1].strip():
                 await telegram_send(chat_id, "موضوع را این‌طور بفرست: /create داستان عجیب یک کشف علمی")
                 return JSONResponse({"ok": True})
-            await telegram_send(chat_id, "درخواست ساخت اسکریپت ثبت شد. این کار از سهمیه روزانه Gemini استفاده می‌کند؛ لطفاً منتظر بمان.")
+            await telegram_send_menu(chat_id, "درخواست ساخت اسکریپت ثبت شد. این کار از سهمیه روزانه هوش مصنوعی استفاده می‌کند؛ لطفاً منتظر بمان.")
             result = await researcher(parts[1].strip())
             if result.get("success"):
                 script_id = result.get("script_id")
                 await telegram_send(
                     chat_id,
-                    f"اسکریپت و بسته پرامپت‌ها ذخیره شد. شناسه: {script_id}\nبرای دریافت فهرست: /scripts\nبرای دریافت کامل: /script {script_id}",
+                    f"اسکریپت و بسته تولید ذخیره شد. شناسه: {script_id}\\nبرای دیدن نوشته‌های ذخیره‌شده، دکمه «اسکریپت‌ها» را بزن.",
                 )
             else:
-                await telegram_send(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+                await telegram_send_menu(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
             return JSONResponse({"ok": True})
         if command_name == "/queue":
             with connect_db() as conn:

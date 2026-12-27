@@ -76,3 +76,7 @@ See [R2_SETUP.md](R2_SETUP.md). Never commit credentials.
 - `/storyboard <id>` retrieves only the full storyboard.
 - `/flow <id>` retrieves only the copy-ready Google Flow prompts.
 - These retrieval commands do not call Gemini; `/create <topic>` does.
+
+## Phone-first production guide
+
+See [PRODUCTION_RUNBOOK.md](PRODUCTION_RUNBOOK.md) for the practical mobile workflow from script review and Google Flow scene generation through editing, Shorts creation, and Telegram delivery. It documents manual steps and current limitations; it does not claim those steps are automated.

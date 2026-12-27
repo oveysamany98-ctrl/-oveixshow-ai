@@ -1801,6 +1801,13 @@ def recover_stale_media_tasks_sync():
             return cur.rowcount
 
 
+async def notify_media_task(chat_id, message):
+    try:
+        await telegram_send(chat_id, message)
+    except Exception as exc:
+        print(f\"Telegram notification failed: {str(exc)[:300]}\", flush=True)
+
+
 async def process_media_task(task):
     task_id = int(task["id"])
     task_type = task["task_type"]
@@ -1842,28 +1849,33 @@ async def process_media_task(task):
                     f"شناسه پرونده: {result.get('production_job_id')}\n"
                     "نریشن اضافه شده؛ زیرنویس در صورت ارسال به شکل ترک قابل انتخاب است. موسیقی اضافه نشده."
                 )
-            await telegram_send(task["chat_id"], message)
+            await notify_media_task(task["chat_id"], message)
         else:
             error = str(result.get("message") or result.get("error") or result.get("status") or "Media processing failed.")
             if int(task["attempts"]) < int(task["max_attempts"]):
                 await asyncio.to_thread(finish_media_task_sync, task_id, "queued", result, error)
-                await telegram_send(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد؛ یک بار دیگر در صف قرار گرفت.")
+                await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد؛ یک بار دیگر در صف قرار گرفت.")
             else:
                 await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
-                await telegram_send(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد: {error[:700]}")
+                await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد: {error[:700]}")
     except Exception as exc:
         error = str(exc)[:1500]
         if int(task["attempts"]) < int(task["max_attempts"]):
             await asyncio.to_thread(finish_media_task_sync, task_id, "queued", None, error)
-            await telegram_send(task["chat_id"], f"خطا در درخواست #{task_id}؛ یک بار دیگر تلاش می‌کنم.")
+            await notify_media_task(task["chat_id"], f"خطا در درخواست #{task_id}؛ یک بار دیگر تلاش می‌کنم.")
         else:
             await asyncio.to_thread(finish_media_task_sync, task_id, "failed", None, error)
-            await telegram_send(task["chat_id"], f"درخواست #{task_id} پس از تلاش مجدد ناموفق ماند: {error[:700]}")
+            await notify_media_task(task["chat_id"], f"درخواست #{task_id} پس از تلاش مجدد ناموفق ماند: {error[:700]}")
 
 
 async def media_worker_loop():
+    last_recovery = 0.0
     while True:
         try:
+            loop = asyncio.get_running_loop()
+            if loop.time() - last_recovery >= 60:
+                await asyncio.to_thread(recover_stale_media_tasks_sync)
+                last_recovery = loop.time()
             task = await asyncio.to_thread(claim_media_task_sync)
             if task:
                 await process_media_task(task)

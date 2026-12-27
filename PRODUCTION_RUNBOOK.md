@@ -35,7 +35,7 @@ This runbook describes the real, currently supported production path. It does no
 6. Watch the exported file from beginning to end. Check missing scenes, audio sync, subtitle readability, black frames, and playback.
 
 ### 4. Produce the two Shorts
-1. Select one strong, self-contained moment from each of two different approved long videos.
+1. Select two strong, self-contained moments from the day's approved long-form video content. They may come from the same long video or from different long videos.
 2. Use the storyboard timecodes to locate the moments. Do not invent a source segment.
 3. Reframe or regenerate footage vertically at 9:16 when a landscape crop would cut off important action or the host.
 4. Add a strong opening hook and readable Persian subtitles.

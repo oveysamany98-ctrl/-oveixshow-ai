@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import hashlib
 import json
 import os
 import uuid
@@ -12,6 +13,9 @@ import psycopg
 import uvicorn
 from psycopg.rows import dict_row
 from mcp.server.fastmcp import FastMCP
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -56,6 +60,10 @@ class MCPAPIKeyMiddleware:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        if scope.get("path") == "/telegram/webhook":
             await self.app(scope, receive, send)
             return
 
@@ -233,6 +241,24 @@ CREATE TABLE IF NOT EXISTS scripts (
 
 CREATE INDEX IF NOT EXISTS scripts_date_idx
     ON scripts (usage_date, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS telegram_owner (
+    singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS telegram_uploads (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    file_id TEXT NOT NULL,
+    file_name TEXT,
+    file_size BIGINT,
+    local_path TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 """
 
 
@@ -960,7 +986,105 @@ Return the complete script and storyboard in Persian.
 
 if __name__ == "__main__":
     recover_abandoned_script_runs_sync()
-    app = MCPAPIKeyMiddleware(mcp.streamable_http_app())
+    starlette_app = mcp.streamable_http_app()
+    starlette_app.router.routes.append(Route("/telegram/webhook", telegram_webhook, methods=["POST"]))
+    starlette_app.add_event_handler("startup", register_telegram_webhook)
+    app = MCPAPIKeyMiddleware(starlette_app)
+
+TELEGRAM_API = "https://api.telegram.org"
+
+def telegram_secret(token):
+    return hashlib.sha256(("oveixshow-telegram-webhook:" + token).encode()).hexdigest()
+
+async def telegram_call(method, payload, timeout=20):
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    if not token:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is not configured.")
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        response = await client.post(TELEGRAM_API + "/bot" + token + "/" + method, json=payload)
+        response.raise_for_status()
+        result = response.json()
+        if not result.get("ok"):
+            raise RuntimeError("Telegram API request failed.")
+        return result.get("result")
+
+async def register_telegram_webhook():
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    if not token:
+        return
+    base_url = (os.environ.get("RENDER_EXTERNAL_URL") or "https://oveixshow-ai.onrender.com").rstrip("/")
+    await telegram_call("setWebhook", {
+        "url": base_url + "/telegram/webhook",
+        "secret_token": telegram_secret(token),
+        "allowed_updates": ["message"],
+        "drop_pending_updates": False,
+    })
+
+async def telegram_send(chat_id, message):
+    await telegram_call("sendMessage", {"chat_id": chat_id, "text": message[:4000]})
+
+async def telegram_webhook(request: Request):
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    if not token:
+        return JSONResponse({"ok": False}, status_code=503)
+    supplied = request.headers.get("x-telegram-bot-api-secret-token", "")
+    if not hmac.compare_digest(supplied, telegram_secret(token)):
+        return JSONResponse({"ok": False}, status_code=401)
+    try:
+        update = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False}, status_code=400)
+    message = update.get("message") or {}
+    sender = message.get("from") or {}
+    chat = message.get("chat") or {}
+    user_id, chat_id = sender.get("id"), chat.get("id")
+    if not user_id or not chat_id:
+        return JSONResponse({"ok": True})
+    try:
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id FROM telegram_owner WHERE singleton = TRUE")
+                owner = cur.fetchone()
+                if owner is None and (message.get("text") or "").split()[:1] == ["/start"]:
+                    cur.execute("INSERT INTO telegram_owner (singleton, user_id, chat_id) VALUES (TRUE, %s, %s) ON CONFLICT (singleton) DO NOTHING", (user_id, chat_id))
+                    cur.execute("SELECT user_id FROM telegram_owner WHERE singleton = TRUE")
+                    owner = cur.fetchone()
+        if owner is None or owner["user_id"] != user_id:
+            await telegram_send(chat_id, "این ربات خصوصی است و دسترسی شما تأیید نشده است.")
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/start"):
+            await telegram_send(chat_id, "سلام! اتصال ربات Oveixshow برقرار شد. 🎬 حالا می‌توانی فایل ویدیویی بفرستی.")
+            return JSONResponse({"ok": True})
+        media = message.get("video") or message.get("document")
+        if media:
+            file_id = media.get("file_id")
+            file_size = int(media.get("file_size") or 0)
+            if file_size > 20 * 1024 * 1024:
+                await telegram_send(chat_id, "حجم فایل بیشتر از سقف دریافت فعلی ربات (۲۰ مگابایت) است.")
+                return JSONResponse({"ok": True})
+            info = await telegram_call("getFile", {"file_id": file_id})
+            path = info.get("file_path")
+            if not path:
+                raise RuntimeError("Telegram file path missing.")
+            async with httpx.AsyncClient(timeout=60) as client:
+                downloaded = await client.get(TELEGRAM_API + "/file/bot" + token + "/" + path)
+                downloaded.raise_for_status()
+            folder = Path("/tmp/oveixshow_uploads")
+            folder.mkdir(parents=True, exist_ok=True)
+            local_path = folder / (uuid.uuid4().hex + Path(media.get("file_name") or "video.mp4").suffix[:10])
+            local_path.write_bytes(downloaded.content)
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("INSERT INTO telegram_uploads (user_id, chat_id, file_id, file_name, file_size, local_path) VALUES (%s, %s, %s, %s, %s, %s)", (user_id, chat_id, file_id, (media.get("file_name") or "video.mp4")[:255], len(downloaded.content), str(local_path)))
+            await telegram_send(chat_id, "فایل دریافت شد و در ورودی پروژه ثبت شد. ✅")
+            return JSONResponse({"ok": True})
+        await telegram_send(chat_id, "پیامت رسید. برای ارسال ویدیو، فایل را بفرست.")
+    except Exception:
+        return JSONResponse({"ok": True})
+    return JSONResponse({"ok": True})
+
+
     uvicorn.run(
         app,
         host="0.0.0.0",

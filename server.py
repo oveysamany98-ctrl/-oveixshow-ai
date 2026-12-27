@@ -612,8 +612,6 @@ async def researcher(topic: str) -> dict:
         return failure("missing_instructions", "agents/researcher.md was not found.")
 
     if research_busy:
-        return failure("busy", "A script is alr
-    if research_busy:
         return failure("busy", "A script is already being generated.")
 
     research_busy = True

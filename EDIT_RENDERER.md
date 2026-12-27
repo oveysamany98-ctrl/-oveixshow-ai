@@ -40,6 +40,14 @@ Example EDL shape:
 }
 ```
 
+The feature branch also exposes `plan_and_queue_edit(...)`, which inspects the
+owner's private clips, verifies their durations, asks the optional Claude planner
+for an EDL, and then queues the same FFmpeg render. This tool is explicitly
+guarded by `allow_paid_planner=true`; without that opt-in it returns before
+making any Anthropic request. Claude credentials and model configuration are
+still required, and no API call is made during startup, CI, or ordinary queue
+processing.
+
 Call `queue_edit_render(media_ids=[...], edit_plan={...})` through the
 authenticated MCP interface. This queues rendering only; it does not generate
 the EDL, call Claude, add narration, or publish to YouTube. The output is

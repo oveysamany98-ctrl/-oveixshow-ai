@@ -70,7 +70,7 @@ This runbook describes the real, currently supported production path. It does no
 - No paid service, subscription, credit purchase, or automatic paid fallback.
 - No public YouTube upload or scheduling without explicit owner approval.
 - Never claim that a script, storyboard, prompt package, or uploaded source file is a finished video.
-- Daily target is 2–3 long videos and exactly 2 Shorts, with each Short sourced from a different long video. Treat this as a target, not a claim of current automated capacity.
+- Daily target is 2 long videos maximum and exactly 2 Shorts, extracted from same-day approved long-form content. Treat this as a target, not a claim of current automated capacity.
 
 
 ## سیاست اجباری موسیقی و کپی‌رایت

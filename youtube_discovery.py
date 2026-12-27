@@ -152,6 +152,72 @@ async def search_videos(query, region="TR", order="viewCount", limit=10, days=No
     return await _hydrate_videos(ids)
 
 
+def _duration_seconds(value):
+    match = re.fullmatch(
+        r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?",
+        str(value or ""),
+    )
+    if not match:
+        return None
+    hours, minutes, seconds = match.groups()
+    return int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(seconds or 0)
+
+
+def analyze_creator_style(channel, recent_videos):
+    """Build a transparent style profile from public channel/video metadata only."""
+    videos = list(recent_videos or [])
+    durations = [
+        seconds for seconds in (_duration_seconds(v.get("duration")) for v in videos)
+        if seconds is not None
+    ]
+    titles = [str(v.get("title") or "").strip() for v in videos if v.get("title")]
+    title_lengths = [len(title) for title in titles]
+    question_titles = sum("?" in title or "؟" in title for title in titles)
+    numbered_titles = sum(bool(re.search(r"\d", title)) for title in titles)
+    exclamatory_titles = sum("!" in title or "！" in title for title in titles)
+    views = [int(v.get("views") or 0) for v in videos]
+    likes = [int(v.get("likes") or 0) for v in videos]
+    publish_dates = []
+    for video in videos:
+        try:
+            publish_dates.append(datetime.fromisoformat(
+                str(video.get("published_at")).replace("Z", "+00:00")
+            ))
+        except (TypeError, ValueError):
+            continue
+    gaps_days = [
+        round((publish_dates[i] - publish_dates[i + 1]).total_seconds() / 86400, 1)
+        for i in range(len(publish_dates) - 1)
+        if publish_dates[i] > publish_dates[i + 1]
+    ]
+    return {
+        "channel_title": channel.get("title", ""),
+        "channel_url": channel.get("url", ""),
+        "sample_size": len(videos),
+        "basis": "Public YouTube metadata only: titles, publication dates, duration and visible statistics. No video footage or transcript was analyzed.",
+        "topic_examples": titles[:10],
+        "format_signals": {
+            "average_title_characters": round(sum(title_lengths) / len(title_lengths), 1) if title_lengths else None,
+            "question_title_share_percent": round(100 * question_titles / len(titles)) if titles else None,
+            "numbered_title_share_percent": round(100 * numbered_titles / len(titles)) if titles else None,
+            "exclamatory_title_share_percent": round(100 * exclamatory_titles / len(titles)) if titles else None,
+            "average_duration_minutes": round(sum(durations) / len(durations) / 60, 1) if durations else None,
+            "average_views_in_sample": round(sum(views) / len(views)) if views else None,
+            "average_likes_in_sample": round(sum(likes) / len(likes)) if likes else None,
+            "average_upload_gap_days": round(sum(gaps_days) / len(gaps_days), 1) if gaps_days else None,
+        },
+        "originality_rules": [
+            "Use the creator only as a high-level format and topic reference.",
+            "Do not copy titles, scripts, jokes, thumbnails, footage, or distinctive catchphrases.",
+            "Create a new Persian concept, structure, examples, commentary, and visual identity for Oveixshow.",
+        ],
+        "limitations": [
+            "Metadata cannot reliably reveal editing rhythm, camera language, spoken delivery, humor timing, or scene structure.",
+            "A deeper analysis requires user-provided clips or authorized source material for review.",
+        ],
+    }
+
+
 async def resolve_video(value):
     video_id = parse_video_id(value)
     if not video_id:

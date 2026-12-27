@@ -1852,7 +1852,7 @@ def recover_stale_media_tasks_sync():
                        finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW() END,
                        locked_at = NULL
                    WHERE status = 'running'
-                     AND locked_at < NOW() - INTERVAL '60 minutes'"""
+                     AND locked_at < NOW() - INTERVAL '5 minutes'"""
             )
             return cur.rowcount
 
@@ -2118,7 +2118,7 @@ async def telegram_webhook(request: Request):
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        """SELECT id, task_type, status, attempts, created_at, error
+                        """SELECT id, task_type, status, attempts, created_at, started_at, locked_at, updated_at, error
                            FROM media_processing_tasks
                            WHERE user_id=%s AND chat_id=%s
                            ORDER BY created_at DESC LIMIT 20""",
@@ -2130,7 +2130,7 @@ async def telegram_webhook(request: Request):
             else:
                 labels = {"queued": "در صف", "running": "در حال پردازش", "completed": "تمام‌شده", "failed": "ناموفق"}
                 lines = [
-                    f"#{row['id']} — {row['task_type']} — {labels.get(row['status'], row['status'])} — تلاش {row['attempts']}"
+                    f"#{row['id']} — {row['task_type']} — {labels.get(row['status'], row['status'])} — تلاش {row['attempts']} — شروع: {row['started_at']} — آخرین قفل: {row['locked_at']}"
                     + (f" — {row['error'][:120]}" if row["status"] == "failed" and row["error"] else "")
                     for row in task_rows
                 ]

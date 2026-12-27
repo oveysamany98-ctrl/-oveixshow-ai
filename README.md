@@ -16,7 +16,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - PostgreSQL (Neon) stores usage accounting, scripts, Telegram ownership, upload tokens, media metadata, production jobs, and job history.
 - Gemini-backed Persian script generation with daily request accounting; researcher instructions require a visual-continuity sheet and copy-ready, scene-by-scene Google Flow prompts (English generation text, Persian guidance).
 - Private Telegram webhook for owner-only commands and media intake.
-- Private Cloudflare R2 bucket for durable source media.
+- Private Backblaze B2 bucket for durable source media.
 - Production instructions live under `agents/`.
 
 ## Implemented
@@ -26,12 +26,12 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - System status and daily production report tools.
 - Telegram owner claim and private webhook authentication.
 - Phone-friendly, one-time browser upload links for files up to 2 GiB.
-- Direct persistence of small Telegram uploads to R2.
+- Direct persistence of small Telegram uploads to B2.
 - Media metadata registration and automatic creation of a production queue job.
 - Controlled job stages with transition validation and event history.
 - Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]` (phone-first media intake and rough-cut/narration assembly).
 - MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds a narration track and optional selectable SRT subtitle track to an assembled MP4; no background music). Telegram also exposes these two assembly operations through `/assemble` and `/mux`; requests are persisted in a PostgreSQL-backed worker queue and can be inspected with `/queue`.
-- R2 setup guide: [R2_SETUP.md](R2_SETUP.md).
+- Backblaze B2 setup guide: [B2_SETUP.md](B2_SETUP.md).
 
 ## Not implemented yet
 
@@ -40,7 +40,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Automatic extraction and rendering of the two Shorts.
 - Executable SEO and thumbnail generation.
 - YouTube upload, scheduling, and analytics integration.
-- End-to-end R2 upload test on the deployed service.
+- End-to-end B2 upload test on the deployed service.
 
 The production queue is currently a tracking/state layer. It does not itself render videos or imply that a job is being processed automatically.
 
@@ -54,12 +54,12 @@ Existing:
 - `TELEGRAM_BOT_TOKEN`
 
 Required for durable media intake:
-- `R2_ACCOUNT_ID`
-- `R2_ACCESS_KEY_ID`
-- `R2_SECRET_ACCESS_KEY`
-- `R2_BUCKET_NAME`
+- `B2_ACCOUNT_ID`
+- `B2_ACCESS_KEY_ID`
+- `B2_SECRET_ACCESS_KEY`
+- `B2_BUCKET_NAME`
 
-See [R2_SETUP.md](R2_SETUP.md). Never commit credentials.
+See [B2_SETUP.md](B2_SETUP.md). Never commit credentials.
 
 ## Cost and safety
 
@@ -67,7 +67,7 @@ See [R2_SETUP.md](R2_SETUP.md). Never commit credentials.
 - No paid fallback is used when a free quota is exhausted.
 - Gemini requests are counted before sending; the daily cap is 25 outbound attempts.
 - Telegram media intake and production queue tracking do not call Gemini.
-- Render's local filesystem is ephemeral; durable media belongs in R2.
+- Render's local filesystem is ephemeral; durable media belongs in B2.
 - The production branch must not be deployed or merged without explicit owner approval.
 
 

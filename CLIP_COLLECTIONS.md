@@ -9,7 +9,7 @@ The private Telegram bot now has a button-first clip collection flow.
 3. Upload one clip, then tap **➕ افزودن کلیپ دیگر** to request another link. Every upload token created while the collection is active is bound to that collection.
 4. Tap **📋 نمایش و مرتب‌سازی کلیپ‌ها** to view the received clips.
 5. Use the up/down controls to change order or the delete control to remove a clip from the collection.
-6. Tap **🏁 پایان دریافت کلیپ‌ها** to mark the collection ready.
+6. Tap **🏁 پایان دریافت کلیپ‌ها** to mark the collection ready.\n7. Tap **🎬 ساخت مونتاژ اولیه** to enqueue the ordered clips in the existing FFmpeg worker. The bot prevents duplicate queue submissions for the same collection.
 
 ## Storage and safety
 
@@ -17,7 +17,7 @@ The private Telegram bot now has a button-first clip collection flow.
 - The database stores collection membership and order; it does not duplicate media files.
 - A token is bound to the active collection at token creation. Upload completion verifies the token owner and attaches the new media row only if that collection is still active and belongs to the same Telegram user/chat.
 - Starting a new collection closes any prior active collection for that owner/chat.
-- This stage organizes and orders source clips. It does not yet create a final edited reaction video or enqueue an assembly job.
+- The ready collection can enqueue one owner-scoped, ordered FFmpeg rough-cut assembly job. The queue stores the task ID on the collection to avoid duplicate submissions.\n- The rough cut is a basic concatenation/normalization pass, not AI-directed editing, reaction composition, narration, subtitles, or a finished publishable video.
 
 ## Next stages
 

@@ -44,14 +44,7 @@ Responsibilities:
 
 2. Daily Production Limits
 
-Never exceed:
-
-- Two long videos per day.
-- One Short per day.
-
-Long videos must be 10–15 minutes long.
-
-The daily Short must be selected from the best suitable long video.
+Follow the Updated Daily Production Policy at the end of this file. It overrides every older limit: produce 2–3 long videos and exactly 2 Shorts per day. Each Short must be extracted from a different approved long video. Never exceed these limits.
 
 3. Workflow
 

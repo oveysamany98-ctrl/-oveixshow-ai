@@ -2441,6 +2441,9 @@ async def telegram_webhook(request: Request):
             except (YouTubeAPIError, Exception) as exc:
                 await telegram_send(chat_id, f"دریافت ترندهای یوتیوب ناموفق بود ({type(exc).__name__}).")
             return JSONResponse({"ok": True})
+        if command_name.startswith("yt_analyze:"):
+            command_text = "/analyze_source " + command_name.split(":", 1)[1]
+            command_name = "/analyze_source"
         if command_name in {"/analyze_source", "analyze_source"}:
             parts = command_text.split(maxsplit=1)
             if len(parts) < 2 or not parts[1].strip().isdigit():
@@ -2524,7 +2527,16 @@ async def telegram_webhook(request: Request):
                     f"#{row['id']} — {'ویدیو' if row['source_type'] == 'video' else 'کانال'} — {row['title']}\\n{row['source_url']}"
                     for row in saved_sources
                 ]
-                await telegram_send_long(chat_id, "📌 منابع الهام ذخیره‌شده (۱۵ مورد اخیر):\\n\\n" + "\\n\\n".join(lines))
+                rows = [
+                    [{"text": f"📊 تحلیل منبع #{row['id']}", "callback_data": f"yt_analyze:{row['id']}"}]
+                    for row in saved_sources
+                ]
+                rows.append([{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}])
+                await telegram_send(
+                    chat_id,
+                    "📌 منابع الهام ذخیره‌شده (۱۵ مورد اخیر):\\n\\n" + "\\n\\n".join(lines),
+                    reply_markup={"inline_keyboard": rows},
+                )
             return JSONResponse({"ok": True})
         if command_name == "yt_search":
             await telegram_send(chat_id, "عبارت جستجو را این‌طور بفرست:\nجستجوی یوتیوب: موضوع موردنظر\nمثال: جستجوی یوتیوب: چالش خنده‌دار")

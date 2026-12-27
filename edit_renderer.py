@@ -49,6 +49,7 @@ def build_concat_command(ffmpeg: str, concat_list: str, output_path: str) -> lis
     ]
 
 def render_edit_plan(ffmpeg: str, source_paths: list[str],
+                     clip_durations_seconds: list[float],
                      edit_plan: dict[str, Any], workdir: str,
                      output_name: str = "oveixshow_edit.mp4") -> dict[str, Any]:
     """Render ordered segments from a locally validated edit plan.
@@ -57,8 +58,10 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
     This function never downloads media and deliberately renders silent video.
     """
     segments = edit_plan.get("segments")
-    if not source_paths or not isinstance(segments, list) or not segments:
-        raise EditRenderError("Source files and a non-empty edit plan are required.")
+    if (not source_paths or not isinstance(clip_durations_seconds, list)
+            or len(clip_durations_seconds) != len(source_paths)
+            or not isinstance(segments, list) or not segments):
+        raise EditRenderError("Source files, matching verified durations, and a non-empty edit plan are required.")
     if len(source_paths) > 40 or len(segments) > 100:
         raise EditRenderError("Edit plan exceeds the supported clip or segment count.")
     aspect = edit_plan.get("target_aspect_ratio")
@@ -72,8 +75,9 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
         if not isinstance(clip_index, int) or isinstance(clip_index, bool) or not 0 <= clip_index < len(source_paths):
             raise EditRenderError(f"Segment {index + 1} references an unknown source clip.")
         start, end = float(segment.get("start_seconds", -1)), float(segment.get("end_seconds", 0))
-        if start < 0 or end <= start or end - start > 1800:
-            raise EditRenderError(f"Segment {index + 1} has invalid timing.")
+        duration = float(clip_durations_seconds[clip_index])
+        if duration <= 0 or start < 0 or end <= start or end - start > 1800 or end > duration + 0.05:
+            raise EditRenderError(f"Segment {index + 1} has invalid or out-of-range timing.")
         source = Path(source_paths[clip_index])
         if not source.is_file() or source.stat().st_size == 0:
             raise EditRenderError(f"Source clip {clip_index + 1} is missing or empty.")
@@ -85,7 +89,7 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
         rendered.append(target)
         total_duration += end - start
     concat_file = work / "edit_concat_list.txt"
-    concat_file.write_text("".join(f"file '{p.as_posix()}'\\n" for p in rendered), encoding="utf-8")
+    concat_file.write_text("".join(f"file '{p.as_posix()}'\n" for p in rendered), encoding="utf-8")
     safe_name = _safe_output_name(output_name)
     output = work / safe_name
     result = subprocess.run(build_concat_command(ffmpeg, str(concat_file), str(output)),

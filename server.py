@@ -1522,7 +1522,7 @@ def mux_narration_and_subtitles(
                     [ffmpeg, "-hide_banner", "-i", str(path)],
                     capture_output=True, text=True, timeout=60, check=False,
                 )
-                match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", probe.stderr or "")
+                match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", probe.stderr or "")
                 if not match:
                     return None
                 hours, minutes, seconds = match.groups()
@@ -1653,7 +1653,8 @@ def update_production_job(job_id: int, status: str, note: str = "", brief: str =
         "in_production": {"quality_check", "failed"},
         "quality_check": {"in_production", "ready_for_delivery", "failed"},
         "ready_for_delivery": {"delivered", "failed"},
-        "delivered": set(),        "failed": {"reviewed"},
+        "delivered": set(),
+        "failed": {"reviewed"},
     }
     if status not in transitions:
         return failure("invalid_status", "Unknown production status.")

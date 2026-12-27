@@ -2457,12 +2457,25 @@ def combined_media_worker_lifespan(mcp_lifespan):
     async def lifespan(app):
         # Preserve the MCP SDK lifespan: its session manager must be running
         # before any Streamable HTTP request can be handled.
+        # Set DISABLE_MEDIA_WORKER=1 on the web service when a separate worker
+        # process is consuming the PostgreSQL queue.
+        run_embedded_worker = (
+            (os.environ.get("DISABLE_MEDIA_WORKER") or "").strip().lower()
+            not in {"1", "true", "yes"}
+        )
         async with mcp_lifespan(app):
-            await start_media_worker()
+            if run_embedded_worker:
+                await start_media_worker()
+            else:
+                print(
+                    "Embedded media worker disabled; external worker owns the queue.",
+                    flush=True,
+                )
             try:
                 yield
             finally:
-                await stop_media_worker()
+                if run_embedded_worker:
+                    await stop_media_worker()
     return lifespan
 
 

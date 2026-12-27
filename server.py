@@ -984,8 +984,8 @@ MANDATORY OUTPUT, IN THIS EXACT ORDER:
 3. Visual continuity sheet: the recurring fictional adult Oveixshow host must retain the approved blonde-haired face and identity; the same creator-room, background arrangement, lighting, camera framing, and blue gaming chair must recur. Choose ONE outfit for this video (wardrobe may vary between videos: feminine top, stylish long-sleeve shirt, sweater, sweatshirt, sporty layer, etc.). Keep that exact outfit unchanged in every host scene in this video. Never change the host's face, hair, identity, room, or chair.
 4. Full Persian spoken script for a 10–15 minute video, with a strong first 5–10 second hook, natural conversational language, meaningful story progression, curiosity loops, concrete examples, and a satisfying payoff. Avoid robotic phrasing, filler, repeated summaries, and generic introductions.
 5. COMPLETE scene-by-scene storyboard covering the entire runtime. For EVERY scene include scene ID, start/end timecode, duration, exact Persian narration/dialogue, visual action, whether the host appears, host expression/action/position and exact host line if present, shot size, camera angle/movement, transition, sound design/music cue, aspect ratio, and continuity notes. Scene durations MUST add up to the target runtime. Do not replace this with a short outline. Put this section between the exact standalone markers [STORYBOARD_BEGIN] and [STORYBOARD_END].
-6. Google Flow prompt package: one standalone, copy-ready English VIDEO prompt for EVERY scene requiring generated footage. Repeat the full relevant character/outfit/set details in every host prompt; do not assume Flow remembers previous generations. State 16:9, intended short clip duration within Flow's available options, camera/action/lighting/composition/style, and no unwanted text, captions, logos, or watermarks. Keep Persian narration and instructions outside the English generation prompt. Do not depend on accurate lip-sync; use separate Persian narration if needed. Put this section between the exact standalone markers [FLOW_PROMPTS_BEGIN] and [FLOW_PROMPTS_END].
-7. Short candidate: choose the strongest self-contained moment from this long video, give exact source timecodes, Persian hook/narration, vertical 9:16 storyboard, and separate 9:16 Flow prompts. State which long-video clips can be reused and which must be regenerated vertically.
+6. Visual-generation briefs: for EVERY scene requiring generated footage, provide a standalone, copy-ready English VIDEO brief that can be adapted to the selected generation tool. Repeat all relevant character/outfit/set details in every host brief. State 16:9, clip duration, camera/action/lighting/composition/style, and no unwanted text, captions, logos, or watermarks. Keep Persian narration and production instructions outside the English brief. Do not depend on accurate lip-sync; use separate Persian narration if needed. Put this section between [VISUAL_BRIEFS_BEGIN] and [VISUAL_BRIEFS_END].
+7. Short candidate: choose the strongest self-contained moment from this long video, give exact source timecodes, Persian hook/narration, vertical 9:16 storyboard, and separate 9:16 visual-generation briefs. State which long-video clips can be reused and which must be regenerated vertically.
 8. Final production checklist: list any facts, assets, or technical items that still need human verification.
 
 QUALITY RULES:
@@ -994,7 +994,7 @@ QUALITY RULES:
 - Maintain continuity of the same host identity and room. Wardrobe changes only between separate videos, never within one video.
 - Do not claim a video has been generated, edited, rendered, or exported. This task produces a script, storyboard, and prompts only.
 - Do not invent sources. If a source cannot be verified, mark it clearly as unverified.
-Return the entire package in Persian, except the actual Google Flow generation prompts, which must be clear descriptive English.
+Return the entire package in Persian, except the actual visual-generation briefs, which must be clear descriptive English.
 """
 
         payload = {
@@ -2157,11 +2157,10 @@ async def telegram_webhook(request: Request):
                 "/status — وضعیت صف تولید\n"
                 "/jobs — پنج پرونده اخیر\n"
                 "/report — گزارش روزانه تولید و مصرف API\n"
-                "/create موضوع — ساخت اسکریپت و پرامپت‌های Google Flow (با مصرف سهمیه Gemini)\n"
+                "/create موضوع — ساخت اسکریپت و بسته تولید محتوا (با مصرف سهمیه Gemini)\n"
                 "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
                 "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
                 "/storyboard شناسه — دریافت فقط استوری‌بورد کامل\n"
-                "/flow شناسه — دریافت فقط پرامپت‌های آماده Google Flow\n"
                 "/media — فهرست فایل‌ها و شناسه‌های ذخیره‌شده\n"
                 "/queue — وضعیت ۲۰ درخواست آخر پردازش\n"
                 "/assemble شناسه‌ها — مونتاژ کلیپ‌ها به ترتیب شناسه‌ها، مثال: /assemble 12,13,14\n"
@@ -2277,10 +2276,10 @@ async def telegram_webhook(request: Request):
             ]
             await telegram_send(chat_id, "آخرین اسکریپت‌های ذخیره‌شده:\n" + ("\n".join(lines) if lines else "هنوز اسکریپتی ذخیره نشده است."))
             return JSONResponse({"ok": True})
-        if command_name in {"/storyboard", "/flow"}:
+        if command_name == "/storyboard":
             parts = command_text.split(maxsplit=1)
             if len(parts) != 2 or not parts[1].isdigit():
-                usage = "/storyboard 12" if command_name == "/storyboard" else "/flow 12"
+                usage = "/storyboard 12"
                 await telegram_send(chat_id, "شناسه را این‌طور بفرست: " + usage)
                 return JSONResponse({"ok": True})
             with connect_db() as conn:
@@ -2296,9 +2295,7 @@ async def telegram_webhook(request: Request):
             if command_name == "/storyboard":
                 start_marker, end_marker = "[STORYBOARD_BEGIN]", "[STORYBOARD_END]"
                 label = "استوری‌بورد"
-            else:
-                start_marker, end_marker = "[FLOW_PROMPTS_BEGIN]", "[FLOW_PROMPTS_END]"
-                label = "پرامپت‌های Google Flow"
+            
             body = saved_script["script_text"]
             start = body.find(start_marker)
             end = body.find(end_marker, start + len(start_marker)) if start >= 0 else -1

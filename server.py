@@ -2,6 +2,7 @@ import asyncio
 import hmac
 import hashlib
 import json
+import re
 import os
 import uuid
 import secrets
@@ -497,8 +498,7 @@ async def finish_script_run(
                 await cur.execute(
                     """
                     INSERT INTO scripts
-                        (run_id, usage_date, topic, model, script_text, word_count)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                        (run_id, usage_date, topic, model, script_text, word_count)                    VALUES (%s, %s, %s, %s, %s, %s)
                     """,
                     (
                         run_id,
@@ -997,8 +997,7 @@ Return the entire package in Persian, except the actual Google Flow generation p
                 run_id,
                 "failed",
                 error_type="empty_response",
-            )
-            return failure(
+            )            return failure(
                 "empty_response",
                 "Gemini returned no script text.",
             )
@@ -1447,6 +1446,163 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
 
 
 @mcp.tool()
+def mux_narration_and_subtitles(
+    video_media_id: int,
+    narration_media_id: int,
+    subtitle_media_id: int = 0,
+    output_name: str = "oveixshow_narrated.mp4",
+) -> dict:
+    """Add a narration track and optional selectable SRT subtitles to an assembled MP4.
+
+    This does not add background music. Subtitle text remains a selectable MP4 track;
+    it is not burned into the picture. Use only narration and subtitle files belonging
+    to the same media owner as the source video.
+    """
+    try:
+        video_id = int(video_media_id)
+        audio_id = int(narration_media_id)
+        subtitle_id = int(subtitle_media_id or 0)
+        if video_id <= 0 or audio_id <= 0 or subtitle_id < 0:
+            return failure("invalid_media_ids", "Provide valid video and narration media IDs.")
+        safe_name = Path(str(output_name)).name[:100]
+        if not safe_name.lower().endswith(".mp4"):
+            safe_name += ".mp4"
+        wanted = [video_id, audio_id] + ([subtitle_id] if subtitle_id else [])
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT id, user_id, chat_id, object_key, file_name, content_type
+                       FROM media_objects WHERE id = ANY(%s)""",
+                    (wanted,),
+                )
+                rows = {int(row["id"]): row for row in cur.fetchall()}
+        if any(item not in rows for item in wanted):
+            return failure("media_not_found", "One or more selected media IDs were not found.")
+        video = rows[video_id]
+        narration = rows[audio_id]
+        if not str(video["content_type"] or "").startswith("video/"):
+            return failure("unsupported_video", "The selected source must be a video file.")
+        if not str(narration["content_type"] or "").startswith("audio/"):
+            return failure("unsupported_narration", "Narration must be an audio file.")
+        if subtitle_id:
+            subtitle = rows[subtitle_id]
+            subtitle_type = str(subtitle["content_type"] or "").lower()
+            subtitle_name = str(subtitle["file_name"] or "").lower()
+            if not (
+                subtitle_type.startswith("text/")
+                or subtitle_type in {"application/x-subrip", "application/srt"}
+                or subtitle_name.endswith(".srt")
+            ):
+                return failure("unsupported_subtitles", "Subtitles must be a plain-text SRT file.")
+        for row in rows.values():
+            if row["user_id"] != video["user_id"] or row["chat_id"] != video["chat_id"]:
+                return failure("owner_mismatch", "All source files must belong to the same Telegram owner.")
+        storage, bucket = r2_storage_client()
+        try:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return failure("ffmpeg_unavailable", "The bundled FFmpeg executable is unavailable.")
+        with tempfile.TemporaryDirectory(prefix="oveixshow-mux-") as workdir:
+            work = Path(workdir)
+            video_path = work / "source_video.mp4"
+            audio_path = work / "narration_audio"
+            subtitle_path = work / "captions.srt" if subtitle_id else None
+            output_path = work / "narrated_output.mp4"
+            storage.download_file(bucket, video["object_key"], str(video_path))
+            storage.download_file(bucket, narration["object_key"], str(audio_path))
+            if subtitle_id:
+                storage.download_file(bucket, rows[subtitle_id]["object_key"], str(subtitle_path))
+            for path in [video_path, audio_path] + ([subtitle_path] if subtitle_path else []):
+                if not path.exists() or path.stat().st_size == 0:
+                    return failure("download_failed", "A selected source file could not be downloaded.")
+            def duration_seconds(path):
+                probe = subprocess.run(
+                    [ffmpeg, "-hide_banner", "-i", str(path)],
+                    capture_output=True, text=True, timeout=60, check=False,
+                )
+                match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", probe.stderr or "")
+                if not match:
+                    return None
+                hours, minutes, seconds = match.groups()
+                return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+            video_duration = duration_seconds(video_path)
+            audio_duration = duration_seconds(audio_path)
+            if video_duration is None or audio_duration is None:
+                return failure("duration_probe_failed", "FFmpeg could not read the video or narration duration.")
+            if audio_duration < video_duration - 1.0:
+                return failure(
+                    "narration_too_short",
+                    "Narration is shorter than the video. Extend narration or shorten the video before muxing.",
+                    video_duration_seconds=round(video_duration, 2),
+                    narration_duration_seconds=round(audio_duration, 2),
+                )
+            command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path), "-i", str(audio_path)]
+            if subtitle_path:
+                command.extend(["-i", str(subtitle_path)])
+            command.extend(["-map", "0:v:0", "-map", "1:a:0"])
+            if subtitle_path:
+                command.extend(["-map", "2:0"])
+            command.extend([
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                "-t", f"{video_duration:.3f}",
+            ])
+            if subtitle_path:
+                command.extend(["-c:s", "mov_text"])
+            else:
+                command.append("-sn")
+            command.extend(["-movflags", "+faststart", str(output_path)])
+            try:
+                completed = subprocess.run(command, capture_output=True, text=True, timeout=600, check=False)
+            except subprocess.TimeoutExpired:
+                return failure("mux_timeout", "Narration and subtitle processing exceeded the 10-minute limit.")
+            if completed.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+                return failure("mux_failed", "FFmpeg could not combine narration and subtitles.", detail=(completed.stderr or "")[-1200:])
+            object_key = "outputs/" + uuid.uuid4().hex + ".mp4"
+            storage.upload_file(str(output_path), bucket, object_key, ExtraArgs={"ContentType": "video/mp4"})
+            file_size = output_path.stat().st_size
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """INSERT INTO media_objects
+                           (user_id, chat_id, object_key, file_name, file_size, content_type)
+                           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        (video["user_id"], video["chat_id"], object_key, safe_name, file_size, "video/mp4"),
+                    )
+                    output_row = cur.fetchone()
+                    cur.execute(
+                        """INSERT INTO production_jobs (media_object_id, brief, notes)
+                           VALUES (%s,%s,%s) RETURNING id""",
+                        (
+                            output_row["id"],
+                            "Narrated MP4 with selectable subtitles" if subtitle_id else "Narrated MP4",
+                            f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; no background music added.",
+                        ),
+                    )
+                    job = cur.fetchone()
+        return {
+            "success": True,
+            "output_media_id": output_row["id"],
+            "production_job_id": job["id"],
+            "file_name": safe_name,
+            "file_size": file_size,
+            "source_video_id": video_id,
+            "narration_media_id": audio_id,
+            "subtitle_media_id": subtitle_id or None,
+            "video_duration_seconds": round(video_duration, 2),
+            "narration_duration_seconds": round(audio_duration, 2),
+            "audio": "narration_only",
+            "subtitles": "selectable_mp4_track" if subtitle_id else "none",
+            "background_music": "not_added",
+            "status": "received",
+            "note": "Subtitles are selectable, not burned into the picture. This is not yet a final publish-ready export; review synchronization and playback.",
+        }
+    except Exception as exc:
+        return failure("mux_error", "Could not add narration and subtitles. Check R2 configuration and source files.", detail=str(exc)[:300])
+
+
+@mcp.tool()
 def list_production_jobs(limit: int = 20, status: str = "") -> dict:
     """List the media intake queue and current production stage."""
 
@@ -1497,8 +1653,7 @@ def update_production_job(job_id: int, status: str, note: str = "", brief: str =
         "in_production": {"quality_check", "failed"},
         "quality_check": {"in_production", "ready_for_delivery", "failed"},
         "ready_for_delivery": {"delivered", "failed"},
-        "delivered": set(),
-        "failed": {"reviewed"},
+        "delivered": set(),        "failed": {"reviewed"},
     }
     if status not in transitions:
         return failure("invalid_status", "Unknown production status.")

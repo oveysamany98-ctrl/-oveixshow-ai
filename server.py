@@ -1999,7 +1999,52 @@ async def telegram_webhook(request: Request):
             link = issue_media_upload_link(user_id, chat_id)
             await telegram_send(chat_id, "لینک امن و یک‌بارمصرف آپلود (اعتبار ۳۰ دقیقه):\n" + link)
             return JSONResponse({"ok": True})
-        if (message.get("text") or "").strip().startswith("/b2cors"):
+        command_text = (message.get("text") or "").strip()
+        command_name = command_text.split(maxsplit=1)[0] if command_text else ""
+        if command_name == "/b2corsfix":
+            try:
+                client, bucket = b2_storage_client()
+                try:
+                    cors = await asyncio.to_thread(client.get_bucket_cors, Bucket=bucket)
+                    rules = cors.get("CORSRules", [])
+                except Exception as read_exc:
+                    code = getattr(read_exc, "response", {}).get("Error", {}).get("Code", "")
+                    if code in {"NoSuchCORSConfiguration", "NoSuchCORSRule"}:
+                        rules = []
+                    else:
+                        raise
+                rules = [rule for rule in rules if rule.get("ID") != "oveixshow-browser-upload"]
+                rules.append({
+                    "ID": "oveixshow-browser-upload",
+                    "AllowedOrigins": ["https://oveixshow-ai.onrender.com"],
+                    "AllowedMethods": ["PUT"],
+                    "AllowedHeaders": ["Content-Type"],
+                    "ExposeHeaders": ["ETag"],
+                    "MaxAgeSeconds": 3600,
+                })
+                await asyncio.to_thread(
+                    client.put_bucket_cors,
+                    Bucket=bucket,
+                    CORSConfiguration={"CORSRules": rules},
+                )
+                verified = await asyncio.to_thread(client.get_bucket_cors, Bucket=bucket)
+                added = next((r for r in verified.get("CORSRules", []) if r.get("ID") == "oveixshow-browser-upload"), None)
+                if added:
+                    report = (
+                        "قانون آپلود مرورگری در B2 ثبت و دوباره خوانده شد.\n"
+                        f"origin={added.get('AllowedOrigins', [])}; "
+                        f"methods={added.get('AllowedMethods', [])}; "
+                        f"headers={added.get('AllowedHeaders', [])}; "
+                        f"expose={added.get('ExposeHeaders', [])}"
+                    )
+                else:
+                    report = "درخواست ثبت CORS ارسال شد، اما قانون جدید در بررسی مجدد پیدا نشد."
+                await telegram_send_long(chat_id, report)
+            except Exception as exc:
+                code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+                await telegram_send(chat_id, f"اصلاح CORS انجام نشد ({code or type(exc).__name__}).")
+            return JSONResponse({"ok": True})
+        if command_name == "/b2cors":
             try:
                 client, bucket = b2_storage_client()
                 cors = await asyncio.to_thread(client.get_bucket_cors, Bucket=bucket)

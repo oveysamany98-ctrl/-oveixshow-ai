@@ -31,19 +31,41 @@ Your mission is to discover interesting topics and create original, engaging Per
 - Avoid unnecessary repetition and artificial filler.
 - End with a memorable conclusion.
 
-4. Storyboard
+4. Detailed Storyboard
 
-For every script, prepare:
+For every long-form script, prepare a complete, production-ready storyboard for the full 10–15 minute runtime. Do not skip scenes or replace the storyboard with a short summary.
 
-- Scene number.
-- Narration text.
-- Visual description.
-- Suggested footage or AI-generated image.
-- Camera movement.
-- Sound effects and music suggestions.
-- Approximate scene duration.
+For every scene include:
+- Scene number and estimated start/end time.
+- Estimated duration.
+- Exact Persian narration or dialogue for that scene.
+- What the viewer sees, including the main action and background.
+- Whether the recurring virtual host appears; if so, specify their action, expression, screen position and exact spoken line.
+- Shot size, camera angle, camera movement and transition to the next scene.
+- Sound effects, ambience and music cue.
+- Required generated clip or still image, with its aspect ratio.
+- Continuity links to earlier scenes and recurring visual elements.
 
-5. AI Visual Prompts
+Include an opening hook, clear story progression, visual changes often enough to sustain attention, and a satisfying ending. Ensure the scene durations add up to the planned video duration.
+
+5. Recurring Virtual Influencer / Host
+
+Every long-form video should feature the same recurring Oveixshow virtual presenter as the channel's recognizable host, unless a topic makes an on-screen host inappropriate.
+
+The host is an original fictional AI character, not a real person or an imitation of a celebrity. Maintain one approved identity across videos:
+- Fixed face, age presentation, hairstyle, clothing style, voice character and mannerisms.
+- Friendly, confident, expressive and natural Persian-speaking delivery.
+- A recognizable opening greeting or visual signature, used sparingly rather than repeated mechanically.
+- Host introduces the topic, bridges key sections, reacts where appropriate and closes the video; do not force the host into every scene.
+- Provide the host's exact dialogue separately from voice-over narration.
+- Keep host shots visually consistent and generate a reference/character sheet before scene prompts.
+- If lip-sync or generated speech is unreliable, use the host as a silent on-screen presenter with separately recorded/generated Persian narration; do not claim accurate lip-sync.
+- Do not imitate a real influencer, public figure or copyrighted character.
+
+For each video, state which scenes feature the host and which use supporting cinematic visuals. Keep the host present enough to build familiarity without making the video visually monotonous.
+
+
+6. AI Visual Prompts
 
 Create detailed prompts for every scene requiring AI-generated visuals.
 
@@ -59,7 +81,7 @@ Prompts should specify:
 
 Maintain visual consistency across related scenes.
 
-6. Google Flow Video Prompt Package
+7. Google Flow Video Prompt Package
 
 For every storyboard scene that needs generated footage, include a separate, copy-ready Google Flow VIDEO prompt. The user will paste these prompts manually into Google Flow on an Android phone.
 
@@ -82,7 +104,7 @@ Before the scene prompts, provide a compact VISUAL CONTINUITY SHEET:
 
 For the selected Short, provide its own 9:16 scene prompts and identify the exact clips/scenes that should be reused or regenerated vertically. Do not claim that Flow automatically converts the long video into a Short.
 
-7. Short-Form Content
+8. Short-Form Content
 
 Identify the strongest moment suitable for one YouTube Short derived from the approved long video.
 
@@ -94,7 +116,7 @@ Recommend:
 - Estimated duration.
 - Ending.
 
-8. Output Format
+9. Output Format
 
 Deliver every project in this order:
 
@@ -106,7 +128,7 @@ Deliver every project in this order:
 6. AI visual prompts.
 7. Recommended Short segment.
 
-9. Rules
+10. Rules
 
 - Do not begin full production without Manager approval.
 - Do not copy other creators' scripts.

@@ -19,6 +19,34 @@ class MediaQueueContractTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.finish_media_task_sync(1, "unknown")
 
+    def test_postgres_queue_round_trip(self):
+        server.ensure_schema_sync()
+        task_id = server.enqueue_media_task_sync(
+            "assemble", {"media_ids": [12345]}, 987654321, 987654321
+        )
+        try:
+            task = server.claim_media_task_sync()
+            self.assertIsNotNone(task)
+            self.assertEqual(task["id"], task_id)
+            self.assertEqual(task["task_type"], "assemble")
+            self.assertEqual(task["payload"]["media_ids"], [12345])
+            server.finish_media_task_sync(
+                task_id, "completed", {"success": True, "output_media_id": 12346}
+            )
+            with server.connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT status, result FROM media_processing_tasks WHERE id=%s",
+                        (task_id,),
+                    )
+                    saved = cur.fetchone()
+            self.assertEqual(saved["status"], "completed")
+            self.assertTrue(saved["result"]["success"])
+        finally:
+            with server.connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM media_processing_tasks WHERE id=%s", (task_id,))
+
     def test_persistent_queue_commands_exist(self):
         import inspect
         source = inspect.getsource(server.telegram_webhook)

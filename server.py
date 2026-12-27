@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 from youtube_discovery import (
     YouTubeConfigError, YouTubeAPIError, get_trending_videos,
-    search_videos, resolve_video, resolve_channel, get_channel_recent_videos,
+    search_videos, search_channels, resolve_video, resolve_channel, get_channel_recent_videos,
 )
 
 # Prevent HTTP client request URLs (which may contain Telegram bot tokens) from appearing in logs.
@@ -1316,6 +1316,16 @@ def save_youtube_source_sync(user_id, chat_id, source_type, source):
             return cur.fetchone()["id"]
 
 
+def youtube_channel_keyboard(channels):
+    rows = []
+    for index, channel in enumerate(channels, 1):
+        title = str(channel.get("title") or "کانال بدون نام").replace("\\n", " ")
+        channel_id = str(channel.get("channel_id") or "")
+        if channel_id:
+            rows.append([{"text": f"{index}. {title[:48]}"[:60], "callback_data": "ytc:" + channel_id}])
+    return {"inline_keyboard": rows}
+
+
 def youtube_video_keyboard(videos):
     rows = []
     for index, video in enumerate(videos, 1):
@@ -2475,25 +2485,64 @@ async def telegram_webhook(request: Request):
                 await telegram_send(chat_id, f"ویدیو قابل دریافت نبود ({type(exc).__name__}).")
             return JSONResponse({"ok": True})
         if plain_text.startswith("کانال:"):
+            channel_input = plain_text.split(":", 1)[1].strip()
             try:
-                channel = await resolve_channel(plain_text.split(":", 1)[1].strip())
+                from youtube_discovery import parse_channel_id_or_handle
+                parsed_channel = parse_channel_id_or_handle(channel_input)
+                if parsed_channel and parsed_channel[0] == "query":
+                    matches = await search_channels(channel_input, limit=8)
+                    if not matches:
+                        await telegram_send(chat_id, "کانالی با این نام پیدا نشد.")
+                    else:
+                        lines = [
+                            f"{index}. {item.get('title')} — {int(item.get('subscribers') or 0):,} دنبال‌کننده"
+                            for index, item in enumerate(matches, 1)
+                        ]
+                        await telegram_send(
+                            chat_id,
+                            "چند کانال پیدا شد؛ برای انتخاب دقیق، یکی را بزن:\\n\\n" + "\\n".join(lines),
+                            reply_markup=youtube_channel_keyboard(matches),
+                        )
+                else:
+                    channel = await resolve_channel(channel_input)
+                    source_record_id = await asyncio.to_thread(
+                        save_youtube_source_sync, user_id, chat_id, "channel", channel
+                    )
+                    recent = await get_channel_recent_videos(channel, limit=5)
+                    summary = (
+                        f"✅ کانال به‌عنوان منبع الهام ذخیره شد.\\n"
+                        f"نام: {channel.get('title')}\\n"
+                        f"تعداد ویدیوها: {channel.get('video_count')}\\n"
+                        f"شناسه منبع: {source_record_id}\\n{channel.get('url')}"
+                    )
+                    if recent:
+                        summary += "\\n\\n۵ ویدیوی اخیر:\\n" + "\\n".join(
+                            f"• {item.get('title')} — {item.get('url')}" for item in recent
+                        )
+                    await telegram_send_long(chat_id, summary)
+            except Exception as exc:
+                await telegram_send(chat_id, f"کانال پیدا یا ذخیره نشد ({type(exc).__name__}).")
+            return JSONResponse({"ok": True})
+        if command_name.startswith("ytc:"):
+            channel_id = command_name.split(":", 1)[1]
+            try:
+                channel = await resolve_channel(channel_id)
                 source_record_id = await asyncio.to_thread(
                     save_youtube_source_sync, user_id, chat_id, "channel", channel
                 )
                 recent = await get_channel_recent_videos(channel, limit=5)
                 summary = (
-                    f"✅ کانال به‌عنوان منبع الهام ذخیره شد.\n"
-                    f"نام: {channel.get('title')}\n"
-                    f"تعداد ویدیوها: {channel.get('video_count')}\n"
-                    f"شناسه منبع: {source_record_id}\n{channel.get('url')}"
+                    f"✅ کانال انتخاب و ذخیره شد.\\n"
+                    f"نام: {channel.get('title')}\\n"
+                    f"شناسه منبع: {source_record_id}\\n{channel.get('url')}"
                 )
                 if recent:
-                    summary += "\n\n۵ ویدیوی اخیر:\n" + "\n".join(
+                    summary += "\\n\\n۵ ویدیوی اخیر:\\n" + "\\n".join(
                         f"• {item.get('title')} — {item.get('url')}" for item in recent
                     )
                 await telegram_send_long(chat_id, summary)
             except Exception as exc:
-                await telegram_send(chat_id, f"کانال پیدا یا ذخیره نشد ({type(exc).__name__}).")
+                await telegram_send(chat_id, f"ذخیره کانال ناموفق بود ({type(exc).__name__}).")
             return JSONResponse({"ok": True})
         if command_name == "/help" or command_name == "menu_help":
             await telegram_send_menu(

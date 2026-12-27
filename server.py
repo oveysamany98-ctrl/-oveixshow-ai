@@ -1149,15 +1149,31 @@ def get_latest_youtube_inspiration_sync(user_id, chat_id):
             analysis = json.loads(analysis)
         except (TypeError, ValueError):
             analysis = {}
-    # Keep only public, descriptive fields and bound their size before adding them to an AI prompt.
+    # Keep only public, descriptive fields and bound nested values before adding them to an AI prompt.
+    def bounded(value, depth=0):
+        if depth > 2:
+            return str(value)[:240]
+        if isinstance(value, str):
+            return value[:1200]
+        if isinstance(value, list):
+            return [bounded(item, depth + 1) for item in value[:12]]
+        if isinstance(value, dict):
+            return {
+                str(key)[:80]: bounded(item, depth + 1)
+                for key, item in list(value.items())[:20]
+            }
+        if value is None or isinstance(value, (int, float, bool)):
+            return value
+        return str(value)[:240]
+
     safe_metadata = {
-        key: metadata.get(key)
+        key: bounded(metadata.get(key))
         for key in ("title", "description", "channel_title", "category", "tags",
                     "duration_seconds", "view_count", "published_at")
         if isinstance(metadata, dict) and metadata.get(key) is not None
     }
     safe_analysis = {
-        key: analysis.get(key)
+        key: bounded(analysis.get(key))
         for key in ("format_signals", "content_pillars", "tone", "pacing",
                     "visual_style", "audience", "structure_notes")
         if isinstance(analysis, dict) and analysis.get(key) is not None

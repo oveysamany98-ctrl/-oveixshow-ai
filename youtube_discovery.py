@@ -74,7 +74,7 @@ def parse_channel_id_or_handle(value):
     value = (value or "").strip()
     if re.fullmatch(r"UC[A-Za-z0-9_-]{22}", value):
         return ("id", value)
-    channel_url = re.search(r"youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})", value)
+    channel_url = re.search(r"youtube\.com/channel/(UC[A-Za-z0-9_-]{22})", value)
     if channel_url:
         return ("id", channel_url.group(1))
     match = re.search(r"(?:youtube\.com/)?@([A-Za-z0-9_.-]+)", value)

@@ -771,6 +771,52 @@ async def suggest_topics(channel_context: str = "") -> dict:
     }
 
 
+def build_topic_selection_prompt(ideas):
+    return f"""Choose exactly ONE strongest topic for the Persian Oveixshow YouTube channel from the proposals below.
+Prioritize originality, broad audience appeal, a strong curiosity hook, feasibility for a faceless production workflow, and the ability to create a 10–15 minute video plus two distinct Shorts.
+Do not claim live trend verification. Do not choose dangerous pranks, harassment, humiliation, or ideas requiring unauthorized footage.
+Return ONLY the selected Persian topic title, on one line, with no numbering, quotes, explanation, or markdown.
+
+PROPOSALS:
+{str(ideas)[:12000]}"""
+
+
+async def select_topic_from_ideas(ideas):
+    api_key, model = get_settings()
+    if not api_key:
+        return None, failure("missing_key", "GEMINI_API_KEY is not configured on the server.")
+    data, error = await call_gemini(
+        payload={"model": model, "input": build_topic_selection_prompt(ideas), "store": False},
+        api_key=api_key,
+        budget=60,
+        purpose="topic_selection",
+        retry_503=True,
+    )
+    if error:
+        return None, error
+    topic = extract_text(data).strip().strip('"').strip("'")
+    topic = topic.splitlines()[0].strip() if topic else ""
+    if not topic or len(topic) > 180 or len(topic) < 5:
+        return None, failure("invalid_selection", "The automatic topic selector returned an invalid title.")
+    return topic, None
+
+
+@mcp.tool()
+async def auto_researcher() -> dict:
+    """Automatically suggest, select, and script one topic; does not verify live trends."""
+    proposals = await suggest_topics()
+    if not proposals.get("success"):
+        return proposals
+    topic, error = await select_topic_from_ideas(proposals["ideas"])
+    if error:
+        return error
+    result = await researcher(topic)
+    if result.get("success"):
+        result["topic_mode"] = "automatic_ai_selection"
+        result["topic_selection_note"] = "Selected from AI-generated trend-inspired ideas; no live trend ranking was verified."
+    return result
+
+
 @mcp.tool()
 def system_status() -> dict:
     """Show current system status and durable daily usage."""
@@ -2211,7 +2257,7 @@ async def telegram_webhook(request: Request):
                 "/status — وضعیت صف تولید\n"
                 "/jobs — پنج پرونده اخیر\n"
                 "/report — گزارش روزانه تولید و مصرف API\n"
-                "/ideas — پیشنهاد ۸ موضوع برای انتخاب (با مصرف سهمیه Gemini؛ بدون ادعای ترند زنده)\n"
+                "/ideas — پیشنهاد ۸ موضوع برای انتخاب (با مصرف سهمیه Gemini؛ بدون ادعای ترند زنده)\n"                "/auto — انتخاب خودکار یک موضوع و ساخت اسکریپت (مصرف بیشتر سهمیه Gemini)\n"\n
                 "/create موضوع — ساخت اسکریپت و بسته تولید محتوا (با مصرف سهمیه Gemini)\n"
                 "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
                 "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
@@ -2226,6 +2272,14 @@ async def telegram_webhook(request: Request):
             return JSONResponse({"ok": True})
         command_text = (message.get("text") or "").strip()
         command_name = command_text.split(maxsplit=1)[0] if command_text else ""
+        if command_name == "/auto":
+            await telegram_send(chat_id, "حالت خودکار فعال شد: ایده‌سازی، انتخاب بهترین موضوع و ساخت اسکریپت. این فرایند چند درخواست Gemini مصرف می‌کند و ترند زنده را تأیید نمی‌کند.")
+            result = await auto_researcher()
+            if result.get("success"):
+                await telegram_send(chat_id, f"موضوع انتخاب‌شده: {result.get('topic')}\\nاسکریپت ذخیره شد. شناسه: {result.get('script_id')}\\nبرای دریافت: /script {result.get('script_id')}")
+            else:
+                await telegram_send(chat_id, "فرایند خودکار کامل نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+            return JSONResponse({"ok": True})
         if command_name == "/ideas":
             await telegram_send(chat_id, "دارم ۸ ایده متناسب با کانال Oveixshow آماده می‌کنم. این پیشنهادها تحلیل هوش مصنوعی‌اند، نه رتبه‌بندی زنده ترندها.")
             result = await suggest_topics()

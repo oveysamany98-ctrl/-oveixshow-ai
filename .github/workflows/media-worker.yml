@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   process-one:
-    if: ${{ github.event_name == 'schedule' || inputs.process_one_task == true }}
+    if: ${{ vars.MEDIA_WORKER_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.process_one_task == true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

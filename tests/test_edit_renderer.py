@@ -34,6 +34,16 @@ class EditRendererCommandTests(unittest.TestCase):
                     "segments": [{"clip_index": 2, "start_seconds": 0, "end_seconds": 2}]
                 }, work)
 
+    def test_renderer_rejects_segment_beyond_verified_source_duration(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "source.mp4"
+            source.write_bytes(b"source")
+            with self.assertRaises(EditRenderError):
+                render_edit_plan("ffmpeg", [str(source)], [4], {
+                    "target_aspect_ratio": "16:9",
+                    "segments": [{"clip_index": 0, "start_seconds": 1, "end_seconds": 5}]
+                }, work)
+
     def test_renderer_builds_output_for_valid_plan(self):
         with tempfile.TemporaryDirectory() as work:
             source = Path(work) / "source.mp4"

@@ -11,11 +11,11 @@ class TelegramMenuTest(unittest.TestCase):
             [button["callback_data"] for button in buttons],
             [
                 "menu_create", "menu_ideas", "menu_auto", "menu_scripts",
-                "menu_status", "menu_upload", "yt_trends", "yt_search",
-                "yt_sources", "menu_help",
+                "menu_status", "menu_upload", "clip_start", "yt_trends",
+                "yt_search", "yt_sources", "menu_help",
             ],
         )
-        self.assertTrue(all(any("\u0600" <= ch <= "\u06ff" for ch in b["text"]) for b in buttons))
+        self.assertTrue(all(any("\\u0600" <= ch <= "\\u06ff" for ch in b["text"]) for b in buttons))
 
 
 if __name__ == "__main__":

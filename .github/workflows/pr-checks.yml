@@ -46,6 +46,10 @@ jobs:
           python -m py_compile server.py
           python -c "import server; assert hasattr(server, 'mcp'); assert hasattr(server, 'MCPAPIKeyMiddleware'); print('Import checks passed')"
 
+
+      - name: Smoke-test FFmpeg narration and Persian subtitle muxing
+        run: python -m unittest discover -s tests -v
+
       - name: Start server and verify API-key protection
         shell: bash
         run: |

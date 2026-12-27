@@ -140,7 +140,7 @@ async def create_edit_plan(
     }
     headers = {
         "x-api-key": api_key,
-        "anthropic-version": "2023-06-01",
+        "anthropic-version": "2026-10-21",
         "content-type": "application/json",
     }
     payload = {

@@ -1,0 +1,38 @@
+import ast
+import unittest
+from pathlib import Path
+
+
+SERVER = Path(__file__).resolve().parents[1] / "server.py"
+
+
+class TelegramClipCollectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = SERVER.read_text(encoding="utf-8")
+        cls.tree = ast.parse(cls.source)
+
+    def test_collection_tables_and_upload_token_linkage_exist(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS telegram_clip_collections", self.source)
+        self.assertIn("CREATE TABLE IF NOT EXISTS telegram_clip_collection_items", self.source)
+        self.assertIn("ADD COLUMN IF NOT EXISTS collection_id BIGINT", self.source)
+
+    def test_upload_tokens_capture_active_collection(self):
+        self.assertIn("WHERE user_id=%s AND chat_id=%s AND status='active'", self.source)
+        self.assertIn("collection_id, expires_at", self.source)
+        self.assertIn("owner.get(\"collection_id\")", self.source)
+
+    def test_inline_clip_workflow_is_present(self):
+        for callback in (
+            "clip_start", "clip_add", "clip_show", "clip_finish",
+            "clip_up:", "clip_down:", "clip_remove:",
+        ):
+            self.assertIn(callback, self.source)
+
+    def test_main_menu_exposes_clip_collections(self):
+        self.assertIn("🎞 مجموعه کلیپ‌ها", self.source)
+        self.assertIn('"callback_data": "clip_start"', self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()

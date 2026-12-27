@@ -15,7 +15,7 @@ class TelegramMenuTest(unittest.TestCase):
                 "yt_search", "yt_sources", "menu_help",
             ],
         )
-        self.assertTrue(all(any("\\u0600" <= ch <= "\\u06ff" for ch in b["text"]) for b in buttons))
+        self.assertTrue(all(any(0x0600 <= ord(ch) <= 0x06FF for ch in b["text"]) for b in buttons))
 
 
 if __name__ == "__main__":

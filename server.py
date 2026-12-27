@@ -884,7 +884,15 @@ def get_agent_instructions(agent: str) -> str:
             "Unknown agent. Choose researcher, video_producer, or seo_thumbnail."
         )
 
-    return read_agent_file(files[agent])
+    instructions = read_agent_file(files[agent])
+    if agent in {"researcher", "video_producer"}:
+        continuity = read_agent_file("virtual_host_continuity.md")
+        if continuity != "Instruction file not found.":
+            instructions += (
+                "\\n\\n===== CANONICAL VIRTUAL HOST CONTINUITY SPECIFICATION =====\\n"
+                + continuity
+            )
+    return instructions
 
 
 @mcp.tool()
@@ -1061,6 +1069,12 @@ async def researcher(topic: str) -> dict:
         )
 
     instructions = read_agent_file("researcher.md")
+    continuity = read_agent_file("virtual_host_continuity.md")
+    if continuity != "Instruction file not found.":
+        instructions += (
+            "\\n\\n===== CANONICAL VIRTUAL HOST CONTINUITY SPECIFICATION =====\\n"
+            + continuity
+        )
     if instructions == "Instruction file not found.":
         return failure(
             "missing_instructions",

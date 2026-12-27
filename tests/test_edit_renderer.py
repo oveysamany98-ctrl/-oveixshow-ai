@@ -1,0 +1,56 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from edit_renderer import EditRenderError, build_concat_command, build_segment_command, render_edit_plan
+
+class EditRendererCommandTests(unittest.TestCase):
+    def test_landscape_segment_is_bounded_and_normalized(self):
+        cmd = build_segment_command("ffmpeg", "/tmp/in.mp4", "/tmp/out.mp4", 2, 7.5, "16:9")
+        self.assertIn("1280:720", cmd)
+        self.assertIn("-an", cmd)
+        self.assertIn("5.500", cmd)
+
+    def test_portrait_segment_uses_short_resolution(self):
+        cmd = build_segment_command("ffmpeg", "in.mp4", "out.mp4", 0, 3, "9:16")
+        self.assertIn("720:1280", cmd)
+
+    def test_rejects_invalid_timing_and_ratio(self):
+        with self.assertRaises(EditRenderError):
+            build_segment_command("ffmpeg", "in.mp4", "out.mp4", 4, 4, "16:9")
+        with self.assertRaises(EditRenderError):
+            build_segment_command("ffmpeg", "in.mp4", "out.mp4", 0, 2, "4:3")
+
+    def test_concat_uses_stream_copy_and_no_audio(self):
+        cmd = build_concat_command("ffmpeg", "list.txt", "out.mp4")
+        self.assertIn("copy", cmd)
+        self.assertIn("-an", cmd)
+
+    def test_renderer_rejects_unknown_clip_before_ffmpeg(self):
+        with tempfile.TemporaryDirectory() as work:
+            with self.assertRaises(EditRenderError):
+                render_edit_plan("ffmpeg", ["source.mp4"], {
+                    "target_aspect_ratio": "16:9",
+                    "segments": [{"clip_index": 2, "start_seconds": 0, "end_seconds": 2}]
+                }, work)
+
+    def test_renderer_builds_output_for_valid_plan(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "source.mp4"
+            source.write_bytes(b"source")
+            def fake_run(command, **kwargs):
+                Path(command[-1]).write_bytes(b"rendered")
+                return type("Result", (), {"returncode": 0, "stderr": ""})()
+            plan = {"target_aspect_ratio": "9:16", "segments": [
+                {"clip_index": 0, "start_seconds": 1, "end_seconds": 3},
+                {"clip_index": 0, "start_seconds": 5, "end_seconds": 7},
+            ]}
+            with patch("edit_renderer.subprocess.run", side_effect=fake_run):
+                result = render_edit_plan("ffmpeg", [str(source)], plan, work)
+            self.assertEqual(result["segment_count"], 2)
+            self.assertEqual(result["duration_seconds"], 4)
+            self.assertEqual(result["resolution"], "720x1280")
+            self.assertTrue(Path(result["output_path"]).is_file())
+
+if __name__ == "__main__":
+    unittest.main()

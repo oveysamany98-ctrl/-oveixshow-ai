@@ -29,7 +29,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Direct persistence of small Telegram uploads to R2.
 - Media metadata registration and automatic creation of a production queue job.
 - Controlled job stages with transition validation and event history.
-- Telegram commands: `/help`, `/upload`, `/status`, and `/jobs`.
+- Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, and `/report` (daily scripts, queue stages, and Gemini usage).
 - MCP tools: `list_incoming_media`, `list_production_jobs`, and `update_production_job`.
 - R2 setup guide: [R2_SETUP.md](R2_SETUP.md).
 

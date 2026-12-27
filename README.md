@@ -101,7 +101,7 @@ All music must pass the documented rights-evidence gate in [MUSIC_LICENSE_POLICY
 - Topic suggestions consume Gemini request quota. They do not create scripts or start video production by themselves.
 
 
-## Clip collection rough-cut queue
+## Optional Claude edit planner\n\nThe optional `claude_editor.py` module produces validated, schema-constrained edit decision lists from owner-provided clip metadata and transcripts. It requires `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`, is not called at startup, and does not yet render the EDL. See `CLAUDE_EDITOR.md`.\n\n## Clip collection rough-cut queue
 
 Telegram clip collections can now be marked ready and submitted once to the existing ordered FFmpeg assembly queue. The resulting rough cut is a basic normalized concatenation only; it is not AI-directed editing, narration, subtitles, or a publish-ready reaction video. See `CLIP_COLLECTIONS.md`.
 

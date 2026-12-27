@@ -8,6 +8,7 @@ import uuid
 import secrets
 import subprocess
 import tempfile
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -2247,6 +2248,15 @@ async def telegram_webhook(request: Request):
     return JSONResponse({"ok": True})
 
 
+@asynccontextmanager
+async def media_worker_lifespan(app):
+    await start_media_worker()
+    try:
+        yield
+    finally:
+        await stop_media_worker()
+
+
 if __name__ == "__main__":
     recover_abandoned_script_runs_sync()
     starlette_app = mcp.streamable_http_app()
@@ -2257,8 +2267,7 @@ if __name__ == "__main__":
         Route("/media/complete", media_complete, methods=["POST"]),
     ])
     asyncio.run(register_telegram_webhook())
-    starlette_app.add_event_handler("startup", start_media_worker)
-    starlette_app.add_event_handler("shutdown", stop_media_worker)
+    starlette_app.router.lifespan_context = media_worker_lifespan
     app = MCPAPIKeyMiddleware(starlette_app)
 
 

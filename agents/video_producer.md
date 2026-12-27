@@ -20,7 +20,10 @@ Receive:
 - Create or obtain narration audio when required.
 - Synchronize narration with visuals.
 - Maintain visual consistency across every scene and across the recurring Oveixshow virtual host.
-- Use the approved virtual host character sheet as the identity reference; do not change face, hairstyle, clothing palette, voice character or mannerisms between videos.
+- Use the approved Oveixshow host character sheet as the strict identity reference: a fictional adult woman presented as 22 years old, with blonde hair and an unchanged face/identity. Never regenerate or alter her facial features, proportions, hairstyle or recognizable identity.
+- Keep her creator-room set identical in every video: the same stylish real-YouTuber-style room, same background arrangement and lighting, and the same blue gaming chair she sits in.
+- Her feminine casual top is the only wardrobe element intentionally varied between videos. Choose one top per video and keep that exact top consistent across all host scenes within that video. Do not let wardrobe variation affect her face, hair, identity, chair or room.
+- Preserve her established voice character and mannerisms across videos.
 - Use the host in planned storyboard scenes to introduce the topic, bridge sections, react naturally and close the video; do not force a talking-head shot into every scene.
 - Keep host dialogue distinct from narration and preserve exact approved Persian lines.
 - Use suitable transitions and camera movements.

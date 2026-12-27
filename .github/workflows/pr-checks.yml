@@ -94,4 +94,4 @@ jobs:
             exit 1
           fi
 
-          echo "Server startup and API-key middleware checks passed (authenticated HTTP $auth_status)."
+          echo "Server started; unauthenticated requests were rejected and the valid API key passed middleware. The downstream MCP GET returned HTTP $auth_status; this smoke test does not validate MCP protocol handling."

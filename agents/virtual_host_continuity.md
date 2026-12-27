@@ -1,8 +1,9 @@
 # OVEIXSHOW VIRTUAL HOST — MASTER CONTINUITY SPECIFICATION
 
-This is the canonical, mandatory specification for every Oveixshow video that includes the recurring virtual host. The saved reference image named **«یوتیوبر مجازی»** is the visual source of truth. Use that exact reference image in every generation/editing step that supports reference images. Never substitute a newly generated face.
+This is the canonical, mandatory specification for every Oveixshow video that includes the recurring virtual host. The host's permanent name is **Parisa (پریسا)**; use this exact name in all scripts, dialogue, scene labels, and production notes. The saved reference image named **«یوتیوبر مجازی»** is the visual source of truth. Use that exact reference image in every generation/editing step that supports reference images. Never substitute a newly generated face.
 
 ## 1. Absolute identity lock
+- Her name is Parisa (پریسا). She introduces herself as Parisa in every long-form video opening; never rename her or let the script call her by another name.
 - Preserve the same fictional adult woman and the exact recognizable face from the saved reference.
 - Do not alter facial geometry, eye shape/spacing, eyebrows, nose, lips, jaw, cheeks, ears, skin tone, age appearance, or natural asymmetry.
 - Preserve the same blonde hairstyle, hairline, length, texture, and color. Do not restyle or recolor hair unless the owner explicitly changes this permanent specification.
@@ -98,3 +99,14 @@ Priority order:
 7. Scene-specific expressions, gestures, and emotional delivery may vary.
 
 Only natural performance, scene-specific expressions, and the approved per-video outfit may vary. All other canonical identity and studio properties are locked.
+
+
+## 11. Mandatory Parisa opening and branded logo sequence
+Every long-form Oveixshow video must begin with Parisa on camera in the canonical studio. She must:
+1. Greet the audience and introduce herself and the channel in natural Persian. Baseline example: «سلام بچه‌ها! خوش اومدین به چنل اویکس‌شو، من پریسا هستم.»
+2. Explain what this specific video is about in a concise, intriguing way, tease a meaningful discovery/payoff without spoiling it, and invite viewers to watch until the end.
+3. Finish the spoken introduction completely before the logo sequence begins.
+4. Insert a separate Oveix Show branded logo-motion asset lasting exactly 9.000 seconds.
+5. Start the main content immediately after the logo-motion ends, with no dead air or extra filler.
+
+The storyboard must include a distinct timeline item named `LOGO_MOTION_9S`, with exact 9.000-second duration and explicit source asset reference. The logo-motion asset must be the owner-approved Oveix Show brand animation; do not generate replacement lettering, misspell the brand, or approximate the official logo. If the asset is unavailable, flag it as a blocking production dependency and leave a clear placeholder for the editor rather than pretending it was inserted. Include the logo segment in the full long-form timeline/runtime. Shorts extracted from the main content must omit this long-form intro and logo segment to preserve retention.

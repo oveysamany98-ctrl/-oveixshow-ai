@@ -394,6 +394,10 @@ CREATE INDEX IF NOT EXISTS media_processing_tasks_queue_idx
     ON media_processing_tasks (status, created_at)
     WHERE status IN ('queued','running');
 
+ALTER TABLE telegram_clip_collections
+    ADD COLUMN IF NOT EXISTS rough_cut_task_id BIGINT
+    REFERENCES media_processing_tasks(id) ON DELETE SET NULL;
+
 """
 
 
@@ -2468,6 +2472,83 @@ async def telegram_webhook(request: Request):
                     [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
                 ]})
             return JSONResponse({"ok": True})
+        if command_name == "clip_rough_cut":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, status, rough_cut_task_id
+                           FROM telegram_clip_collections
+                           WHERE user_id=%s AND chat_id=%s
+                           ORDER BY created_at DESC LIMIT 1
+                           FOR UPDATE""",
+                        (user_id, chat_id),
+                    )
+                    collection = cur.fetchone()
+                    if not collection:
+                        await telegram_send(chat_id, "مجموعه‌ای برای مونتاژ پیدا نشد.")
+                        return JSONResponse({"ok": True})
+                    if collection["status"] != "ready":
+                        await telegram_send(chat_id, "ابتدا دریافت کلیپ‌ها را با دکمه «پایان دریافت» تمام کن.")
+                        return JSONResponse({"ok": True})
+                    if collection["rough_cut_task_id"]:
+                        task_id = int(collection["rough_cut_task_id"])
+                        already_queued = True
+                    else:
+                        cur.execute(
+                            """SELECT m.id, m.content_type
+                               FROM telegram_clip_collection_items i
+                               JOIN media_objects m ON m.id=i.media_object_id
+                               WHERE i.collection_id=%s AND m.user_id=%s AND m.chat_id=%s
+                               ORDER BY i.position""",
+                            (collection["id"], user_id, chat_id),
+                        )
+                        clips = cur.fetchall()
+                        if not clips:
+                            await telegram_send(chat_id, "این مجموعه کلیپ قابل مونتاژ ندارد.")
+                            return JSONResponse({"ok": True})
+                        if len(clips) > 40:
+                            await telegram_send(chat_id, "برای مونتاژ اولیه حداکثر ۴۰ کلیپ مجاز است.")
+                            return JSONResponse({"ok": True})
+                        non_video = [
+                            row["id"] for row in clips
+                            if not str(row["content_type"] or "").lower().startswith("video/")
+                        ]
+                        if non_video:
+                            await telegram_send(chat_id, "در این مجموعه فایل غیر ویدیویی وجود دارد. آن‌ها را حذف کن و دوباره تلاش کن.")
+                            return JSONResponse({"ok": True})
+                        media_ids = [int(row["id"]) for row in clips]
+                        cur.execute(
+                            """INSERT INTO media_processing_tasks
+                               (task_type, payload, user_id, chat_id)
+                               VALUES ('assemble', %s::jsonb, %s, %s)
+                               RETURNING id""",
+                            (
+                                json.dumps({
+                                    "media_ids": media_ids,
+                                    "output_name": f"oveixshow_collection_{collection['id']}_rough_cut.mp4",
+                                    "width": 1280,
+                                    "height": 720,
+                                }),
+                                user_id,
+                                chat_id,
+                            ),
+                        )
+                        task_id = int(cur.fetchone()["id"])
+                        cur.execute(
+                            """UPDATE telegram_clip_collections
+                               SET rough_cut_task_id=%s, updated_at=NOW()
+                               WHERE id=%s""",
+                            (task_id, collection["id"]),
+                        )
+                        already_queued = False
+            message = (
+                f"مونتاژ اولیه مجموعه در صف ثبت شد. شناسه پردازش: #{task_id}. "
+                "پس از پایان، ربات فایل خروجی را اعلام می‌کند."
+                if not already_queued else
+                f"این مجموعه قبلاً وارد صف مونتاژ شده است. شناسه پردازش: #{task_id}."
+            )
+            await telegram_send(chat_id, message)
+            return JSONResponse({"ok": True})
         if command_name in {"clip_show", "clip_finish"} or command_name.startswith(("clip_up:", "clip_down:", "clip_remove:")):
             with connect_db() as conn:
                 with conn.cursor() as cur:
@@ -2542,8 +2623,10 @@ async def telegram_webhook(request: Request):
             rows.extend([
                 [{"text": "➕ افزودن کلیپ", "callback_data": "clip_add"}],
                 [{"text": "🏁 پایان دریافت", "callback_data": "clip_finish"}],
-                [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
             ])
+            if command_name == "clip_finish" or collection["status"] == "ready":
+                rows.append([{"text": "🎬 ساخت مونتاژ اولیه", "callback_data": "clip_rough_cut"}])
+            rows.append([{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}])
             await telegram_send(chat_id, "\\n".join(lines), reply_markup={"inline_keyboard": rows})
             return JSONResponse({"ok": True})
         if command_name in menu_actions:

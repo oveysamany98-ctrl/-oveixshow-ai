@@ -1,4 +1,3 @@
-
 name: Oveixshow System Test
 
 on:
@@ -10,6 +9,24 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: oveixshow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d oveixshow_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/oveixshow_test
+      MCP_API_KEY: ci-test-key
+      PORT: "10000"
 
     steps:
       - name: Download project
@@ -25,22 +42,53 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Check Python syntax
+      - name: Check Python syntax and MCP server
         run: |
           python -m py_compile server.py
+          python -c "import server; assert hasattr(server, 'mcp'); assert hasattr(server, 'MCPAPIKeyMiddleware'); print('MCP server initialized successfully')"
 
-      - name: Check MCP server
+      - name: Test server startup and API-key protection
+        shell: bash
         run: |
-          python -c "import server; assert hasattr(server, 'mcp'); print('MCP server initialized successfully')"
+          set -euo pipefail
+          python server.py > server.log 2>&1 &
+          server_pid=$!
+          cleanup() {
+            kill "$server_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
 
-      - name: Test server startup
-        run: |
-          timeout 10s python server.py || code=$?
-          if [ "${code:-0}" -eq 124 ]; then
-            echo "Server stayed running successfully."
-          elif [ "${code:-0}" -ne 0 ]; then
-            exit "$code"
-          else
-            echo "Server exited unexpectedly."
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --output /dev/null http://127.0.0.1:10000/mcp; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat server.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" -ne 1 ]; then
+            cat server.log
+            echo "Server did not become ready."
             exit 1
           fi
+
+          unauth_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:10000/mcp)
+          if [ "$unauth_status" != "401" ]; then
+            cat server.log
+            echo "Expected unauthenticated request to return 401; got $unauth_status."
+            exit 1
+          fi
+
+          auth_status=$(curl --silent --output /dev/null --write-out "%{http_code}" -H "x-api-key: ci-test-key" http://127.0.0.1:10000/mcp)
+          if [ "$auth_status" = "401" ] || [ "$auth_status" = "503" ]; then
+            cat server.log
+            echo "Authenticated request was rejected with HTTP $auth_status."
+            exit 1
+          fi
+
+          echo "Server startup and API-key middleware checks passed (authenticated HTTP $auth_status)."

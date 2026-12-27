@@ -1444,6 +1444,7 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
             local_inputs = []
             for index, row in enumerate(ordered):
                 local_path = work / f"scene_{index:03d}.mp4"
+                print(f"Assembly: downloading source {index + 1}/{len(ordered)} (media_id={row['id']}).", flush=True)
                 storage.download_file(bucket, row["object_key"], str(local_path))
                 if not local_path.exists() or local_path.stat().st_size == 0:
                     return failure("download_failed", f"Could not download source clip #{row['id']} from private storage.")
@@ -1468,6 +1469,7 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
                 "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
                 str(output_path),
             ])
+            print(f"Assembly: starting FFmpeg for {len(local_inputs)} input clip(s), output={width}x{height}.", flush=True)
             try:
                 completed = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
             except subprocess.TimeoutExpired:
@@ -1475,6 +1477,7 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
             if completed.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
                 detail = (completed.stderr or "FFmpeg failed.")[-1200:]
                 return failure("assembly_failed", "FFmpeg could not assemble the selected clips.", detail=detail)
+            print(f"Assembly: FFmpeg completed; output size={output_path.stat().st_size} bytes. Uploading to B2.", flush=True)
             object_key = "outputs/" + uuid.uuid4().hex + ".mp4"
             storage.upload_file(
                 str(output_path), bucket, object_key,
@@ -1841,13 +1844,26 @@ def finish_media_task_sync(task_id, status, result=None, error=None):
             )
 
 
+def heartbeat_media_task_sync(task_id):
+    """Refresh the lease for a task that is still actively executing."""
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE media_processing_tasks
+                   SET locked_at=NOW(), updated_at=NOW()
+                   WHERE id=%s AND status='running'""",
+                (int(task_id),),
+            )
+            return cur.rowcount
+
+
 def recover_stale_media_tasks_sync():
     with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """UPDATE media_processing_tasks
                    SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
-                       error = 'Worker restarted while task was running; task recovered on startup.',
+                       error = 'No worker heartbeat received; stale task recovered.',
                        updated_at = NOW(),
                        finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW() END,
                        locked_at = NULL
@@ -1855,6 +1871,16 @@ def recover_stale_media_tasks_sync():
                      AND locked_at < NOW() - INTERVAL '5 minutes'"""
             )
             return cur.rowcount
+
+
+async def media_task_heartbeat(task_id):
+    """Keep the database lease alive while blocking media work runs in a thread."""
+    while True:
+        await asyncio.sleep(30)
+        updated = await asyncio.to_thread(heartbeat_media_task_sync, task_id)
+        if not updated:
+            print(f"Media task #{task_id}: heartbeat stopped because task is no longer running.", flush=True)
+            return
 
 
 async def notify_media_task(chat_id, message):
@@ -1870,6 +1896,8 @@ async def process_media_task(task):
     payload = task["payload"]
     if isinstance(payload, str):
         payload = json.loads(payload)
+    heartbeat_task = asyncio.create_task(media_task_heartbeat(task_id))
+    print(f"Media task #{task_id} started: type={task_type}, attempt={task.get('attempts')}.", flush=True)
     try:
         if task_type == "assemble":
             result = await asyncio.to_thread(
@@ -1922,6 +1950,13 @@ async def process_media_task(task):
         else:
             await asyncio.to_thread(finish_media_task_sync, task_id, "failed", None, error)
             await notify_media_task(task["chat_id"], f"درخواست #{task_id} پس از تلاش مجدد ناموفق ماند: {error[:700]}")
+    finally:
+        heartbeat_task.cancel()
+        try:
+            await heartbeat_task
+        except asyncio.CancelledError:
+            pass
+        print(f"Media task #{task_id} processing handler finished.", flush=True)
 
 
 async def media_worker_loop():

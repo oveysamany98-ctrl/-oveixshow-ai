@@ -1079,6 +1079,11 @@ async def register_telegram_webhook():
 async def telegram_send(chat_id, message):
     await telegram_call("sendMessage", {"chat_id": chat_id, "text": message[:4000]})
 
+async def telegram_send_long(chat_id, message):
+    text_value = str(message or "")
+    for offset in range(0, len(text_value), 3500):
+        await telegram_send(chat_id, text_value[offset:offset + 3500])
+
 
 def r2_storage_client():
     account = (os.environ.get("R2_ACCOUNT_ID") or "").strip()
@@ -1433,9 +1438,47 @@ async def telegram_webhook(request: Request):
                 "/status — وضعیت صف تولید\n"
                 "/jobs — پنج پرونده اخیر\n"
                 "/report — گزارش روزانه تولید و مصرف API\n"
+                "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
+                "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
                 "/help — راهنما\n"
                 "فایل ویدیو را هم می‌توانی مستقیم ارسال کنی.",
             )
+            return JSONResponse({"ok": True})
+        command_text = (message.get("text") or "").strip()
+        command_name = command_text.split(maxsplit=1)[0] if command_text else ""
+        if command_name == "/scripts":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, topic, word_count, created_at
+                           FROM scripts ORDER BY created_at DESC LIMIT 10"""
+                    )
+                    saved_scripts = cur.fetchall()
+            lines = [
+                f"#{row['id']} — {row['topic']} ({row['word_count']} واژه)"
+                for row in saved_scripts
+            ]
+            await telegram_send(chat_id, "آخرین اسکریپت‌های ذخیره‌شده:\\n" + ("\\n".join(lines) if lines else "هنوز اسکریپتی ذخیره نشده است."))
+            return JSONResponse({"ok": True})
+        if command_name == "/script":
+            parts = command_text.split(maxsplit=1)
+            if len(parts) != 2 or not parts[1].isdigit():
+                await telegram_send(chat_id, "شناسه را این‌طور بفرست: /script 12")
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, topic, script_text FROM scripts WHERE id=%s",
+                        (int(parts[1]),),
+                    )
+                    saved_script = cur.fetchone()
+            if not saved_script:
+                await telegram_send(chat_id, "اسکریپتی با این شناسه پیدا نشد.")
+            else:
+                await telegram_send_long(
+                    chat_id,
+                    f"اسکریپت #{saved_script['id']} — {saved_script['topic']}\\n\\n{saved_script['script_text']}",
+                )
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/status"):
             with connect_db() as conn:

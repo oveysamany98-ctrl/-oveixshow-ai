@@ -30,7 +30,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Media metadata registration and automatic creation of a production queue job.
 - Controlled job stages with transition validation and event history.
 - Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]` (phone-first media intake and rough-cut/narration assembly).
-- MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds a narration track and optional selectable SRT subtitle track to an assembled MP4; no background music). Telegram also exposes these two assembly operations through `/assemble` and `/mux`.
+- MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds a narration track and optional selectable SRT subtitle track to an assembled MP4; no background music). Telegram also exposes these two assembly operations through `/assemble` and `/mux`; requests are persisted in a PostgreSQL-backed worker queue and can be inspected with `/queue`.
 - R2 setup guide: [R2_SETUP.md](R2_SETUP.md).
 
 ## Not implemented yet
@@ -85,3 +85,6 @@ See [PRODUCTION_RUNBOOK.md](PRODUCTION_RUNBOOK.md) for the practical mobile work
 ### Music and copyright
 
 All music must pass the documented rights-evidence gate in [MUSIC_LICENSE_POLICY.md](MUSIC_LICENSE_POLICY.md). If permission for monetized YouTube synchronization cannot be verified, the track is omitted and the export remains without background music. No zero-claim guarantee is made.
+
+
+- Media assembly requests are persisted in `media_processing_tasks` and processed by a single in-process worker using PostgreSQL row locking (`SKIP LOCKED`). `/queue` lists recent task status. Failed tasks receive one retry; stale running tasks are recovered after 60 minutes. This is durable across process restarts but is not a separately scaled worker service.

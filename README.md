@@ -1,2 +1,71 @@
-# -oveixshow-ai
-oveixshow AI Video Production System
+# Oveixshow AI Production System
+
+Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner operates it from a phone; Telegram is the intake and status channel.
+
+## Daily content policy
+
+- 2–3 long-form videos per day, target duration 10–15 minutes.
+- Exactly 2 Shorts per day.
+- Each Short must be extracted from a different approved long-form video.
+- Never publish without explicit owner approval.
+- Never claim a video or output exists unless it has actually been generated and verified.
+
+## Current architecture
+
+- Python MCP server hosted on Render.
+- PostgreSQL (Neon) stores usage accounting, scripts, Telegram ownership, upload tokens, media metadata, production jobs, and job history.
+- Gemini-backed Persian script generation with daily request accounting.
+- Private Telegram webhook for owner-only commands and media intake.
+- Private Cloudflare R2 bucket for durable source media.
+- Production instructions live under `agents/`.
+
+## Implemented
+
+- Daily Gemini request accounting and script-run limits.
+- Research/script generation and saved-script retrieval.
+- System status and daily production report tools.
+- Telegram owner claim and private webhook authentication.
+- Phone-friendly, one-time browser upload links for files up to 2 GiB.
+- Direct persistence of small Telegram uploads to R2.
+- Media metadata registration and automatic creation of a production queue job.
+- Controlled job stages with transition validation and event history.
+- Telegram commands: `/help`, `/upload`, `/status`, and `/jobs`.
+- MCP tools: `list_incoming_media`, `list_production_jobs`, and `update_production_job`.
+- R2 setup guide: [R2_SETUP.md](R2_SETUP.md).
+
+## Not implemented yet
+
+- Actual video generation/rendering provider integration.
+- Automated scene assembly, narration, music, subtitles, and export.
+- Automatic extraction and rendering of the two Shorts.
+- Executable SEO and thumbnail generation.
+- YouTube upload, scheduling, and analytics integration.
+- End-to-end R2 upload test on the deployed service.
+
+The production queue is currently a tracking/state layer. It does not itself render videos or imply that a job is being processed automatically.
+
+## Environment
+
+Existing:
+- `DATABASE_URL`
+- `MCP_API_KEY`
+- `GEMINI_API_KEY` (only for explicitly approved script-generation requests)
+- `GEMINI_MODEL`
+- `TELEGRAM_BOT_TOKEN`
+
+Required for durable media intake:
+- `R2_ACCOUNT_ID`
+- `R2_ACCESS_KEY_ID`
+- `R2_SECRET_ACCESS_KEY`
+- `R2_BUCKET_NAME`
+
+See [R2_SETUP.md](R2_SETUP.md). Never commit credentials.
+
+## Cost and safety
+
+- No paid service is purchased or upgraded automatically.
+- No paid fallback is used when a free quota is exhausted.
+- Gemini requests are counted before sending; the daily cap is 25 outbound attempts.
+- Telegram media intake and production queue tracking do not call Gemini.
+- Render's local filesystem is ephemeral; durable media belongs in R2.
+- The production branch must not be deployed or merged without explicit owner approval.

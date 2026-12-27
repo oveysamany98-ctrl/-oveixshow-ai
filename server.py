@@ -1134,8 +1134,14 @@ async def media_presign(request: Request):
         if not token or size <= 0 or size > 2 * 1024 * 1024 * 1024:
             return JSONResponse({"error": "لینک یا اندازه فایل معتبر نیست؛ سقف ۲ گیگابایت است."}, status_code=400)
         token_hash = hashlib.sha256(token.encode()).hexdigest()
-        ensure_schema_sync()
+        client, bucket = r2_storage_client()
         key = "incoming/" + uuid.uuid4().hex + Path(name).suffix[:12]
+        url = client.generate_presigned_url(
+            "put_object",
+            Params={"Bucket": bucket, "Key": key, "ContentType": content_type},
+            ExpiresIn=900,
+        )
+        ensure_schema_sync()
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -1156,12 +1162,6 @@ async def media_presign(request: Request):
                        WHERE token_hash=%s""",
                     (key, size, token_hash),
                 )
-        client, bucket = r2_storage_client()
-        url = client.generate_presigned_url(
-            "put_object",
-            Params={"Bucket": bucket, "Key": key, "ContentType": content_type},
-            ExpiresIn=900,
-        )
         return JSONResponse({"upload_url": url, "key": key})
     except Exception:
         return JSONResponse({"error": "آماده‌سازی آپلود انجام نشد؛ تنظیمات فضای R2 را بررسی کن."}, status_code=503)

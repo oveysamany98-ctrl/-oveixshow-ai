@@ -1,4 +1,6 @@
 import asyncio
+import hmac
+import json
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -7,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 import psycopg
+import uvicorn
 from psycopg.rows import dict_row
 from mcp.server.fastmcp import FastMCP
 
@@ -43,6 +46,89 @@ DAILY_LIMITS = {
 }
 
 research_busy = False
+
+
+class MCPAPIKeyMiddleware:
+    """Protect every HTTP MCP request with the configured static API key."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        expected_key = (os.environ.get("MCP_API_KEY") or "").strip()
+        headers = dict(scope.get("headers", []))
+        supplied_key = headers.get(b"x-api-key", b"").decode("utf-8", "ignore").strip()
+
+        if not supplied_key:
+            authorization = headers.get(b"authorization", b"").decode(
+                "utf-8", "ignore"
+            ).strip()
+            if authorization.lower().startswith("bearer "):
+                supplied_key = authorization[7:].strip()
+
+        if not expected_key:
+            status = 503
+            body = json.dumps({
+                "success": False,
+                "error": "server_auth_not_configured",
+            }).encode("utf-8")
+        elif not supplied_key or not hmac.compare_digest(
+            supplied_key, expected_key
+        ):
+            status = 401
+            body = json.dumps({
+                "success": False,
+                "error": "unauthorized",
+            }).encode("utf-8")
+        else:
+            await self.app(scope, receive, send)
+            return
+
+        await send({
+            "type": "http.response.start",
+            "status": status,
+            "headers": [
+                (b"content-type", b"application/json; charset=utf-8"),
+                (b"content-length", str(len(body)).encode("ascii")),
+                (b"cache-control", b"no-store"),
+            ],
+        })
+        await send({"type": "http.response.body", "body": body})
+
+
+def recover_abandoned_script_runs_sync():
+    """Fail stale runs after a process restart and release their reservations."""
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                WITH abandoned AS (
+                    UPDATE script_runs
+                    SET status = 'failed',
+                        error_type = 'server_restart_or_interruption',
+                        finished_at = NOW()
+                    WHERE status = 'running'
+                    RETURNING usage_date
+                ),
+                released AS (
+                    SELECT usage_date, COUNT(*) AS run_count
+                    FROM abandoned
+                    GROUP BY usage_date
+                )
+                UPDATE daily_usage AS usage
+                SET scripts_reserved = GREATEST(
+                        usage.scripts_reserved - released.run_count, 0
+                    ),
+                    updated_at = NOW()
+                FROM released
+                WHERE usage.usage_date = released.usage_date
+                """
+            )
 
 
 def now_local():
@@ -789,12 +875,13 @@ Return the complete script and storyboard in Persian.
         payload = {
             "model": model,
             "input": prompt,
+            "store": False,
         }
 
         data, error = await call_gemini(
             payload=payload,
             api_key=api_key,
-            budget=240,
+            budget=180,
             purpose="researcher",
             retry_503=True,
         )
@@ -836,6 +923,20 @@ Return the complete script and storyboard in Persian.
             "message": "Script generated and saved in PostgreSQL.",
         }
 
+    except asyncio.CancelledError:
+        if run_id is not None:
+            try:
+                await asyncio.shield(
+                    finish_script_run(
+                        run_id,
+                        "failed",
+                        error_type="request_cancelled",
+                    )
+                )
+            except Exception:
+                pass
+        raise
+
     except Exception as exc:
         if run_id is not None:
             try:
@@ -858,4 +959,11 @@ Return the complete script and storyboard in Persian.
 
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    recover_abandoned_script_runs_sync()
+    app = MCPAPIKeyMiddleware(mcp.streamable_http_app())
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "10000")),
+        log_level="info",
+    )

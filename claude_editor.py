@@ -33,7 +33,7 @@ EDIT_PLAN_SCHEMA = {
                     "end_seconds": {"type": "number"},
                     "purpose": {
                         "type": "string",
-                        "enum": ["hook", "setup", "payoff", "reaction", "transition", "outro"],
+                        "enum": ["hook", "setup", "payoff", "reaction", "transition", "brand_intro", "outro"],
                     },
                     "on_screen_text": {"type": "string"},
                     "notes": {"type": "string"},
@@ -78,8 +78,10 @@ def validate_edit_plan(plan: dict[str, Any], clips: list[dict[str, Any]]) -> dic
         if duration <= 0 or start < 0 or end <= start or end > duration + 0.05:
             raise ClaudeEditorError(f"Segment {index + 1} exceeds the source clip duration.")
         purpose = segment.get("purpose")
-        if purpose not in {"hook", "setup", "payoff", "reaction", "transition", "outro"}:
+        if purpose not in {"hook", "setup", "payoff", "reaction", "transition", "brand_intro", "outro"}:
             raise ClaudeEditorError(f"Segment {index + 1} has an unknown purpose.")
+        if purpose == "brand_intro" and abs((end - start) - 9.0) > 0.01:
+            raise ClaudeEditorError("The Oveix Show brand_intro segment must be exactly 9 seconds.")
         checked.append({
             "clip_index": clip_index,
             "start_seconds": round(start, 3),
@@ -134,7 +136,7 @@ async def create_edit_plan(
         "instructions": (
             "Create an original, engaging edit plan for Oveixshow using only these user-uploaded clips. "
             "Choose meaningful in/out times within each clip duration. Prefer a strong opening hook, "
-            "clear setup/payoff, concise pacing, and coherent transitions. Do not invent events or dialogue. "
+            "clear setup/payoff, concise pacing, and coherent transitions. For every long-form video, place the owner-provided Oveix Show logo-motion asset as a separate brand_intro segment lasting exactly 9.000 seconds after Parisa finishes her spoken self-introduction/topic preview and before the main content. Never synthesize or approximate the logo. Only include this segment when that actual asset is among the supplied clips; if absent, do not invent a clip and report the missing asset. Do not invent events or dialogue. "
             "Return only the required JSON schema. This is a cut list, not an instruction to add copyrighted music."
         ),
     }

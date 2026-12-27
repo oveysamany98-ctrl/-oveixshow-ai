@@ -1347,9 +1347,12 @@ def format_youtube_videos(videos, heading):
         channel = video.get("channel_title") or "کانال نامشخص"
         views = int(video.get("views") or 0)
         velocity = video.get("views_per_hour")
+        published = str(video.get("published_at") or "")[:10] or "نامشخص"
+        duration = video.get("duration") or "نامشخص"
         lines.append(
             f"{index}) {title}\n"
-            f"کانال: {channel} | بازدید: {views:,}"
+            f"کانال: {channel} | بازدید: {views:,}\n"
+            f"تاریخ انتشار: {published} | مدت: {duration}"
             + (f" | بازدید ساعتیِ تخمینی: {velocity:,.1f}" if velocity is not None else "")
         )
     lines.append("\nبرای ذخیره یک منبع الهام، دکمه همان ویدیو را بزن.")

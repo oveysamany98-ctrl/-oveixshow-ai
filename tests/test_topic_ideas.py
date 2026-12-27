@@ -19,6 +19,12 @@ class TopicIdeaPromptTests(unittest.TestCase):
         self.assertNotIn("x" * 1001, bounded)
         self.assertIn("x" * 1000, bounded)
 
+    def test_automatic_selection_prompt_returns_one_topic_only(self):
+        prompt = server.build_topic_selection_prompt("۱. ایده اول\\n۲. ایده دوم")
+        self.assertIn("Return ONLY the selected Persian topic title", prompt)
+        self.assertIn("Do not claim live trend verification", prompt)
+        self.assertIn("ایده اول", prompt)
+
     def test_prompt_requires_faceless_safe_production(self):
         prompt = server.build_topic_ideas_prompt()
         self.assertIn("faceless channel", prompt)

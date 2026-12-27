@@ -47,7 +47,7 @@ Long videos:
 
 Shorts:
 
-- Exactly one Short per approved long video.
+- Exactly two Shorts per day, sourced from two different approved long videos.
 - Vertical 9:16 format.
 - Preferred resolution: 1080x1920.
 - Strong opening hook.

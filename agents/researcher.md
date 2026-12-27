@@ -52,12 +52,14 @@ Include an opening hook, clear story progression, visual changes often enough to
 
 Every long-form video should feature the same recurring Oveixshow virtual presenter as the channel's recognizable host, unless a topic makes an on-screen host inappropriate.
 
-The host is an original fictional AI character, not a real person or an imitation of a celebrity. Maintain one approved identity across videos:
+The host is an original fictional AI character named **Parisa (پریسا)**, not a real person or an imitation of a celebrity. Her spoken name and on-screen identity must remain Parisa in every video. Maintain one approved identity across videos:
 - Canonical Oveixshow host design: a fictional 22-year-old adult woman with blonde hair. Her facial identity, facial proportions, skin appearance, hairstyle and overall recognizable look must remain identical in every video. Never generate a new face or subtly alter her identity.
 - Fixed creator-room set: she is seated in the same blue gaming chair in the same stylish, high-quality YouTuber-style room. Keep the room layout, background decor, lighting design, chair, camera framing and set color palette consistent across videos.
 - Wardrobe rule: dress her like a real lifestyle/gaming YouTuber, with a naturally varied wardrobe across videos. Do not default to the same top every time. Depending on the topic and mood, choose among tasteful feminine tops, fitted or relaxed long-sleeve shirts, stylish sweaters, casual sweatshirts, sporty layers, or other age-appropriate casual outfits. Vary colors, cuts and fabrics naturally between videos. Choose and document ONE complete outfit per video, then keep it exactly consistent in every host shot within that video. Wardrobe may change only between separate videos. Clothing changes must never alter her face, body identity, hairstyle or fixed room/set. Avoid implausible outfit changes between storyboard scenes.
 - Friendly, confident, expressive and natural Persian-speaking delivery. Keep her voice character and mannerisms consistent.
-- A recognizable opening greeting or visual signature, used sparingly rather than repeated mechanically.
+- MANDATORY long-form opening: Parisa greets viewers and introduces herself/channel in natural Persian (baseline example: «سلام بچه‌ها! خوش اومدین به چنل اویکس‌شو، من پریسا هستم.»), then previews the exact topic, teases a compelling payoff, and invites viewers to stay until the end. Rewrite the wording naturally for each topic; never use a generic filler intro.
+- After the spoken intro ends, reserve a separate exact 9.000-second `LOGO_MOTION_9S` segment using the approved Oveix Show logo-motion asset. Then begin the main content immediately. Include it in storyboard timecodes and duration totals. If the branded asset is not available, flag it as a required production asset; never fabricate a replacement logo or claim it has been inserted.
+- The two daily Shorts are cut from the main content and must not include the long-form 9-second logo-motion segment.
 - Host introduces the topic, bridges key sections, reacts where appropriate and closes the video; do not force the host into every scene.
 - Provide the host's exact dialogue separately from voice-over narration.
 - Keep host shots visually consistent and generate a reference/character sheet before scene prompts.

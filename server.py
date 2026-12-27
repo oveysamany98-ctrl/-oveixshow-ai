@@ -1126,20 +1126,26 @@ async def telegram_send_long(chat_id, message):
         await telegram_send(chat_id, text_value[offset:offset + 3500])
 
 
-def r2_storage_client():
-    account = (os.environ.get("R2_ACCOUNT_ID") or "").strip()
-    access = (os.environ.get("R2_ACCESS_KEY_ID") or "").strip()
-    secret = (os.environ.get("R2_SECRET_ACCESS_KEY") or "").strip()
-    bucket = (os.environ.get("R2_BUCKET_NAME") or "").strip()
-    if not all((account, access, secret, bucket)):
-        raise RuntimeError("R2 storage is not configured.")
+def b2_storage_client():
+    endpoint = (os.environ.get("B2_ENDPOINT_URL") or "").strip().rstrip("/")
+    access = (os.environ.get("B2_KEY_ID") or "").strip()
+    secret = (os.environ.get("B2_APPLICATION_KEY") or "").strip()
+    bucket = (os.environ.get("B2_BUCKET_NAME") or "").strip()
+    if not all((endpoint, access, secret, bucket)):
+        raise RuntimeError("Backblaze B2 storage is not configured.")
+    if not endpoint.startswith("https://"):
+        raise RuntimeError("B2_ENDPOINT_URL must be an HTTPS S3 endpoint.")
+    import re
+    match = re.search(r"s3\\.([a-z0-9-]+)\\.backblazeb2\\.com$", endpoint.removeprefix("https://"))
+    if not match:
+        raise RuntimeError("B2_ENDPOINT_URL must match https://s3.<region>.backblazeb2.com.")
     import boto3
     client = boto3.client(
         "s3",
-        endpoint_url=f"https://{account}.r2.cloudflarestorage.com",
+        endpoint_url=endpoint,
         aws_access_key_id=access,
         aws_secret_access_key=secret,
-        region_name="auto",
+        region_name=match.group(1),
     )
     return client, bucket
 
@@ -1215,7 +1221,7 @@ async def media_presign(request: Request):
         if not token or size <= 0 or size > 2 * 1024 * 1024 * 1024:
             return JSONResponse({"error": "لینک یا اندازه فایل معتبر نیست؛ سقف ۲ گیگابایت است."}, status_code=400)
         token_hash = hashlib.sha256(token.encode()).hexdigest()
-        client, bucket = r2_storage_client()
+        client, bucket = b2_storage_client()
         key = "incoming/" + uuid.uuid4().hex + Path(name).suffix[:12]
         url = client.generate_presigned_url(
             "put_object",
@@ -1272,7 +1278,7 @@ async def media_complete(request: Request):
                 owner = cur.fetchone()
                 if not owner or owner["object_key"] != key or owner["expected_size"] != size:
                     return JSONResponse({"error": "مجوز آپلود نامعتبر یا منقضی است."}, status_code=401)
-                client, bucket = r2_storage_client()
+                client, bucket = b2_storage_client()
                 head = client.head_object(Bucket=bucket, Key=key)
                 actual_size = int(head.get("ContentLength") or 0)
                 if actual_size != size or actual_size <= 0 or actual_size > 2 * 1024 * 1024 * 1024:
@@ -1325,7 +1331,7 @@ def list_incoming_media(limit: int = 20) -> dict:
                     (limit,),
                 )
                 rows = cur.fetchall()
-        storage, bucket = r2_storage_client()
+        storage, bucket = b2_storage_client()
         media = []
         for row in rows:
             item = dict(row)
@@ -1350,7 +1356,7 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
     """Create a silent MP4 rough cut by concatenating uploaded video clips in the supplied order.
 
     This is a visual assembly step only: it does not create narration, subtitles, music,
-    Shorts, or a finished publish-ready video. Requires configured private R2 storage.
+    Shorts, or a finished publish-ready video. Requires configured private Backblaze B2 storage.
     """
     try:
         ids = [int(value) for value in media_ids]
@@ -1376,7 +1382,7 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
         ordered = [rows[media_id] for media_id in ids]
         if any(not str(row["content_type"] or "").startswith("video/") for row in ordered):
             return failure("unsupported_media", "Every selected source must be a video file.")
-        storage, bucket = r2_storage_client()
+        storage, bucket = b2_storage_client()
         try:
             import imageio_ffmpeg
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
@@ -1523,7 +1529,7 @@ def mux_narration_and_subtitles(
         for row in rows.values():
             if row["user_id"] != video["user_id"] or row["chat_id"] != video["chat_id"]:
                 return failure("owner_mismatch", "All source files must belong to the same Telegram owner.")
-        storage, bucket = r2_storage_client()
+        storage, bucket = b2_storage_client()
         try:
             import imageio_ffmpeg
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
@@ -2219,7 +2225,7 @@ async def telegram_webhook(request: Request):
             file_name = Path(str(media.get("file_name") or ("video" + Path(path).suffix))).name[:180]
             content_type = str(media.get("mime_type") or ("video/mp4" if (message.get("video") or {}).get("file_id") else "application/octet-stream"))[:120]
             object_key = "incoming/" + uuid.uuid4().hex + Path(file_name).suffix[:12]
-            storage, bucket = r2_storage_client()
+            storage, bucket = b2_storage_client()
             storage.put_object(
                 Bucket=bucket,
                 Key=object_key,

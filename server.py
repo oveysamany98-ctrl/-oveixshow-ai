@@ -308,6 +308,29 @@ CREATE TABLE IF NOT EXISTS production_job_events (
     note TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS media_processing_tasks (
+    id BIGSERIAL PRIMARY KEY,
+    task_type TEXT NOT NULL CHECK (task_type IN ('assemble','mux')),
+    payload JSONB NOT NULL,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued','running','completed','failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 2,
+    result JSONB,
+    error TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    locked_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS media_processing_tasks_queue_idx
+    ON media_processing_tasks (status, created_at)
+    WHERE status IN ('queued','running');
+
 """
 
 
@@ -1691,6 +1714,187 @@ def update_production_job(job_id: int, status: str, note: str = "", brief: str =
         return failure("database_error", "Could not update production job.", detail=str(exc)[:200])
 
 
+media_worker_task = None
+
+
+def enqueue_media_task_sync(task_type, payload, user_id, chat_id):
+    if task_type not in {"assemble", "mux"}:
+        raise ValueError("Unsupported media task type.")
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO media_processing_tasks
+                   (task_type, payload, user_id, chat_id)
+                   VALUES (%s, %s::jsonb, %s, %s)
+                   RETURNING id""",
+                (task_type, json.dumps(payload), int(user_id), int(chat_id)),
+            )
+            row = cur.fetchone()
+    return int(row["id"])
+
+
+def claim_media_task_sync():
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """WITH candidate AS (
+                       SELECT id FROM media_processing_tasks
+                       WHERE status = 'queued'
+                         AND attempts < max_attempts
+                       ORDER BY created_at
+                       FOR UPDATE SKIP LOCKED
+                       LIMIT 1
+                   )
+                   UPDATE media_processing_tasks AS task
+                   SET status = 'running',
+                       attempts = attempts + 1,
+                       started_at = NOW(),
+                       locked_at = NOW(),
+                       updated_at = NOW()
+                   FROM candidate
+                   WHERE task.id = candidate.id
+                   RETURNING task.id, task.task_type, task.payload,
+                             task.user_id, task.chat_id, task.attempts,
+                             task.max_attempts""",
+            )
+            return cur.fetchone()
+
+
+def finish_media_task_sync(task_id, status, result=None, error=None):
+    if status not in {"completed", "queued", "failed"}:
+        raise ValueError("Invalid media task completion status.")
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE media_processing_tasks
+                   SET status=%s, result=%s::jsonb, error=%s,
+                       updated_at=NOW(),
+                       finished_at=CASE WHEN %s IN ('completed','failed') THEN NOW() ELSE NULL END,
+                       locked_at=NULL
+                   WHERE id=%s""",
+                (
+                    status,
+                    json.dumps(result, ensure_ascii=False) if result is not None else None,
+                    str(error)[:1500] if error else None,
+                    status,
+                    int(task_id),
+                ),
+            )
+
+
+def recover_stale_media_tasks_sync():
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE media_processing_tasks
+                   SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
+                       error = 'Worker restarted while task was running; task recovered on startup.',
+                       updated_at = NOW(),
+                       finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW() END,
+                       locked_at = NULL
+                   WHERE status = 'running'
+                     AND locked_at < NOW() - INTERVAL '60 minutes'"""
+            )
+            return cur.rowcount
+
+
+async def process_media_task(task):
+    task_id = int(task["id"])
+    task_type = task["task_type"]
+    payload = task["payload"]
+    if isinstance(payload, str):
+        payload = json.loads(payload)
+    try:
+        if task_type == "assemble":
+            result = await asyncio.to_thread(
+                assemble_video_from_media,
+                payload["media_ids"],
+                payload.get("output_name", "oveixshow_rough_cut.mp4"),
+                payload.get("width", 1920),
+                payload.get("height", 1080),
+            )
+        elif task_type == "mux":
+            result = await asyncio.to_thread(
+                mux_narration_and_subtitles,
+                payload["video_media_id"],
+                payload["narration_media_id"],
+                payload.get("subtitle_media_id", 0),
+                payload.get("output_name", "oveixshow_narrated.mp4"),
+            )
+        else:
+            raise ValueError("Unknown media task type.")
+        if result.get("success"):
+            await asyncio.to_thread(finish_media_task_sync, task_id, "completed", result, None)
+            if task_type == "assemble":
+                message = (
+                    f"مونتاژ درخواست #{task_id} تمام شد.\n"
+                    f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
+                    f"شناسه پرونده: {result.get('production_job_id')}\n"
+                    "فایل خروجی بی‌صداست؛ برای افزودن نریشن از /mux استفاده کن."
+                )
+            else:
+                message = (
+                    f"پردازش درخواست #{task_id} تمام شد.\n"
+                    f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
+                    f"شناسه پرونده: {result.get('production_job_id')}\n"
+                    "نریشن اضافه شده؛ زیرنویس در صورت ارسال به شکل ترک قابل انتخاب است. موسیقی اضافه نشده."
+                )
+            await telegram_send(task["chat_id"], message)
+        else:
+            error = str(result.get("message") or result.get("error") or result.get("status") or "Media processing failed.")
+            if int(task["attempts"]) < int(task["max_attempts"]):
+                await asyncio.to_thread(finish_media_task_sync, task_id, "queued", result, error)
+                await telegram_send(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد؛ یک بار دیگر در صف قرار گرفت.")
+            else:
+                await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
+                await telegram_send(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد: {error[:700]}")
+    except Exception as exc:
+        error = str(exc)[:1500]
+        if int(task["attempts"]) < int(task["max_attempts"]):
+            await asyncio.to_thread(finish_media_task_sync, task_id, "queued", None, error)
+            await telegram_send(task["chat_id"], f"خطا در درخواست #{task_id}؛ یک بار دیگر تلاش می‌کنم.")
+        else:
+            await asyncio.to_thread(finish_media_task_sync, task_id, "failed", None, error)
+            await telegram_send(task["chat_id"], f"درخواست #{task_id} پس از تلاش مجدد ناموفق ماند: {error[:700]}")
+
+
+async def media_worker_loop():
+    while True:
+        try:
+            task = await asyncio.to_thread(claim_media_task_sync)
+            if task:
+                await process_media_task(task)
+            else:
+                await asyncio.sleep(3)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print(f"Media worker error: {str(exc)[:500]}", flush=True)
+            await asyncio.sleep(5)
+
+
+async def start_media_worker():
+    global media_worker_task
+    await asyncio.to_thread(recover_stale_media_tasks_sync)
+    if media_worker_task is None or media_worker_task.done():
+        media_worker_task = asyncio.create_task(media_worker_loop())
+
+
+async def stop_media_worker():
+    global media_worker_task
+    if media_worker_task is not None:
+        media_worker_task.cancel()
+        try:
+            await media_worker_task
+        except asyncio.CancelledError:
+            pass
+        media_worker_task = None
+
+
+
 background_media_tasks = set()
 
 
@@ -1789,6 +1993,7 @@ async def telegram_webhook(request: Request):
                 "/storyboard شناسه — دریافت فقط استوری‌بورد کامل\n"
                 "/flow شناسه — دریافت فقط پرامپت‌های آماده Google Flow\n"
                 "/media — فهرست فایل‌ها و شناسه‌های ذخیره‌شده\n"
+                "/queue — وضعیت ۲۰ درخواست آخر پردازش\n"
                 "/assemble شناسه‌ها — مونتاژ کلیپ‌ها به ترتیب شناسه‌ها، مثال: /assemble 12,13,14\n"
                 "/mux شناسه_ویدیو شناسه_نریشن [شناسه_SRT] — افزودن نریشن و زیرنویس\n"
                 "/help — راهنما\n"
@@ -1812,6 +2017,28 @@ async def telegram_webhook(request: Request):
                 )
             else:
                 await telegram_send(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+            return JSONResponse({"ok": True})
+        if command_name == "/queue":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, task_type, status, attempts, created_at, error
+                           FROM media_processing_tasks
+                           WHERE user_id=%s AND chat_id=%s
+                           ORDER BY created_at DESC LIMIT 20""",
+                        (user_id, chat_id),
+                    )
+                    task_rows = cur.fetchall()
+            if not task_rows:
+                await telegram_send(chat_id, "درخواست پردازشی ثبت نشده است.")
+            else:
+                labels = {"queued": "در صف", "running": "در حال پردازش", "completed": "تمام‌شده", "failed": "ناموفق"}
+                lines = [
+                    f"#{row['id']} — {row['task_type']} — {labels.get(row['status'], row['status'])} — تلاش {row['attempts']}"
+                    + (f" — {row['error'][:120]}" if row["status"] == "failed" and row["error"] else "")
+                    for row in task_rows
+                ]
+                await telegram_send_long(chat_id, "آخرین درخواست‌های پردازش:\n" + "\n".join(lines))
             return JSONResponse({"ok": True})
         if command_name == "/media":
             with connect_db() as conn:
@@ -1843,8 +2070,11 @@ async def telegram_webhook(request: Request):
             if not 1 <= len(media_ids) <= 40 or any(value <= 0 for value in media_ids) or len(set(media_ids)) != len(media_ids):
                 await telegram_send(chat_id, "باید بین ۱ تا ۴۰ شناسه معتبر و بدون تکرار بفرستی.")
                 return JSONResponse({"ok": True})
-            await telegram_send(chat_id, "درخواست مونتاژ ثبت شد؛ پردازش در پس‌زمینه انجام می‌شود. پس از پایان همین‌جا خبر می‌دهم.")
-            keep_background_task(asyncio.create_task(run_telegram_assembly(chat_id, media_ids)))
+            task_id = await asyncio.to_thread(
+                enqueue_media_task_sync, "assemble",
+                {"media_ids": media_ids}, user_id, chat_id
+            )
+            await telegram_send(chat_id, f"درخواست مونتاژ #{task_id} در صف پایدار ثبت شد. حتی با راه‌اندازی مجدد سرور، درخواست در دیتابیس باقی می‌ماند.")
             return JSONResponse({"ok": True})
         if command_name == "/mux":
             parts = command_text.split()
@@ -1856,8 +2086,12 @@ async def telegram_webhook(request: Request):
             if video_id <= 0 or audio_id <= 0 or (len(parts) == 4 and subtitle_id <= 0):
                 await telegram_send(chat_id, "شناسه‌ها باید عدد مثبت باشند.")
                 return JSONResponse({"ok": True})
-            await telegram_send(chat_id, "درخواست افزودن نریشن ثبت شد؛ پس از پایان نتیجه را همین‌جا می‌فرستم.")
-            keep_background_task(asyncio.create_task(run_telegram_mux(chat_id, video_id, audio_id, subtitle_id)))
+            task_id = await asyncio.to_thread(
+                enqueue_media_task_sync, "mux",
+                {"video_media_id": video_id, "narration_media_id": audio_id, "subtitle_media_id": subtitle_id},
+                user_id, chat_id
+            )
+            await telegram_send(chat_id, f"درخواست نریشن #{task_id} در صف پایدار ثبت شد. نتیجه پس از پردازش همین‌جا ارسال می‌شود.")
             return JSONResponse({"ok": True})
         if command_name == "/scripts":
             with connect_db() as conn:
@@ -2058,6 +2292,8 @@ if __name__ == "__main__":
         Route("/media/complete", media_complete, methods=["POST"]),
     ])
     asyncio.run(register_telegram_webhook())
+    starlette_app.add_event_handler("startup", start_media_worker)
+    starlette_app.add_event_handler("shutdown", stop_media_worker)
     app = MCPAPIKeyMiddleware(starlette_app)
 
 

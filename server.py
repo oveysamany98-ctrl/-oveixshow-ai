@@ -1,8 +1,14 @@
 import asyncio
 import hmac
+import hashlib
 import json
+import re
 import os
 import uuid
+import secrets
+import subprocess
+import tempfile
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -12,6 +18,9 @@ import psycopg
 import uvicorn
 from psycopg.rows import dict_row
 from mcp.server.fastmcp import FastMCP
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, JSONResponse
+from starlette.routing import Route
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -56,6 +65,10 @@ class MCPAPIKeyMiddleware:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        if scope.get("path") == "/telegram/webhook" or scope.get("path", "").startswith("/media/"):
             await self.app(scope, receive, send)
             return
 
@@ -233,6 +246,92 @@ CREATE TABLE IF NOT EXISTS scripts (
 
 CREATE INDEX IF NOT EXISTS scripts_date_idx
     ON scripts (usage_date, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS telegram_owner (
+    singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS telegram_uploads (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    file_id TEXT NOT NULL,
+    file_name TEXT,
+    file_size BIGINT,
+    local_path TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS media_upload_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    object_key TEXT,
+    expected_size BIGINT
+);
+ALTER TABLE media_upload_tokens ADD COLUMN IF NOT EXISTS object_key TEXT;
+ALTER TABLE media_upload_tokens ADD COLUMN IF NOT EXISTS expected_size BIGINT;
+
+CREATE TABLE IF NOT EXISTS media_objects (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    object_key TEXT NOT NULL UNIQUE,
+    file_name TEXT NOT NULL,
+    file_size BIGINT NOT NULL,
+    content_type TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS production_jobs (
+    id BIGSERIAL PRIMARY KEY,
+    media_object_id BIGINT NOT NULL UNIQUE REFERENCES media_objects(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'received'
+        CHECK (status IN ('received','reviewed','ready_for_production','in_production','quality_check','ready_for_delivery','delivered','failed')),
+    brief TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS production_jobs_status_idx
+    ON production_jobs (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS production_job_events (
+    id BIGSERIAL PRIMARY KEY,
+    job_id BIGINT NOT NULL REFERENCES production_jobs(id) ON DELETE CASCADE,
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS media_processing_tasks (
+    id BIGSERIAL PRIMARY KEY,
+    task_type TEXT NOT NULL CHECK (task_type IN ('assemble','mux')),
+    payload JSONB NOT NULL,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued','running','completed','failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 2,
+    result JSONB,
+    error TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    locked_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS media_processing_tasks_queue_idx
+    ON media_processing_tasks (status, created_at)
+    WHERE status IN ('queued','running');
+
 """
 
 
@@ -423,8 +522,7 @@ async def finish_script_run(
                 await cur.execute(
                     """
                     INSERT INTO scripts
-                        (run_id, usage_date, topic, model, script_text, word_count)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                        (run_id, usage_date, topic, model, script_text, word_count)                    VALUES (%s, %s, %s, %s, %s, %s)
                     """,
                     (
                         run_id,
@@ -703,6 +801,17 @@ def production_report() -> dict:
                 )
                 scripts = cur.fetchone()["total"]
 
+                cur.execute(
+                    """
+                    SELECT status, COUNT(*) AS total
+                    FROM production_jobs
+                    GROUP BY status
+                    ORDER BY status
+                    """
+                )
+                job_rows = cur.fetchall()
+                jobs_by_status = {row["status"]: row["total"] for row in job_rows}
+
     except Exception as exc:
         return failure(
             "database_error",
@@ -720,6 +829,8 @@ def production_report() -> dict:
         "gemini_requests_today": usage["requests"],
         "gemini_request_limit": MAX_REQUESTS_PER_DAY,
         "scripts_limit": MAX_SCRIPTS_PER_DAY,
+        "media_jobs_by_status": jobs_by_status,
+        "media_jobs_total": sum(jobs_by_status.values()),
         "note": (
             "Only script research is connected. Video and Shorts production "
             "are not implemented."
@@ -860,16 +971,25 @@ TOPIC:
 AGENT INSTRUCTIONS:
 {instructions}
 
-Write a complete Persian script suitable for a 10-15 minute YouTube video.
-Include:
-1. An engaging opening hook.
-2. A well-structured, fact-aware main script.
-3. A clear conclusion and call to action.
-4. A storyboard with suggested visual scenes.
-5. Sources or verification notes where relevant.
+Create a complete, production-ready Oveixshow package for ONE Persian YouTube long-form video.
 
-Do not invent facts or citations.
-Return the complete script and storyboard in Persian.
+MANDATORY OUTPUT, IN THIS EXACT ORDER:
+1. Topic angle and audience promise.
+2. Research summary: separate verified facts, uncertainty, and interpretation. Never fabricate sources, URLs, quotations, statistics, or claims. If live verification is unavailable, clearly label what needs checking.
+3. Visual continuity sheet: the recurring fictional adult Oveixshow host must retain the approved blonde-haired face and identity; the same creator-room, background arrangement, lighting, camera framing, and blue gaming chair must recur. Choose ONE outfit for this video (wardrobe may vary between videos: feminine top, stylish long-sleeve shirt, sweater, sweatshirt, sporty layer, etc.). Keep that exact outfit unchanged in every host scene in this video. Never change the host's face, hair, identity, room, or chair.
+4. Full Persian spoken script for a 10–15 minute video, with a strong first 5–10 second hook, natural conversational language, meaningful story progression, curiosity loops, concrete examples, and a satisfying payoff. Avoid robotic phrasing, filler, repeated summaries, and generic introductions.
+5. COMPLETE scene-by-scene storyboard covering the entire runtime. For EVERY scene include scene ID, start/end timecode, duration, exact Persian narration/dialogue, visual action, whether the host appears, host expression/action/position and exact host line if present, shot size, camera angle/movement, transition, sound design/music cue, aspect ratio, and continuity notes. Scene durations MUST add up to the target runtime. Do not replace this with a short outline. Put this section between the exact standalone markers [STORYBOARD_BEGIN] and [STORYBOARD_END].
+6. Google Flow prompt package: one standalone, copy-ready English VIDEO prompt for EVERY scene requiring generated footage. Repeat the full relevant character/outfit/set details in every host prompt; do not assume Flow remembers previous generations. State 16:9, intended short clip duration within Flow's available options, camera/action/lighting/composition/style, and no unwanted text, captions, logos, or watermarks. Keep Persian narration and instructions outside the English generation prompt. Do not depend on accurate lip-sync; use separate Persian narration if needed. Put this section between the exact standalone markers [FLOW_PROMPTS_BEGIN] and [FLOW_PROMPTS_END].
+7. Short candidate: choose the strongest self-contained moment from this long video, give exact source timecodes, Persian hook/narration, vertical 9:16 storyboard, and separate 9:16 Flow prompts. State which long-video clips can be reused and which must be regenerated vertically.
+8. Final production checklist: list any facts, assets, or technical items that still need human verification.
+
+QUALITY RULES:
+- The script must sound like a compelling human storyteller, not a generic AI explainer.
+- Use the host to open, bridge selected sections, react where useful, and close; do not force her into every scene.
+- Maintain continuity of the same host identity and room. Wardrobe changes only between separate videos, never within one video.
+- Do not claim a video has been generated, edited, rendered, or exported. This task produces a script, storyboard, and prompts only.
+- Do not invent sources. If a source cannot be verified, mark it clearly as unverified.
+Return the entire package in Persian, except the actual Google Flow generation prompts, which must be clear descriptive English.
 """
 
         payload = {
@@ -912,10 +1032,16 @@ Return the complete script and storyboard in Persian.
             "success",
             script_text=script_text,
         )
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM scripts WHERE run_id=%s", (run_id,))
+                saved_row = cur.fetchone()
+        saved_script_id = saved_row["id"] if saved_row else None
 
         return {
             "success": True,
             "status": "completed",
+            "script_id": saved_script_id,
             "topic": topic,
             "model": model,
             "word_count": len(script_text.split()),
@@ -958,9 +1084,1243 @@ Return the complete script and storyboard in Persian.
         research_busy = False
 
 
+TELEGRAM_API = "https://api.telegram.org"
+
+def telegram_secret(token):
+    return hashlib.sha256(("oveixshow-telegram-webhook:" + token).encode()).hexdigest()
+
+
+def telegram_owner_chat_allowed(chat_type, user_id, chat_id, owner):
+    """Only allow the claimed owner in the same private one-to-one chat."""
+    return bool(
+        chat_type == "private"
+        and owner
+        and int(owner["user_id"]) == int(user_id)
+        and int(owner["chat_id"]) == int(chat_id)
+    )
+
+async def telegram_call(method, payload, timeout=20):
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    if not token:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is not configured.")
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        response = await client.post(TELEGRAM_API + "/bot" + token + "/" + method, json=payload)
+        response.raise_for_status()
+        result = response.json()
+        if not result.get("ok"):
+            raise RuntimeError("Telegram API request failed.")
+        return result.get("result")
+
+async def register_telegram_webhook():
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    if not token:
+        return
+    base_url = (os.environ.get("RENDER_EXTERNAL_URL") or "https://oveixshow-ai.onrender.com").rstrip("/")
+    try:
+        await telegram_call("setWebhook", {
+            "url": base_url + "/telegram/webhook",
+            "secret_token": telegram_secret(token),
+            "allowed_updates": ["message"],
+            "drop_pending_updates": False,
+        })
+    except Exception:
+        # Telegram outages must not prevent the MCP service from starting.
+        return
+
+async def telegram_send(chat_id, message):
+    await telegram_call("sendMessage", {"chat_id": chat_id, "text": message[:4000]})
+
+async def telegram_send_long(chat_id, message):
+    text_value = str(message or "")
+    for offset in range(0, len(text_value), 3500):
+        await telegram_send(chat_id, text_value[offset:offset + 3500])
+
+
+def media_rows_have_same_owner(rows):
+    """Return true only when every media row belongs to one Telegram owner/chat."""
+    rows = list(rows)
+    if not rows:
+        return False
+    first_owner = (rows[0]["user_id"], rows[0]["chat_id"])
+    return all((row["user_id"], row["chat_id"]) == first_owner for row in rows)
+
+
+def b2_storage_client():
+    endpoint = (os.environ.get("B2_ENDPOINT_URL") or "").strip().rstrip("/")
+    access = (os.environ.get("B2_KEY_ID") or "").strip()
+    secret = (os.environ.get("B2_APPLICATION_KEY") or "").strip()
+    bucket = (os.environ.get("B2_BUCKET_NAME") or "").strip()
+    if not all((endpoint, access, secret, bucket)):
+        raise RuntimeError("Backblaze B2 storage is not configured.")
+    if not endpoint.startswith("https://"):
+        raise RuntimeError("B2_ENDPOINT_URL must be an HTTPS S3 endpoint.")
+    import re
+    match = re.search(r"s3\.([a-z0-9-]+)\.backblazeb2\.com$", endpoint.removeprefix("https://"))
+    if not match:
+        raise RuntimeError("B2_ENDPOINT_URL must match https://s3.<region>.backblazeb2.com.")
+    import boto3
+    client = boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=access,
+        aws_secret_access_key=secret,
+        region_name=match.group(1),
+    )
+    return client, bucket
+
+
+def issue_media_upload_link(user_id, chat_id):
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO media_upload_tokens
+                   (token_hash, user_id, chat_id, expires_at)
+                   VALUES (%s, %s, %s, NOW() + INTERVAL '30 minutes')""",
+                (token_hash, user_id, chat_id),
+            )
+    base = (os.environ.get("RENDER_EXTERNAL_URL") or "https://oveixshow-ai.onrender.com").rstrip("/")
+    return base + "/media/upload/" + raw_token
+
+
+async def media_upload_page(request: Request):
+    token = request.path_params["token"]
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT 1 FROM media_upload_tokens
+                   WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()""",
+                (token_hash,),
+            )
+            valid = cur.fetchone()
+    if not valid:
+        return HTMLResponse("این لینک منقضی یا قبلاً استفاده شده است.", status_code=410)
+    page = r"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>آپلود Oveixshow</title>
+<style>body{font-family:sans-serif;max-width:560px;margin:40px auto;padding:18px;background:#111;color:#eee}
+main{background:#222;padding:22px;border-radius:16px}input,button{width:100%;padding:14px;margin:12px 0;box-sizing:border-box}
+button{background:#e5b52b;border:0;border-radius:9px;font-weight:bold}progress{width:100%}small{color:#bbb}</style>
+<main><h2>ارسال فایل به Oveixshow 🎬</h2><p>ویدیو، فایل نریشن یا زیرنویس SRT را از گوشی انتخاب کن.</p>
+<input id="file" type="file" accept="video/*,audio/*,.srt,.mp4,.mov,.mkv,.mp3,.wav,.m4a,.aac">
+<button id="send">شروع آپلود</button><progress id="progress" value="0" max="100"></progress><p id="status">حداکثر حجم هر فایل: ۲ گیگابایت.</p>
+<small>لینک یک‌بارمصرف است و پس از ۳۰ دقیقه منقضی می‌شود.</small></main>
+<script>
+const token=location.pathname.split('/').pop(), fileInput=document.getElementById('file');
+document.getElementById('send').onclick=async()=>{
+ const f=fileInput.files[0], status=document.getElementById('status'), bar=document.getElementById('progress');
+ if(!f){status.textContent='ابتدا فایل را انتخاب کن.';return}
+ if(f.size>2*1024*1024*1024){status.textContent='حجم فایل بیشتر از ۲ گیگابایت است.';return}
+ const type=f.type||'application/octet-stream';
+ try{
+  status.textContent='در حال آماده‌سازی آپلود...';
+  const p=await fetch('/media/presign',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,name:f.name,size:f.size,content_type:type})});
+  const d=await p.json(); if(!p.ok)throw new Error(d.error||'خطا در آماده‌سازی');
+  status.textContent='در حال ارسال فایل...';
+  await new Promise((resolve,reject)=>{
+   const xhr=new XMLHttpRequest();
+   xhr.open('PUT',d.upload_url);
+   xhr.setRequestHeader('Content-Type',type);
+   xhr.upload.onprogress=(event)=>{
+    if(event.lengthComputable){
+     const percent=Math.round((event.loaded/event.total)*100);
+     bar.value=percent;
+     status.textContent='در حال ارسال فایل... '+percent+'٪';
+    }
+   };
+   xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(new Error('ذخیره فایل در فضای ابری ناموفق بود؛ تنظیم CORS سطل B2 را بررسی کن.'));
+   xhr.onerror=()=>reject(new Error('ارتباط هنگام آپلود قطع شد؛ لینک تازه از ربات بگیر و دوباره تلاش کن.'));
+   xhr.onabort=()=>reject(new Error('آپلود لغو شد.'));
+   xhr.send(f);
+  });
+  const done=await fetch('/media/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,key:d.key,name:f.name,size:f.size,content_type:type})});
+  const result=await done.json(); if(!done.ok)throw new Error(result.error||'ثبت فایل ناموفق بود');
+  bar.value=100;status.textContent='فایل با موفقیت دریافت شد. می‌توانی به تلگرام برگردی. ✅';
+ }catch(e){status.textContent=e.message}
+};
+</script></html>"""
+    return HTMLResponse(page)
+
+
+async def media_presign(request: Request):
+    try:
+        data = await request.json()
+        token = str(data.get("token") or "")
+        name = Path(str(data.get("name") or "video.mp4")).name[:180]
+        size = int(data.get("size") or 0)
+        content_type = str(data.get("content_type") or "application/octet-stream")[:120]
+        if not token or size <= 0 or size > 2 * 1024 * 1024 * 1024:
+            return JSONResponse({"error": "لینک یا اندازه فایل معتبر نیست؛ سقف ۲ گیگابایت است."}, status_code=400)
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        client, bucket = b2_storage_client()
+        key = "incoming/" + uuid.uuid4().hex + Path(name).suffix[:12]
+        url = client.generate_presigned_url(
+            "put_object",
+            Params={"Bucket": bucket, "Key": key, "ContentType": content_type},
+            ExpiresIn=900,
+        )
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT user_id, chat_id, object_key
+                       FROM media_upload_tokens
+                       WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()
+                       FOR UPDATE""",
+                    (token_hash,),
+                )
+                owner = cur.fetchone()
+                if not owner:
+                    return JSONResponse({"error": "لینک آپلود نامعتبر یا منقضی است."}, status_code=401)
+                if owner["object_key"]:
+                    return JSONResponse({"error": "برای این لینک قبلاً آپلود آغاز شده است؛ لینک تازه از ربات بگیر."}, status_code=409)
+                cur.execute(
+                    """UPDATE media_upload_tokens
+                       SET object_key=%s, expected_size=%s
+                       WHERE token_hash=%s""",
+                    (key, size, token_hash),
+                )
+        return JSONResponse({"upload_url": url, "key": key})
+    except Exception:
+        return JSONResponse({"error": "آماده‌سازی آپلود انجام نشد؛ تنظیمات فضای B2 را بررسی کن."}, status_code=503)
+
+
+async def media_complete(request: Request):
+    try:
+        data = await request.json()
+        token = str(data.get("token") or "")
+        key = str(data.get("key") or "")
+        name = Path(str(data.get("name") or "video.mp4")).name[:180]
+        size = int(data.get("size") or 0)
+        content_type = str(data.get("content_type") or "application/octet-stream")[:120]
+        if not token or not key.startswith("incoming/") or size <= 0 or size > 2 * 1024 * 1024 * 1024:
+            return JSONResponse({"error": "اطلاعات فایل معتبر نیست."}, status_code=400)
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT user_id, chat_id, object_key, expected_size
+                       FROM media_upload_tokens
+                       WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()
+                       FOR UPDATE""",
+                    (token_hash,),
+                )
+                owner = cur.fetchone()
+                if not owner or owner["object_key"] != key or owner["expected_size"] != size:
+                    return JSONResponse({"error": "مجوز آپلود نامعتبر یا منقضی است."}, status_code=401)
+                client, bucket = b2_storage_client()
+                head = client.head_object(Bucket=bucket, Key=key)
+                actual_size = int(head.get("ContentLength") or 0)
+                if actual_size != size or actual_size <= 0 or actual_size > 2 * 1024 * 1024 * 1024:
+                    return JSONResponse({"error": "اندازه فایل تأیید نشد."}, status_code=400)
+                cur.execute(
+                    """INSERT INTO media_objects
+                       (user_id, chat_id, object_key, file_name, file_size, content_type)
+                       VALUES (%s,%s,%s,%s,%s,%s)
+                       RETURNING id""",
+                    (owner["user_id"], owner["chat_id"], key, name, size, content_type),
+                )
+                media_row = cur.fetchone()
+                cur.execute(
+                    "INSERT INTO production_jobs (media_object_id) VALUES (%s) ON CONFLICT (media_object_id) DO NOTHING",
+                    (media_row["id"],),
+                )
+                cur.execute(
+                    "UPDATE media_upload_tokens SET used_at=NOW() WHERE token_hash=%s",
+                    (token_hash,),
+                )
+        try:
+            await telegram_send(
+                owner["chat_id"],
+                "فایل با موفقیت دریافت و در فضای ابری ثبت شد. 🎬\n"
+                + f"نام: {name}\nحجم: {size // (1024 * 1024)} مگابایت\n"
+                + "مرحله بعد: بررسی و آماده‌سازی برای خط تولید محتوا.",
+            )
+        except Exception:
+            # Storage completion must remain successful even if Telegram is temporarily unavailable.
+            pass
+        return JSONResponse({"success": True, "message": "فایل در فضای ذخیره‌سازی پایدار ثبت شد."})
+    except Exception:
+        return JSONResponse({"error": "تأیید فایل انجام نشد؛ فایل یا اتصال فضای B2 را بررسی کن."}, status_code=503)
+
+
+@mcp.tool()
+def list_incoming_media(limit: int = 20) -> dict:
+    """List privately uploaded source media and return short-lived download URLs."""
+
+    limit = max(1, min(int(limit), 50))
+    try:
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT id, file_name, file_size, content_type, object_key, created_at
+                       FROM media_objects
+                       ORDER BY created_at DESC
+                       LIMIT %s""",
+                    (limit,),
+                )
+                rows = cur.fetchall()
+        storage, bucket = b2_storage_client()
+        media = []
+        for row in rows:
+            item = dict(row)
+            item["download_url"] = storage.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": bucket, "Key": item["object_key"]},
+                ExpiresIn=900,
+            )
+            item["download_url_expires_in_seconds"] = 900
+            media.append(item)
+        return {"success": True, "count": len(media), "media": media}
+    except Exception:
+        return failure(
+            "media_storage_error",
+            "Could not list incoming media or create private download links. Check B2 configuration.",
+        )
+
+
+
+@mcp.tool()
+def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixshow_rough_cut.mp4", width: int = 1920, height: int = 1080) -> dict:
+    """Create a silent MP4 rough cut by concatenating uploaded video clips in the supplied order.
+
+    This is a visual assembly step only: it does not create narration, subtitles, music,
+    Shorts, or a finished publish-ready video. Requires configured private Backblaze B2 storage.
+    """
+    try:
+        ids = [int(value) for value in media_ids]
+        if not ids or len(ids) > 40 or any(value <= 0 for value in ids):
+            return failure("invalid_media_ids", "Provide between 1 and 40 valid media IDs in the required scene order.")
+        width = int(width)
+        height = int(height)
+        if width < 320 or height < 320 or width > 1920 or height > 1920 or width % 2 or height % 2:
+            return failure("invalid_dimensions", "Output dimensions must be even numbers between 320 and 1920.")
+        safe_name = Path(str(output_name)).name[:100]
+        if not safe_name.lower().endswith(".mp4"):
+            safe_name += ".mp4"
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, user_id, chat_id, object_key, file_name, content_type FROM media_objects WHERE id = ANY(%s)",
+                    (ids,),
+                )
+                rows = {int(row["id"]): row for row in cur.fetchall()}
+        if any(media_id not in rows for media_id in ids):
+            return failure("media_not_found", "One or more media IDs were not found in the media library.")
+        ordered = [rows[media_id] for media_id in ids]
+        if not media_rows_have_same_owner(ordered):
+            return failure("owner_mismatch", "All source clips must belong to the same Telegram owner and private chat.")
+        if any(not str(row["content_type"] or "").startswith("video/") for row in ordered):
+            return failure("unsupported_media", "Every selected source must be a video file.")
+        storage, bucket = b2_storage_client()
+        try:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return failure("ffmpeg_unavailable", "The bundled FFmpeg executable is unavailable in this deployment.")
+        with tempfile.TemporaryDirectory(prefix="oveixshow-") as workdir:
+            work = Path(workdir)
+            local_inputs = []
+            for index, row in enumerate(ordered):
+                local_path = work / f"scene_{index:03d}.mp4"
+                storage.download_file(bucket, row["object_key"], str(local_path))
+                if not local_path.exists() or local_path.stat().st_size == 0:
+                    return failure("download_failed", f"Could not download source clip #{row['id']} from private storage.")
+                local_inputs.append(local_path)
+            output_path = work / "rough_cut.mp4"
+            command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error"]
+            for path in local_inputs:
+                command.extend(["-i", str(path)])
+            filters = []
+            labels = []
+            for index in range(len(local_inputs)):
+                label = f"v{index}"
+                filters.append(
+                    f"[{index}:v:0]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[{label}]"
+                )
+                labels.append(f"[{label}]")
+            filters.append("".join(labels) + f"concat=n={len(local_inputs)}:v=1:a=0[outv]")
+            command.extend([
+                "-filter_complex", ";".join(filters),
+                "-map", "[outv]", "-an", "-c:v", "libx264",
+                "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
+                str(output_path),
+            ])
+            try:
+                completed = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
+            except subprocess.TimeoutExpired:
+                return failure("assembly_timeout", "Video assembly exceeded the 15-minute processing limit.")
+            if completed.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+                detail = (completed.stderr or "FFmpeg failed.")[-1200:]
+                return failure("assembly_failed", "FFmpeg could not assemble the selected clips.", detail=detail)
+            object_key = "outputs/" + uuid.uuid4().hex + ".mp4"
+            storage.upload_file(
+                str(output_path), bucket, object_key,
+                ExtraArgs={"ContentType": "video/mp4"},
+            )
+            file_size = output_path.stat().st_size
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT user_id, chat_id FROM media_objects
+                           WHERE id=%s""",
+                        (ids[0],),
+                    )
+                    owner = cur.fetchone()
+                    if owner is None:
+                        raise RuntimeError("Source media owner record disappeared during assembly.")
+                    cur.execute(
+                        """INSERT INTO media_objects
+                           (user_id, chat_id, object_key, file_name, file_size, content_type)
+                           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        (
+                            owner["user_id"], owner["chat_id"],
+                            object_key, safe_name, file_size, "video/mp4",
+                        ),
+                    )
+                    output_row = cur.fetchone()
+                    cur.execute(
+                        "INSERT INTO production_jobs (media_object_id, brief, notes) VALUES (%s,%s,%s) RETURNING id",
+                        (
+                            output_row["id"],
+                            "Silent visual rough cut",
+                            "Automatically assembled from media IDs: " + ",".join(str(value) for value in ids),
+                        ),
+                    )
+                    job = cur.fetchone()
+        return {
+            "success": True,
+            "output_media_id": output_row["id"],
+            "production_job_id": job["id"],
+            "file_name": safe_name,
+            "file_size": file_size,
+            "source_media_ids_in_order": ids,
+            "resolution": f"{width}x{height}",
+            "frame_rate": 30,
+            "audio": "none",
+            "status": "received",
+            "note": "This is a silent visual rough cut, not a finished or publish-ready video. Add narration, subtitles, and licensed music, then perform quality checks.",
+        }
+    except Exception as exc:
+        return failure("assembly_error", "Video assembly failed. Check B2 configuration and source files.", detail=str(exc)[:300])
+
+
+@mcp.tool()
+def mux_narration_and_subtitles(
+    video_media_id: int,
+    narration_media_id: int,
+    subtitle_media_id: int = 0,
+    output_name: str = "oveixshow_narrated.mp4",
+) -> dict:
+    """Add a narration track and optional selectable SRT subtitles to an assembled MP4.
+
+    This does not add background music. Subtitle text remains a selectable MP4 track;
+    it is not burned into the picture. Use only narration and subtitle files belonging
+    to the same media owner as the source video.
+    """
+    try:
+        video_id = int(video_media_id)
+        audio_id = int(narration_media_id)
+        subtitle_id = int(subtitle_media_id or 0)
+        if video_id <= 0 or audio_id <= 0 or subtitle_id < 0:
+            return failure("invalid_media_ids", "Provide valid video and narration media IDs.")
+        safe_name = Path(str(output_name)).name[:100]
+        if not safe_name.lower().endswith(".mp4"):
+            safe_name += ".mp4"
+        wanted = [video_id, audio_id] + ([subtitle_id] if subtitle_id else [])
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT id, user_id, chat_id, object_key, file_name, content_type
+                       FROM media_objects WHERE id = ANY(%s)""",
+                    (wanted,),
+                )
+                rows = {int(row["id"]): row for row in cur.fetchall()}
+        if any(item not in rows for item in wanted):
+            return failure("media_not_found", "One or more selected media IDs were not found.")
+        video = rows[video_id]
+        narration = rows[audio_id]
+        if not str(video["content_type"] or "").startswith("video/"):
+            return failure("unsupported_video", "The selected source must be a video file.")
+        if not str(narration["content_type"] or "").startswith("audio/"):
+            return failure("unsupported_narration", "Narration must be an audio file.")
+        if subtitle_id:
+            subtitle = rows[subtitle_id]
+            subtitle_type = str(subtitle["content_type"] or "").lower()
+            subtitle_name = str(subtitle["file_name"] or "").lower()
+            if not (
+                subtitle_type.startswith("text/")
+                or subtitle_type in {"application/x-subrip", "application/srt"}
+                or subtitle_name.endswith(".srt")
+            ):
+                return failure("unsupported_subtitles", "Subtitles must be a plain-text SRT file.")
+        if not media_rows_have_same_owner(rows.values()):
+            return failure("owner_mismatch", "All source files must belong to the same Telegram owner and private chat.")
+        storage, bucket = b2_storage_client()
+        try:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return failure("ffmpeg_unavailable", "The bundled FFmpeg executable is unavailable.")
+        with tempfile.TemporaryDirectory(prefix="oveixshow-mux-") as workdir:
+            work = Path(workdir)
+            video_path = work / "source_video.mp4"
+            audio_path = work / "narration_audio"
+            subtitle_path = work / "captions.srt" if subtitle_id else None
+            output_path = work / "narrated_output.mp4"
+            storage.download_file(bucket, video["object_key"], str(video_path))
+            storage.download_file(bucket, narration["object_key"], str(audio_path))
+            if subtitle_id:
+                storage.download_file(bucket, rows[subtitle_id]["object_key"], str(subtitle_path))
+            for path in [video_path, audio_path] + ([subtitle_path] if subtitle_path else []):
+                if not path.exists() or path.stat().st_size == 0:
+                    return failure("download_failed", "A selected source file could not be downloaded.")
+            def duration_seconds(path):
+                probe = subprocess.run(
+                    [ffmpeg, "-hide_banner", "-i", str(path)],
+                    capture_output=True, text=True, timeout=60, check=False,
+                )
+                match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", probe.stderr or "")
+                if not match:
+                    return None
+                hours, minutes, seconds = match.groups()
+                return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+            video_duration = duration_seconds(video_path)
+            audio_duration = duration_seconds(audio_path)
+            if video_duration is None or audio_duration is None:
+                return failure("duration_probe_failed", "FFmpeg could not read the video or narration duration.")
+            if audio_duration < video_duration - 0.25:
+                return failure(
+                    "narration_too_short",
+                    "Narration is more than 0.25 seconds shorter than the video. Extend narration or shorten the video before muxing.",
+                    video_duration_seconds=round(video_duration, 2),
+                    narration_duration_seconds=round(audio_duration, 2),
+                )
+            command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path), "-i", str(audio_path)]
+            if subtitle_path:
+                command.extend(["-i", str(subtitle_path)])
+            command.extend(["-map", "0:v:0", "-map", "1:a:0"])
+            if subtitle_path:
+                command.extend(["-map", "2:0"])
+            command.extend([
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                "-t", f"{video_duration:.3f}",
+            ])
+            if subtitle_path:
+                command.extend(["-c:s", "mov_text"])
+            else:
+                command.append("-sn")
+            command.extend(["-movflags", "+faststart", str(output_path)])
+            try:
+                completed = subprocess.run(command, capture_output=True, text=True, timeout=600, check=False)
+            except subprocess.TimeoutExpired:
+                return failure("mux_timeout", "Narration and subtitle processing exceeded the 10-minute limit.")
+            if completed.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+                return failure("mux_failed", "FFmpeg could not combine narration and subtitles.", detail=(completed.stderr or "")[-1200:])
+            object_key = "outputs/" + uuid.uuid4().hex + ".mp4"
+            storage.upload_file(str(output_path), bucket, object_key, ExtraArgs={"ContentType": "video/mp4"})
+            file_size = output_path.stat().st_size
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """INSERT INTO media_objects
+                           (user_id, chat_id, object_key, file_name, file_size, content_type)
+                           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        (video["user_id"], video["chat_id"], object_key, safe_name, file_size, "video/mp4"),
+                    )
+                    output_row = cur.fetchone()
+                    cur.execute(
+                        """INSERT INTO production_jobs (media_object_id, brief, notes)
+                           VALUES (%s,%s,%s) RETURNING id""",
+                        (
+                            output_row["id"],
+                            "Narrated MP4 with selectable subtitles" if subtitle_id else "Narrated MP4",
+                            f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; no background music added.",
+                        ),
+                    )
+                    job = cur.fetchone()
+        return {
+            "success": True,
+            "output_media_id": output_row["id"],
+            "production_job_id": job["id"],
+            "file_name": safe_name,
+            "file_size": file_size,
+            "source_video_id": video_id,
+            "narration_media_id": audio_id,
+            "subtitle_media_id": subtitle_id or None,
+            "video_duration_seconds": round(video_duration, 2),
+            "narration_duration_seconds": round(audio_duration, 2),
+            "audio": "narration_only",
+            "subtitles": "selectable_mp4_track" if subtitle_id else "none",
+            "background_music": "not_added",
+            "status": "received",
+            "note": "Subtitles are selectable, not burned into the picture. This is not yet a final publish-ready export; review synchronization and playback.",
+        }
+    except Exception as exc:
+        return failure("mux_error", "Could not add narration and subtitles. Check B2 configuration and source files.", detail=str(exc)[:300])
+
+
+@mcp.tool()
+def list_production_jobs(limit: int = 20, status: str = "") -> dict:
+    """List the media intake queue and current production stage."""
+
+    limit = max(1, min(int(limit), 50))
+    allowed = {
+        "received", "reviewed", "ready_for_production", "in_production",
+        "quality_check", "ready_for_delivery", "delivered", "failed",
+    }
+    status = (status or "").strip()
+    if status and status not in allowed:
+        return failure("invalid_status", "Unknown production status.")
+    try:
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                if status:
+                    cur.execute(
+                        """SELECT j.id, j.status, j.brief, j.notes, j.created_at, j.updated_at,
+                                  m.id AS media_id, m.file_name, m.file_size, m.content_type
+                           FROM production_jobs j
+                           JOIN media_objects m ON m.id=j.media_object_id
+                           WHERE j.status=%s ORDER BY j.created_at DESC LIMIT %s""",
+                        (status, limit),
+                    )
+                else:
+                    cur.execute(
+                        """SELECT j.id, j.status, j.brief, j.notes, j.created_at, j.updated_at,
+                                  m.id AS media_id, m.file_name, m.file_size, m.content_type
+                           FROM production_jobs j
+                           JOIN media_objects m ON m.id=j.media_object_id
+                           ORDER BY j.created_at DESC LIMIT %s""",
+                        (limit,),
+                    )
+                rows = cur.fetchall()
+        return {"success": True, "count": len(rows), "jobs": rows}
+    except Exception as exc:
+        return failure("database_error", "Could not read production queue.", detail=str(exc)[:200])
+
+
+@mcp.tool()
+def update_production_job(job_id: int, status: str, note: str = "", brief: str = "") -> dict:
+    """Advance one media job through the controlled production lifecycle."""
+
+    transitions = {
+        "received": {"reviewed", "failed"},
+        "reviewed": {"ready_for_production", "failed"},
+        "ready_for_production": {"in_production", "failed"},
+        "in_production": {"quality_check", "failed"},
+        "quality_check": {"in_production", "ready_for_delivery", "failed"},
+        "ready_for_delivery": {"delivered", "failed"},
+        "delivered": set(),
+        "failed": {"reviewed"},
+    }
+    if status not in transitions:
+        return failure("invalid_status", "Unknown production status.")
+    note = (note or "").strip()[:2000]
+    brief = (brief or "").strip()[:4000]
+    try:
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT status FROM production_jobs WHERE id=%s FOR UPDATE", (int(job_id),))
+                row = cur.fetchone()
+                if row is None:
+                    return failure("not_found", "Production job was not found.")
+                previous = row["status"]
+                if status != previous and status not in transitions.get(previous, set()):
+                    return failure("invalid_transition", f"Cannot move a job from {previous} to {status}.")
+                cur.execute(
+                    """UPDATE production_jobs
+                       SET status=%s,
+                           brief=CASE WHEN %s <> '' THEN %s ELSE brief END,
+                           notes=CASE WHEN %s <> '' THEN %s ELSE notes END,
+                           updated_at=NOW()
+                       WHERE id=%s""",
+                    (status, brief, brief, note, note, int(job_id)),
+                )
+                if status != previous or note:
+                    cur.execute(
+                        """INSERT INTO production_job_events (job_id, from_status, to_status, note)
+                           VALUES (%s,%s,%s,%s)""",
+                        (int(job_id), previous, status, note or None),
+                    )
+        return {"success": True, "job_id": int(job_id), "previous_status": previous, "status": status}
+    except Exception as exc:
+        return failure("database_error", "Could not update production job.", detail=str(exc)[:200])
+
+
+media_worker_task = None
+
+
+def enqueue_media_task_sync(task_type, payload, user_id, chat_id):
+    if task_type not in {"assemble", "mux"}:
+        raise ValueError("Unsupported media task type.")
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO media_processing_tasks
+                   (task_type, payload, user_id, chat_id)
+                   VALUES (%s, %s::jsonb, %s, %s)
+                   RETURNING id""",
+                (task_type, json.dumps(payload), int(user_id), int(chat_id)),
+            )
+            row = cur.fetchone()
+    return int(row["id"])
+
+
+def claim_media_task_sync():
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """WITH candidate AS (
+                       SELECT id FROM media_processing_tasks
+                       WHERE status = 'queued'
+                         AND attempts < max_attempts
+                       ORDER BY created_at
+                       FOR UPDATE SKIP LOCKED
+                       LIMIT 1
+                   )
+                   UPDATE media_processing_tasks AS task
+                   SET status = 'running',
+                       attempts = attempts + 1,
+                       started_at = NOW(),
+                       locked_at = NOW(),
+                       updated_at = NOW()
+                   FROM candidate
+                   WHERE task.id = candidate.id
+                   RETURNING task.id, task.task_type, task.payload,
+                             task.user_id, task.chat_id, task.attempts,
+                             task.max_attempts""",
+            )
+            return cur.fetchone()
+
+
+def finish_media_task_sync(task_id, status, result=None, error=None):
+    if status not in {"completed", "queued", "failed"}:
+        raise ValueError("Invalid media task completion status.")
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE media_processing_tasks
+                   SET status=%s, result=%s::jsonb, error=%s,
+                       updated_at=NOW(),
+                       finished_at=CASE WHEN %s IN ('completed','failed') THEN NOW() ELSE NULL END,
+                       locked_at=NULL
+                   WHERE id=%s""",
+                (
+                    status,
+                    json.dumps(result, ensure_ascii=False) if result is not None else None,
+                    str(error)[:1500] if error else None,
+                    status,
+                    int(task_id),
+                ),
+            )
+
+
+def recover_stale_media_tasks_sync():
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE media_processing_tasks
+                   SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
+                       error = 'Worker restarted while task was running; task recovered on startup.',
+                       updated_at = NOW(),
+                       finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW() END,
+                       locked_at = NULL
+                   WHERE status = 'running'
+                     AND locked_at < NOW() - INTERVAL '60 minutes'"""
+            )
+            return cur.rowcount
+
+
+async def notify_media_task(chat_id, message):
+    try:
+        await telegram_send(chat_id, message)
+    except Exception as exc:
+        print(f"Telegram notification failed: {str(exc)[:300]}", flush=True)
+
+
+async def process_media_task(task):
+    task_id = int(task["id"])
+    task_type = task["task_type"]
+    payload = task["payload"]
+    if isinstance(payload, str):
+        payload = json.loads(payload)
+    try:
+        if task_type == "assemble":
+            result = await asyncio.to_thread(
+                assemble_video_from_media,
+                payload["media_ids"],
+                payload.get("output_name", "oveixshow_rough_cut.mp4"),
+                payload.get("width", 1920),
+                payload.get("height", 1080),
+            )
+        elif task_type == "mux":
+            result = await asyncio.to_thread(
+                mux_narration_and_subtitles,
+                payload["video_media_id"],
+                payload["narration_media_id"],
+                payload.get("subtitle_media_id", 0),
+                payload.get("output_name", "oveixshow_narrated.mp4"),
+            )
+        else:
+            raise ValueError("Unknown media task type.")
+        if result.get("success"):
+            await asyncio.to_thread(finish_media_task_sync, task_id, "completed", result, None)
+            if task_type == "assemble":
+                message = (
+                    f"مونتاژ درخواست #{task_id} تمام شد.\n"
+                    f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
+                    f"شناسه پرونده: {result.get('production_job_id')}\n"
+                    "فایل خروجی بی‌صداست؛ برای افزودن نریشن از /mux استفاده کن."
+                )
+            else:
+                message = (
+                    f"پردازش درخواست #{task_id} تمام شد.\n"
+                    f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
+                    f"شناسه پرونده: {result.get('production_job_id')}\n"
+                    "نریشن اضافه شده؛ زیرنویس در صورت ارسال به شکل ترک قابل انتخاب است. موسیقی اضافه نشده."
+                )
+            await notify_media_task(task["chat_id"], message)
+        else:
+            error = str(result.get("message") or result.get("error") or result.get("status") or "Media processing failed.")
+            if int(task["attempts"]) < int(task["max_attempts"]):
+                await asyncio.to_thread(finish_media_task_sync, task_id, "queued", result, error)
+                await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد؛ یک بار دیگر در صف قرار گرفت.")
+            else:
+                await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
+                await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد: {error[:700]}")
+    except Exception as exc:
+        error = str(exc)[:1500]
+        if int(task["attempts"]) < int(task["max_attempts"]):
+            await asyncio.to_thread(finish_media_task_sync, task_id, "queued", None, error)
+            await notify_media_task(task["chat_id"], f"خطا در درخواست #{task_id}؛ یک بار دیگر تلاش می‌کنم.")
+        else:
+            await asyncio.to_thread(finish_media_task_sync, task_id, "failed", None, error)
+            await notify_media_task(task["chat_id"], f"درخواست #{task_id} پس از تلاش مجدد ناموفق ماند: {error[:700]}")
+
+
+async def media_worker_loop():
+    last_recovery = 0.0
+    while True:
+        try:
+            loop = asyncio.get_running_loop()
+            if loop.time() - last_recovery >= 60:
+                await asyncio.to_thread(recover_stale_media_tasks_sync)
+                last_recovery = loop.time()
+            task = await asyncio.to_thread(claim_media_task_sync)
+            if task:
+                await process_media_task(task)
+            else:
+                await asyncio.sleep(3)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print(f"Media worker error: {str(exc)[:500]}", flush=True)
+            await asyncio.sleep(5)
+
+
+async def start_media_worker():
+    global media_worker_task
+    await asyncio.to_thread(ensure_schema_sync)
+    await asyncio.to_thread(recover_stale_media_tasks_sync)
+    if media_worker_task is None or media_worker_task.done():
+        media_worker_task = asyncio.create_task(media_worker_loop())
+
+
+async def stop_media_worker():
+    global media_worker_task
+    if media_worker_task is not None:
+        media_worker_task.cancel()
+        try:
+            await media_worker_task
+        except asyncio.CancelledError:
+            pass
+        media_worker_task = None
+
+
+
+async def telegram_webhook(request: Request):
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    if not token:
+        return JSONResponse({"ok": False}, status_code=503)
+    supplied = request.headers.get("x-telegram-bot-api-secret-token", "")
+    if not hmac.compare_digest(supplied, telegram_secret(token)):
+        return JSONResponse({"ok": False}, status_code=401)
+    try:
+        update = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False}, status_code=400)
+    message = update.get("message") or {}
+    sender = message.get("from") or {}
+    chat = message.get("chat") or {}
+    user_id, chat_id = sender.get("id"), chat.get("id")
+    if not user_id or not chat_id:
+        return JSONResponse({"ok": True})
+    # Never process commands or send private production data in groups/channels.
+    if chat.get("type") != "private":
+        return JSONResponse({"ok": True})
+    try:
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton = TRUE")
+                owner = cur.fetchone()
+                if owner is None and (message.get("text") or "").split()[:1] == ["/start"]:
+                    cur.execute("INSERT INTO telegram_owner (singleton, user_id, chat_id) VALUES (TRUE, %s, %s) ON CONFLICT (singleton) DO NOTHING", (user_id, chat_id))
+                    cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton = TRUE")
+                    owner = cur.fetchone()
+        if not telegram_owner_chat_allowed(chat.get("type"), user_id, chat_id, owner):
+            await telegram_send(chat_id, "این ربات خصوصی است و دسترسی شما تأیید نشده است.")
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/start"):
+            await telegram_send(chat_id, "سلام! ربات Oveixshow متصل است. برای دریافت فایل حجیم دستور /upload را بفرست.")
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/upload"):
+            link = issue_media_upload_link(user_id, chat_id)
+            await telegram_send(chat_id, "لینک امن و یک‌بارمصرف آپلود (اعتبار ۳۰ دقیقه):\n" + link)
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/help"):
+            await telegram_send(
+                chat_id,
+                "دستورهای ربات Oveixshow:\n"
+                "/upload — دریافت لینک امن برای فایل‌های حجیم\n"
+                "/status — وضعیت صف تولید\n"
+                "/jobs — پنج پرونده اخیر\n"
+                "/report — گزارش روزانه تولید و مصرف API\n"
+                "/create موضوع — ساخت اسکریپت و پرامپت‌های Google Flow (با مصرف سهمیه Gemini)\n"
+                "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
+                "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
+                "/storyboard شناسه — دریافت فقط استوری‌بورد کامل\n"
+                "/flow شناسه — دریافت فقط پرامپت‌های آماده Google Flow\n"
+                "/media — فهرست فایل‌ها و شناسه‌های ذخیره‌شده\n"
+                "/queue — وضعیت ۲۰ درخواست آخر پردازش\n"
+                "/assemble شناسه‌ها — مونتاژ کلیپ‌ها به ترتیب شناسه‌ها، مثال: /assemble 12,13,14\n"
+                "/mux شناسه_ویدیو شناسه_نریشن [شناسه_SRT] — افزودن نریشن و زیرنویس\n"
+                "/help — راهنما\n"
+                "فایل ویدیو را هم می‌توانی مستقیم ارسال کنی.",
+            )
+            return JSONResponse({"ok": True})
+        command_text = (message.get("text") or "").strip()
+        command_name = command_text.split(maxsplit=1)[0] if command_text else ""
+        if command_name == "/create":
+            parts = command_text.split(maxsplit=1)
+            if len(parts) != 2 or not parts[1].strip():
+                await telegram_send(chat_id, "موضوع را این‌طور بفرست: /create داستان عجیب یک کشف علمی")
+                return JSONResponse({"ok": True})
+            await telegram_send(chat_id, "درخواست ساخت اسکریپت ثبت شد. این کار از سهمیه روزانه Gemini استفاده می‌کند؛ لطفاً منتظر بمان.")
+            result = await researcher(parts[1].strip())
+            if result.get("success"):
+                script_id = result.get("script_id")
+                await telegram_send(
+                    chat_id,
+                    f"اسکریپت و بسته پرامپت‌ها ذخیره شد. شناسه: {script_id}\nبرای دریافت فهرست: /scripts\nبرای دریافت کامل: /script {script_id}",
+                )
+            else:
+                await telegram_send(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+            return JSONResponse({"ok": True})
+        if command_name == "/queue":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, task_type, status, attempts, created_at, error
+                           FROM media_processing_tasks
+                           WHERE user_id=%s AND chat_id=%s
+                           ORDER BY created_at DESC LIMIT 20""",
+                        (user_id, chat_id),
+                    )
+                    task_rows = cur.fetchall()
+            if not task_rows:
+                await telegram_send(chat_id, "درخواست پردازشی ثبت نشده است.")
+            else:
+                labels = {"queued": "در صف", "running": "در حال پردازش", "completed": "تمام‌شده", "failed": "ناموفق"}
+                lines = [
+                    f"#{row['id']} — {row['task_type']} — {labels.get(row['status'], row['status'])} — تلاش {row['attempts']}"
+                    + (f" — {row['error'][:120]}" if row["status"] == "failed" and row["error"] else "")
+                    for row in task_rows
+                ]
+                await telegram_send_long(chat_id, "آخرین درخواست‌های پردازش:\n" + "\n".join(lines))
+            return JSONResponse({"ok": True})
+        if command_name == "/media":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, file_name, content_type, file_size, created_at
+                           FROM media_objects
+                           WHERE user_id=%s AND chat_id=%s
+                           ORDER BY created_at DESC LIMIT 40""",
+                        (user_id, chat_id),
+                    )
+                    media_rows = cur.fetchall()
+            if not media_rows:
+                await telegram_send(chat_id, "هنوز فایلی ذخیره نشده است. ابتدا ویدیو، فایل نریشن یا SRT را ارسال کن.")
+            else:
+                lines = [
+                    f"#{row['id']} — {row['file_name']} — {row['content_type'] or 'نوع نامشخص'} — {row['file_size']} بایت"
+                    for row in media_rows
+                ]
+                await telegram_send_long(chat_id, "فایل‌های ذخیره‌شده (۴۰ مورد اخیر):\n" + "\n".join(lines))
+            return JSONResponse({"ok": True})
+        if command_name == "/assemble":
+            parts = command_text.split(maxsplit=1)
+            raw_ids = re.split(r"[,\s]+", parts[1].strip()) if len(parts) == 2 else []
+            if not raw_ids or any(not value.isdigit() for value in raw_ids):
+                await telegram_send(chat_id, "شناسه کلیپ‌ها را به ترتیب بفرست؛ مثال: /assemble 12,13,14")
+                return JSONResponse({"ok": True})
+            media_ids = [int(value) for value in raw_ids]
+            if not 1 <= len(media_ids) <= 40 or any(value <= 0 for value in media_ids) or len(set(media_ids)) != len(media_ids):
+                await telegram_send(chat_id, "باید بین ۱ تا ۴۰ شناسه معتبر و بدون تکرار بفرستی.")
+                return JSONResponse({"ok": True})
+            task_id = await asyncio.to_thread(
+                enqueue_media_task_sync, "assemble",
+                {"media_ids": media_ids}, user_id, chat_id
+            )
+            await telegram_send(chat_id, f"درخواست مونتاژ #{task_id} در صف پایدار ثبت شد. حتی با راه‌اندازی مجدد سرور، درخواست در دیتابیس باقی می‌ماند.")
+            return JSONResponse({"ok": True})
+        if command_name == "/mux":
+            parts = command_text.split()
+            if len(parts) not in (3, 4) or any(not value.isdigit() for value in parts[1:]):
+                await telegram_send(chat_id, "قالب دستور: /mux شناسه_ویدیو شناسه_نریشن [شناسه_SRT]")
+                return JSONResponse({"ok": True})
+            video_id, audio_id = int(parts[1]), int(parts[2])
+            subtitle_id = int(parts[3]) if len(parts) == 4 else 0
+            if video_id <= 0 or audio_id <= 0 or (len(parts) == 4 and subtitle_id <= 0):
+                await telegram_send(chat_id, "شناسه‌ها باید عدد مثبت باشند.")
+                return JSONResponse({"ok": True})
+            task_id = await asyncio.to_thread(
+                enqueue_media_task_sync, "mux",
+                {"video_media_id": video_id, "narration_media_id": audio_id, "subtitle_media_id": subtitle_id},
+                user_id, chat_id
+            )
+            await telegram_send(chat_id, f"درخواست نریشن #{task_id} در صف پایدار ثبت شد. نتیجه پس از پردازش همین‌جا ارسال می‌شود.")
+            return JSONResponse({"ok": True})
+        if command_name == "/scripts":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, topic, word_count, created_at
+                           FROM scripts ORDER BY created_at DESC LIMIT 10"""
+                    )
+                    saved_scripts = cur.fetchall()
+            lines = [
+                f"#{row['id']} — {row['topic']} ({row['word_count']} واژه)"
+                for row in saved_scripts
+            ]
+            await telegram_send(chat_id, "آخرین اسکریپت‌های ذخیره‌شده:\n" + ("\n".join(lines) if lines else "هنوز اسکریپتی ذخیره نشده است."))
+            return JSONResponse({"ok": True})
+        if command_name in {"/storyboard", "/flow"}:
+            parts = command_text.split(maxsplit=1)
+            if len(parts) != 2 or not parts[1].isdigit():
+                usage = "/storyboard 12" if command_name == "/storyboard" else "/flow 12"
+                await telegram_send(chat_id, "شناسه را این‌طور بفرست: " + usage)
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, topic, script_text FROM scripts WHERE id=%s",
+                        (int(parts[1]),),
+                    )
+                    saved_script = cur.fetchone()
+            if not saved_script:
+                await telegram_send(chat_id, "اسکریپتی با این شناسه پیدا نشد.")
+                return JSONResponse({"ok": True})
+            if command_name == "/storyboard":
+                start_marker, end_marker = "[STORYBOARD_BEGIN]", "[STORYBOARD_END]"
+                label = "استوری‌بورد"
+            else:
+                start_marker, end_marker = "[FLOW_PROMPTS_BEGIN]", "[FLOW_PROMPTS_END]"
+                label = "پرامپت‌های Google Flow"
+            body = saved_script["script_text"]
+            start = body.find(start_marker)
+            end = body.find(end_marker, start + len(start_marker)) if start >= 0 else -1
+            if start < 0 or end < 0:
+                await telegram_send(
+                    chat_id,
+                    "این اسکریپت با قالب جدیدِ بخش‌بندی‌شده ساخته نشده است. متن کامل را با /script "
+                    + str(saved_script["id"]) + " دریافت کن.",
+                )
+            else:
+                extracted = body[start + len(start_marker):end].strip()
+                await telegram_send_long(
+                    chat_id,
+                    f"{label} اسکریپت #{saved_script['id']} — {saved_script['topic']}\n\n{extracted}",
+                )
+            return JSONResponse({"ok": True})
+        if command_name == "/script":
+            parts = command_text.split(maxsplit=1)
+            if len(parts) != 2 or not parts[1].isdigit():
+                await telegram_send(chat_id, "شناسه را این‌طور بفرست: /script 12")
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, topic, script_text FROM scripts WHERE id=%s",
+                        (int(parts[1]),),
+                    )
+                    saved_script = cur.fetchone()
+            if not saved_script:
+                await telegram_send(chat_id, "اسکریپتی با این شناسه پیدا نشد.")
+            else:
+                await telegram_send_long(
+                    chat_id,
+                    f"اسکریپت #{saved_script['id']} — {saved_script['topic']}\n\n{saved_script['script_text']}",
+                )
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/status"):
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT status, COUNT(*) AS total FROM production_jobs GROUP BY status ORDER BY status"
+                    )
+                    counts = cur.fetchall()
+            labels = {
+                "received": "دریافت‌شده",
+                "reviewed": "بررسی‌شده",
+                "ready_for_production": "آماده تولید",
+                "in_production": "در حال تولید",
+                "quality_check": "کنترل کیفیت",
+                "ready_for_delivery": "آماده تحویل",
+                "delivered": "تحویل‌شده",
+                "failed": "نیازمند بررسی",
+            }
+            lines = [f"{labels.get(row['status'], row['status'])}: {row['total']}" for row in counts]
+            await telegram_send(chat_id, "وضعیت صف تولید Oveixshow:\n" + ("\n".join(lines) if lines else "هنوز پرونده‌ای ثبت نشده است."))
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/report"):
+            report = production_report()
+            if not report.get("date"):
+                await telegram_send(chat_id, "گزارش فعلاً در دسترس نیست؛ اتصال دیتابیس را بررسی کن.")
+                return JSONResponse({"ok": True})
+            labels = {
+                "received": "دریافت‌شده",
+                "reviewed": "بررسی‌شده",
+                "ready_for_production": "آماده تولید",
+                "in_production": "در حال تولید",
+                "quality_check": "کنترل کیفیت",
+                "ready_for_delivery": "آماده تحویل",
+                "delivered": "تحویل‌شده",
+                "failed": "نیازمند بررسی",
+            }
+            job_lines = [
+                f"{labels.get(key, key)}: {value}"
+                for key, value in report.get("media_jobs_by_status", {}).items()
+            ]
+            message_text = (
+                f"گزارش روزانه Oveixshow — {report['date']}\\n"
+                f"اسکریپت‌های ذخیره‌شده: {report['scripts_generated_today']}\\n"
+                f"درخواست‌های Gemini: {report['gemini_requests_today']}/{report['gemini_request_limit']}\\n"
+                f"ویدیوهای بلند تکمیل‌شده: {report['completed_long_videos']}\\n"
+                f"شورت‌های تکمیل‌شده: {report['completed_shorts']}\\n"
+                "پرونده‌های ورودی: " + str(report.get("media_jobs_total", 0)) + "\\n"
+                + ("\\n".join(job_lines) if job_lines else "هنوز پرونده‌ای در صف نیست.")
+                + "\\n\\n" + report["note"]
+            )
+            await telegram_send(chat_id, message_text)
+            return JSONResponse({"ok": True})
+        if (message.get("text") or "").startswith("/jobs"):
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT j.id, j.status, m.file_name
+                           FROM production_jobs j
+                           JOIN media_objects m ON m.id=j.media_object_id
+                           ORDER BY j.created_at DESC LIMIT 5"""
+                    )
+                    jobs = cur.fetchall()
+            labels = {
+                "received": "دریافت‌شده", "reviewed": "بررسی‌شده",
+                "ready_for_production": "آماده تولید", "in_production": "در حال تولید",
+                "quality_check": "کنترل کیفیت", "ready_for_delivery": "آماده تحویل",
+                "delivered": "تحویل‌شده", "failed": "نیازمند بررسی",
+            }
+            lines = [f"#{row['id']} — {row['file_name']} — {labels.get(row['status'], row['status'])}" for row in jobs]
+            await telegram_send(chat_id, "پنج پرونده اخیر:\n" + ("\n".join(lines) if lines else "هنوز پرونده‌ای ثبت نشده است."))
+            return JSONResponse({"ok": True})
+        media = message.get("video") or message.get("document")
+        if media:
+            file_id = media.get("file_id")
+            file_size = int(media.get("file_size") or 0)
+            if file_size > 20 * 1024 * 1024:
+                link = issue_media_upload_link(user_id, chat_id)
+                await telegram_send(chat_id, "این فایل از محدودیت دانلود مستقیم تلگرام بزرگ‌تر است. از لینک امن زیر استفاده کن (۲ گیگابایت، اعتبار ۳۰ دقیقه):\n" + link)
+                return JSONResponse({"ok": True})
+            info = await telegram_call("getFile", {"file_id": file_id})
+            path = info.get("file_path")
+            if not path:
+                raise RuntimeError("Telegram file path missing.")
+            async with httpx.AsyncClient(timeout=60) as client:
+                downloaded = await client.get(TELEGRAM_API + "/file/bot" + token + "/" + path)
+                downloaded.raise_for_status()
+            file_name = Path(str(media.get("file_name") or ("video" + Path(path).suffix))).name[:180]
+            content_type = str(media.get("mime_type") or ("video/mp4" if (message.get("video") or {}).get("file_id") else "application/octet-stream"))[:120]
+            object_key = "incoming/" + uuid.uuid4().hex + Path(file_name).suffix[:12]
+            storage, bucket = b2_storage_client()
+            storage.put_object(
+                Bucket=bucket,
+                Key=object_key,
+                Body=downloaded.content,
+                ContentType=content_type,
+            )
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """INSERT INTO media_objects
+                           (user_id, chat_id, object_key, file_name, file_size, content_type)
+                           VALUES (%s,%s,%s,%s,%s,%s)
+                           RETURNING id""",
+                        (user_id, chat_id, object_key, file_name, len(downloaded.content), content_type),
+                    )
+                    media_row = cur.fetchone()
+                    cur.execute(
+                        "INSERT INTO production_jobs (media_object_id) VALUES (%s) ON CONFLICT (media_object_id) DO NOTHING",
+                        (media_row["id"],),
+                    )
+            await telegram_send(chat_id, "فایل دریافت شد و به‌صورت پایدار در فضای ابری پروژه ثبت شد. ✅")
+            return JSONResponse({"ok": True})
+        await telegram_send(chat_id, "پیامت رسید. برای ارسال ویدیو، فایل را بفرست.")
+    except Exception:
+        return JSONResponse({"ok": True})
+    return JSONResponse({"ok": True})
+
+
+def combined_media_worker_lifespan(mcp_lifespan):
+    @asynccontextmanager
+    async def lifespan(app):
+        # Preserve the MCP SDK lifespan: its session manager must be running
+        # before any Streamable HTTP request can be handled.
+        async with mcp_lifespan(app):
+            await start_media_worker()
+            try:
+                yield
+            finally:
+                await stop_media_worker()
+    return lifespan
+
+
 if __name__ == "__main__":
     recover_abandoned_script_runs_sync()
-    app = MCPAPIKeyMiddleware(mcp.streamable_http_app())
+    starlette_app = mcp.streamable_http_app()
+    mcp_lifespan = starlette_app.router.lifespan_context
+    starlette_app.router.routes.extend([
+        Route("/telegram/webhook", telegram_webhook, methods=["POST"]),
+        Route("/media/upload/{token}", media_upload_page, methods=["GET"]),
+        Route("/media/presign", media_presign, methods=["POST"]),
+        Route("/media/complete", media_complete, methods=["POST"]),
+    ])
+    asyncio.run(register_telegram_webhook())
+    starlette_app.router.lifespan_context = combined_media_worker_lifespan(mcp_lifespan)
+    app = MCPAPIKeyMiddleware(starlette_app)
+
+
+
     uvicorn.run(
         app,
         host="0.0.0.0",

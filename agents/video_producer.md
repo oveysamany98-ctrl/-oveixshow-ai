@@ -19,9 +19,17 @@ Receive:
 - Generate or obtain suitable visuals for every scene.
 - Create or obtain narration audio when required.
 - Synchronize narration with visuals.
-- Maintain visual consistency.
+- Maintain visual consistency across every scene and across the recurring Oveixshow virtual host.
+- Use the approved Oveixshow host character sheet as the strict identity reference: a fictional adult woman presented as 22 years old, with blonde hair and an unchanged face/identity. Never regenerate or alter her facial features, proportions, hairstyle or recognizable identity.
+- Keep her creator-room set identical in every video: the same stylish real-YouTuber-style room, same background arrangement and lighting, and the same blue gaming chair she sits in.
+- Give her a believable, varied wardrobe like a real YouTuber: some videos may use a tasteful feminine top, while others may use a stylish long-sleeve shirt, sweater, sweatshirt, sporty layer or another suitable casual outfit. Vary style and color naturally to fit each video's topic and mood; do not repeat the same top by default. Select one outfit for each video and keep it exactly the same in every host scene within that video. Change clothing only between separate videos. Never let wardrobe variation alter her face, identity, hair, blue gaming chair or fixed room.
+- Preserve her established voice character and mannerisms across videos.
+- Use the host in planned storyboard scenes to introduce the topic, bridge sections, react naturally and close the video; do not force a talking-head shot into every scene.
+- Keep host dialogue distinct from narration and preserve exact approved Persian lines.
 - Use suitable transitions and camera movements.
 - Avoid repetitive and irrelevant footage.
+- Follow the complete scene-by-scene storyboard and verify that scene durations cover the target 10–15 minute runtime.
+- If Flow cannot maintain character identity or Persian lip-sync reliably, use consistent reference images where supported and place clean narration over the host visuals; report limitations honestly.
 
 3. Editing
 
@@ -47,7 +55,7 @@ Long videos:
 
 Shorts:
 
-- Exactly one Short per approved long video.
+- Exactly two Shorts per day, sourced from two different approved long videos.
 - Vertical 9:16 format.
 - Preferred resolution: 1080x1920.
 - Strong opening hook.
@@ -107,3 +115,8 @@ Select moments containing important information, humor, surprise, suspense or au
 Do not fabricate footage or report a completed export without a verified file.
 
 If fewer than two suitable long videos are available, report the limitation rather than inventing a source.
+
+
+## Music Rights Gate
+
+Follow `MUSIC_LICENSE_POLICY.md` for every video and Short. A track marked "free" or "no copyright" is not automatically cleared. Before adding music, record its title, creator, exact source, licence/version, download date, monetized YouTube synchronization permission, attribution text and restrictions. Prefer the official YouTube Audio Library or original commissioned music. Exclude unclear licences and all non-commercial-only licences from monetized videos. If no track has verified permission, leave the video silent rather than inserting unverified music. Never promise zero Content ID claims; preserve licence evidence for any review or dispute.

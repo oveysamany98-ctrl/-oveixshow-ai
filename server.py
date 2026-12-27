@@ -322,6 +322,34 @@ CREATE TABLE IF NOT EXISTS media_objects (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS telegram_clip_collections (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    title TEXT NOT NULL DEFAULT 'مجموعه کلیپ',
+    status TEXT NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active','ready','closed')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS telegram_clip_collections_owner_idx
+    ON telegram_clip_collections (user_id, chat_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS telegram_clip_collection_items (
+    id BIGSERIAL PRIMARY KEY,
+    collection_id BIGINT NOT NULL REFERENCES telegram_clip_collections(id) ON DELETE CASCADE,
+    media_object_id BIGINT NOT NULL REFERENCES media_objects(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (collection_id, media_object_id)
+);
+CREATE INDEX IF NOT EXISTS telegram_clip_collection_items_order_idx
+    ON telegram_clip_collection_items (collection_id, position);
+
+ALTER TABLE media_upload_tokens
+    ADD COLUMN IF NOT EXISTS collection_id BIGINT
+    REFERENCES telegram_clip_collections(id) ON DELETE SET NULL;
+
 CREATE TABLE IF NOT EXISTS production_jobs (
     id BIGSERIAL PRIMARY KEY,
     media_object_id BIGINT NOT NULL UNIQUE REFERENCES media_objects(id) ON DELETE CASCADE,
@@ -1291,6 +1319,9 @@ def telegram_main_keyboard():
                 {"text": "📤 ارسال فایل", "callback_data": "menu_upload"},
             ],
             [
+                {"text": "🎞 مجموعه کلیپ‌ها", "callback_data": "clip_start"},
+            ],
+            [
                 {"text": "🔥 ترندهای یوتیوب", "callback_data": "yt_trends"},
                 {"text": "🔎 جستجوی یوتیوب", "callback_data": "yt_search"},
             ],
@@ -1431,10 +1462,18 @@ def issue_media_upload_link(user_id, chat_id):
     with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
+                """SELECT id FROM telegram_clip_collections
+                   WHERE user_id=%s AND chat_id=%s AND status='active'
+                   ORDER BY created_at DESC LIMIT 1""",
+                (user_id, chat_id),
+            )
+            active = cur.fetchone()
+            collection_id = active["id"] if active else None
+            cur.execute(
                 """INSERT INTO media_upload_tokens
-                   (token_hash, user_id, chat_id, expires_at)
-                   VALUES (%s, %s, %s, NOW() + INTERVAL '30 minutes')""",
-                (token_hash, user_id, chat_id),
+                   (token_hash, user_id, chat_id, collection_id, expires_at)
+                   VALUES (%s, %s, %s, %s, NOW() + INTERVAL '30 minutes')""",
+                (token_hash, user_id, chat_id, collection_id),
             )
     base = (os.environ.get("RENDER_EXTERNAL_URL") or "https://oveixshow-ai.onrender.com").rstrip("/")
     return base + "/media/upload/" + raw_token
@@ -1569,7 +1608,7 @@ async def media_complete(request: Request):
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    """SELECT user_id, chat_id, object_key, expected_size
+                    """SELECT user_id, chat_id, object_key, expected_size, collection_id
                        FROM media_upload_tokens
                        WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()
                        FOR UPDATE""",
@@ -1595,6 +1634,26 @@ async def media_complete(request: Request):
                     "INSERT INTO production_jobs (media_object_id) VALUES (%s) ON CONFLICT (media_object_id) DO NOTHING",
                     (media_row["id"],),
                 )
+                collection_id = owner.get("collection_id")
+                if collection_id:
+                    cur.execute(
+                        """SELECT COALESCE(MAX(position), 0) + 1 AS next_position
+                           FROM telegram_clip_collection_items WHERE collection_id=%s""",
+                        (collection_id,),
+                    )
+                    next_position = cur.fetchone()["next_position"]
+                    cur.execute(
+                        """INSERT INTO telegram_clip_collection_items
+                           (collection_id, media_object_id, position)
+                           SELECT %s, %s, %s
+                           WHERE EXISTS (
+                               SELECT 1 FROM telegram_clip_collections
+                               WHERE id=%s AND user_id=%s AND chat_id=%s AND status='active'
+                           )
+                           ON CONFLICT (collection_id, media_object_id) DO NOTHING""",
+                        (collection_id, media_row["id"], next_position,
+                         collection_id, owner["user_id"], owner["chat_id"]),
+                    )
                 cur.execute(
                     "UPDATE media_upload_tokens SET used_at=NOW() WHERE token_hash=%s",
                     (token_hash,),
@@ -2353,6 +2412,121 @@ async def telegram_webhook(request: Request):
             "menu_upload": ("ارسال فایل 📤", None),
             "menu_help": ("راهنمای ربات 🧩", None),
         }
+        if command_name == "clip_start":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """UPDATE telegram_clip_collections SET status='closed', updated_at=NOW()
+                           WHERE user_id=%s AND chat_id=%s AND status='active'""",
+                        (user_id, chat_id),
+                    )
+                    cur.execute(
+                        """INSERT INTO telegram_clip_collections (user_id, chat_id, title)
+                           VALUES (%s, %s, 'مجموعه کلیپ') RETURNING id""",
+                        (user_id, chat_id),
+                    )
+                    collection_id = cur.fetchone()["id"]
+            link = issue_media_upload_link(user_id, chat_id)
+            await telegram_send(
+                chat_id,
+                f"🎞 مجموعه کلیپ شماره {collection_id} ساخته شد.\\n"
+                "هر تعداد کلیپ داری با لینک زیر بفرست؛ همه به همین مجموعه اضافه می‌شوند.\\n"
+                + link,
+                reply_markup={"inline_keyboard": [
+                    [{"text": "➕ افزودن کلیپ دیگر", "callback_data": "clip_add"}],
+                    [{"text": "📋 نمایش و مرتب‌سازی کلیپ‌ها", "callback_data": "clip_show"}],
+                    [{"text": "🏁 پایان دریافت کلیپ‌ها", "callback_data": "clip_finish"}],
+                    [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+                ]},
+            )
+            return JSONResponse({"ok": True})
+        if command_name == "clip_add":
+            link = issue_media_upload_link(user_id, chat_id)
+            await telegram_send(chat_id, "لینک تازه برای افزودن کلیپ به مجموعه فعال:\\n" + link,
+                reply_markup={"inline_keyboard": [
+                    [{"text": "📋 نمایش کلیپ‌ها", "callback_data": "clip_show"}],
+                    [{"text": "🏁 پایان دریافت", "callback_data": "clip_finish"}],
+                    [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+                ]})
+            return JSONResponse({"ok": True})
+        if command_name in {"clip_show", "clip_finish"} or command_name.startswith(("clip_up:", "clip_down:", "clip_remove:")):
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, status FROM telegram_clip_collections
+                           WHERE user_id=%s AND chat_id=%s
+                           ORDER BY created_at DESC LIMIT 1""",
+                        (user_id, chat_id),
+                    )
+                    collection = cur.fetchone()
+                    if not collection:
+                        await telegram_send(chat_id, "هنوز مجموعه‌ای نساخته‌ای. از منوی اصلی «مجموعه کلیپ‌ها» را بزن.")
+                        return JSONResponse({"ok": True})
+                    collection_id = collection["id"]
+                    if command_name.startswith(("clip_up:", "clip_down:")):
+                        media_id = int(command_name.split(":", 1)[1])
+                        cur.execute(
+                            """SELECT id, position FROM telegram_clip_collection_items
+                               WHERE collection_id=%s AND media_object_id=%s""",
+                            (collection_id, media_id),
+                        )
+                        current = cur.fetchone()
+                        if current:
+                            direction = -1 if command_name.startswith("clip_up:") else 1
+                            comparator = "<" if direction < 0 else ">"
+                            order = "DESC" if direction < 0 else "ASC"
+                            cur.execute(
+                                f"""SELECT id, position FROM telegram_clip_collection_items
+                                    WHERE collection_id=%s AND position {comparator} %s
+                                    ORDER BY position {order} LIMIT 1""",
+                                (collection_id, current["position"]),
+                            )
+                            neighbor = cur.fetchone()
+                            if neighbor:
+                                cur.execute("UPDATE telegram_clip_collection_items SET position=-1 WHERE id=%s", (current["id"],))
+                                cur.execute("UPDATE telegram_clip_collection_items SET position=%s WHERE id=%s", (current["position"], neighbor["id"]))
+                                cur.execute("UPDATE telegram_clip_collection_items SET position=%s WHERE id=%s", (neighbor["position"], current["id"]))
+                    elif command_name.startswith("clip_remove:"):
+                        media_id = int(command_name.split(":", 1)[1])
+                        cur.execute(
+                            "DELETE FROM telegram_clip_collection_items WHERE collection_id=%s AND media_object_id=%s",
+                            (collection_id, media_id),
+                        )
+                    if command_name == "clip_finish":
+                        cur.execute(
+                            "UPDATE telegram_clip_collections SET status='ready', updated_at=NOW() WHERE id=%s",
+                            (collection_id,),
+                        )
+                    cur.execute(
+                        """SELECT m.id, m.file_name, i.position
+                           FROM telegram_clip_collection_items i
+                           JOIN media_objects m ON m.id=i.media_object_id
+                           WHERE i.collection_id=%s ORDER BY i.position""",
+                        (collection_id,),
+                    )
+                    items = cur.fetchall()
+            if not items:
+                await telegram_send(chat_id, "هنوز کلیپی به این مجموعه اضافه نشده است.",
+                    reply_markup={"inline_keyboard": [[{"text": "➕ افزودن کلیپ", "callback_data": "clip_add"}],
+                                                       [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}]]})
+                return JSONResponse({"ok": True})
+            lines = [f"🎞 مجموعه کلیپ شماره {collection_id} — {len(items)} کلیپ",
+                     "ترتیب فعلی را با دکمه‌های بالا و پایین تغییر بده:"]
+            rows = []
+            for item in items:
+                lines.append(f"{item['position']}. {item['file_name']} (شناسه {item['id']})")
+                rows.append([
+                    {"text": f"⬆️ {item['position']}", "callback_data": f"clip_up:{item['id']}"},
+                    {"text": f"⬇️ {item['position']}", "callback_data": f"clip_down:{item['id']}"},
+                    {"text": f"🗑 حذف {item['position']}", "callback_data": f"clip_remove:{item['id']}"},
+                ])
+            rows.extend([
+                [{"text": "➕ افزودن کلیپ", "callback_data": "clip_add"}],
+                [{"text": "🏁 پایان دریافت", "callback_data": "clip_finish"}],
+                [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+            ])
+            await telegram_send(chat_id, "\\n".join(lines), reply_markup={"inline_keyboard": rows})
+            return JSONResponse({"ok": True})
         if command_name in menu_actions:
             label, reply = menu_actions[command_name]
             if reply:

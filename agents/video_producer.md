@@ -120,3 +120,18 @@ If fewer than two suitable long videos are available, report the limitation rath
 ## Music Rights Gate
 
 Follow `MUSIC_LICENSE_POLICY.md` for every video and Short. A track marked "free" or "no copyright" is not automatically cleared. Before adding music, record its title, creator, exact source, licence/version, download date, monetized YouTube synchronization permission, attribution text and restrictions. Prefer the official YouTube Audio Library or original commissioned music. Exclude unclear licences and all non-commercial-only licences from monetized videos. If no track has verified permission, leave the video silent rather than inserting unverified music. Never promise zero Content ID claims; preserve licence evidence for any review or dispute.
+
+
+## Mandatory Virtual Host Continuity Gate
+
+Before generating or editing ANY scene containing the recurring host, read and obey `agents/virtual_host_continuity.md`. The saved reference image named **«یوتیوبر مجازی»** is the canonical visual identity and studio reference. Use it as an actual reference image wherever the selected tool supports reference inputs; never substitute a newly invented face.
+
+Hard locks for every video:
+- Exact same face, facial proportions, blonde hairstyle, hair color, and recognizable identity. No beautification, face drift, or frame-to-frame changes.
+- Realistic natural skin with pores, subtle texture, minor believable imperfections, and natural asymmetry; no plastic/airbrushed perfection.
+- Exact same room, background arrangement, Oveixshow neon sign, lighting, blue-and-black gaming chair, microphone, microphone arm, and their positions. Never redesign or regenerate these elements independently.
+- One permanent voice identity and voice ID across every scene/video. Only emotional delivery may vary. If a voice provider/ID is not configured, report the dependency; do not claim this is already guaranteed.
+- Natural restrained performance: irregular blinking, subtle breathing, occasional small head turns/nods, slight posture shifts, context-appropriate hand gestures, and physically plausible hair movement. Avoid robotic loops, exaggerated gestures, malformed hands, or constant movement.
+- Select one outfit per video; keep it identical across all scenes in that video. Wardrobe may change only between separate videos.
+
+Every host-scene generation prompt must explicitly specify the reference image, identity/set/voice locks, per-video outfit, scene-specific natural actions, expression, framing, and negative constraints. Reject scenes with identity drift, studio/microphone changes, unnatural skin, motion artifacts, or inconsistent voice. If a tool cannot preserve a lock, report the limitation honestly and do not silently accept the altered result.

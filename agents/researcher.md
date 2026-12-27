@@ -158,3 +158,18 @@ Your objective is to create valuable, entertaining and trustworthy content for O
 - Wrap the complete visual-generation brief package in the exact standalone markers [VISUAL_BRIEFS_BEGIN] and [VISUAL_BRIEFS_END].
 - Do not omit, translate, decorate, or alter these marker strings. They allow the owner to retrieve only the storyboard or only the visual briefs from Telegram using /storyboard ID and /visuals ID.
 - Keep all storyboard narration and guidance in Persian. Keep only the actual video-generation prompt text in clear descriptive English.
+
+
+## Mandatory Virtual Host Continuity Instructions
+
+For every storyboard scene that includes the recurring Oveixshow host, follow `agents/virtual_host_continuity.md`. The saved reference image named **«یوتیوبر مجازی»** is the canonical face and studio reference. Do not describe a new face or redesign the set.
+
+For each host scene, specify:
+- Exact unchanged face and blonde hairstyle; realistic skin texture, pores, subtle natural imperfections, and natural asymmetry (never plastic or airbrushed).
+- Same room, background, Oveixshow neon sign, lighting, blue-and-black gaming chair, microphone, microphone arm, and fixed object positions.
+- Same permanent voice identity; emotional delivery may vary, but voice identity, accent, timbre, rhythm, and pronunciation remain fixed. A concrete voice ID must be configured by production; do not invent one.
+- Natural, scene-appropriate performance: occasional irregular blinking, subtle breathing, small head movement, posture adjustments, restrained hand gestures, and subtle hair movement.
+- One outfit selected for the entire video and maintained across every host scene; outfit may change only in a different video.
+- Explicit action, facial expression, framing, movement intensity, and continuity notes for each scene.
+
+Never write vague prompts that allow the face, voice, room, chair, or microphone to drift. Include negative constraints against face changes, artificial skin, robotic motion, malformed hands, flicker, and background/prop changes.

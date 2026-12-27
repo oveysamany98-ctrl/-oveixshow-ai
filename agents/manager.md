@@ -30,7 +30,7 @@ Responsibilities:
 - Add Persian subtitles, music, sound effects, and transitions.
 - Balance audio and improve visual quality.
 - Export the final video in 1080p whenever supported.
-- Produce exactly one Short from each approved long video.
+- Produce exactly two Shorts per day, each sourced from a different approved long video.
 
 Agent 3: SEO & Thumbnail
 

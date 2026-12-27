@@ -19,9 +19,14 @@ Receive:
 - Generate or obtain suitable visuals for every scene.
 - Create or obtain narration audio when required.
 - Synchronize narration with visuals.
-- Maintain visual consistency.
+- Maintain visual consistency across every scene and across the recurring Oveixshow virtual host.
+- Use the approved virtual host character sheet as the identity reference; do not change face, hairstyle, clothing palette, voice character or mannerisms between videos.
+- Use the host in planned storyboard scenes to introduce the topic, bridge sections, react naturally and close the video; do not force a talking-head shot into every scene.
+- Keep host dialogue distinct from narration and preserve exact approved Persian lines.
 - Use suitable transitions and camera movements.
 - Avoid repetitive and irrelevant footage.
+- Follow the complete scene-by-scene storyboard and verify that scene durations cover the target 10–15 minute runtime.
+- If Flow cannot maintain character identity or Persian lip-sync reliably, use consistent reference images where supported and place clean narration over the host visuals; report limitations honestly.
 
 3. Editing
 

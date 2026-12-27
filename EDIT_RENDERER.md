@@ -49,9 +49,9 @@ deployed.
 
 ## Integration status
 
-This is a tested rendering component, not yet connected to Telegram or the
-production worker queue. The existing `assemble` task still performs a basic
-full-clip rough cut. Wiring EDL rendering into the queue requires a task schema
-migration, ownership-scoped source resolution, duration probing, and a review
-step before processing. No production behavior changes until that integration
-is completed and deployed.
+The renderer is connected to a new `render_edit` task in the feature
+branch's production worker queue through the authenticated `queue_edit_render`
+MCP tool. The existing Telegram `assemble` action still performs a basic
+full-clip rough cut; it has not been changed to invent or generate EDLs. The
+new integration is not active in production until PR #12 is reviewed, merged,
+and deployed.

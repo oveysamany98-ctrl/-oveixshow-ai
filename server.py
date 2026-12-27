@@ -1184,8 +1184,8 @@ async def media_upload_page(request: Request):
 <style>body{font-family:sans-serif;max-width:560px;margin:40px auto;padding:18px;background:#111;color:#eee}
 main{background:#222;padding:22px;border-radius:16px}input,button{width:100%;padding:14px;margin:12px 0;box-sizing:border-box}
 button{background:#e5b52b;border:0;border-radius:9px;font-weight:bold}progress{width:100%}small{color:#bbb}</style>
-<main><h2>ارسال فایل به Oveixshow 🎬</h2><p>فایل ویدیویی بلند را از گوشی انتخاب کن.</p>
-<input id="file" type="file" accept="video/*,.mp4,.mov,.mkv">
+<main><h2>ارسال فایل به Oveixshow 🎬</h2><p>ویدیو، فایل نریشن یا زیرنویس SRT را از گوشی انتخاب کن.</p>
+<input id="file" type="file" accept="video/*,audio/*,.srt,.mp4,.mov,.mkv,.mp3,.wav,.m4a,.aac">
 <button id="send">شروع آپلود</button><progress id="progress" value="0" max="100"></progress><p id="status">حداکثر حجم هر فایل: ۲ گیگابایت.</p>
 <small>لینک یک‌بارمصرف است و پس از ۳۰ دقیقه منقضی می‌شود.</small></main>
 <script>
@@ -1200,8 +1200,22 @@ document.getElementById('send').onclick=async()=>{
   const p=await fetch('/media/presign',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,name:f.name,size:f.size,content_type:type})});
   const d=await p.json(); if(!p.ok)throw new Error(d.error||'خطا در آماده‌سازی');
   status.textContent='در حال ارسال فایل...';
-  const put=await fetch(d.upload_url,{method:'PUT',headers:{'Content-Type':type},body:f});
-  if(!put.ok)throw new Error('ذخیره فایل در فضای ابری ناموفق بود؛ تنظیم CORS سطل B2 را بررسی کن.');
+  await new Promise((resolve,reject)=>{
+   const xhr=new XMLHttpRequest();
+   xhr.open('PUT',d.upload_url);
+   xhr.setRequestHeader('Content-Type',type);
+   xhr.upload.onprogress=(event)=>{
+    if(event.lengthComputable){
+     const percent=Math.round((event.loaded/event.total)*100);
+     bar.value=percent;
+     status.textContent='در حال ارسال فایل... '+percent+'٪';
+    }
+   };
+   xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(new Error('ذخیره فایل در فضای ابری ناموفق بود؛ تنظیم CORS سطل B2 را بررسی کن.'));
+   xhr.onerror=()=>reject(new Error('ارتباط هنگام آپلود قطع شد؛ لینک تازه از ربات بگیر و دوباره تلاش کن.'));
+   xhr.onabort=()=>reject(new Error('آپلود لغو شد.'));
+   xhr.send(f);
+  });
   const done=await fetch('/media/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,key:d.key,name:f.name,size:f.size,content_type:type})});
   const result=await done.json(); if(!done.ok)throw new Error(result.error||'ثبت فایل ناموفق بود');
   bar.value=100;status.textContent='فایل با موفقیت دریافت شد. می‌توانی به تلگرام برگردی. ✅';

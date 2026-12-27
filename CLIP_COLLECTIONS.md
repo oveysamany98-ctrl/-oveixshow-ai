@@ -9,7 +9,8 @@ The private Telegram bot now has a button-first clip collection flow.
 3. Upload one clip, then tap **➕ افزودن کلیپ دیگر** to request another link. Every upload token created while the collection is active is bound to that collection.
 4. Tap **📋 نمایش و مرتب‌سازی کلیپ‌ها** to view the received clips.
 5. Use the up/down controls to change order or the delete control to remove a clip from the collection.
-6. Tap **🏁 پایان دریافت کلیپ‌ها** to mark the collection ready.\n7. Tap **🎬 ساخت مونتاژ اولیه** to enqueue the ordered clips in the existing FFmpeg worker. The bot prevents duplicate queue submissions for the same collection.
+6. Tap **🏁 پایان دریافت کلیپ‌ها** to mark the collection ready.
+7. Tap **🎬 ساخت مونتاژ اولیه** to enqueue the ordered clips in the existing FFmpeg worker. The bot prevents duplicate queue submissions for the same collection.
 
 ## Storage and safety
 

@@ -1206,6 +1206,16 @@ async def media_complete(request: Request):
                     "UPDATE media_upload_tokens SET used_at=NOW() WHERE token_hash=%s",
                     (token_hash,),
                 )
+        try:
+            await telegram_send(
+                owner["chat_id"],
+                "فایل با موفقیت دریافت و در فضای ابری ثبت شد. 🎬\n"
+                + f"نام: {name}\nحجم: {size // (1024 * 1024)} مگابایت\n"
+                + "مرحله بعد: بررسی و آماده‌سازی برای خط تولید محتوا.",
+            )
+        except Exception:
+            # Storage completion must remain successful even if Telegram is temporarily unavailable.
+            pass
         return JSONResponse({"success": True, "message": "فایل در فضای ذخیره‌سازی پایدار ثبت شد."})
     except Exception:
         return JSONResponse({"error": "تأیید فایل انجام نشد؛ فایل یا اتصال فضای R2 را بررسی کن."}, status_code=503)

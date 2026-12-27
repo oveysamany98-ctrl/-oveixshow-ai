@@ -1906,53 +1906,6 @@ async def stop_media_worker():
 
 
 
-background_media_tasks = set()
-
-
-def keep_background_task(task):
-    background_media_tasks.add(task)
-    task.add_done_callback(background_media_tasks.discard)
-    return task
-
-
-async def run_telegram_assembly(chat_id, media_ids):
-    try:
-        result = await asyncio.to_thread(assemble_video_from_media, media_ids)
-        if result.get("success"):
-            await telegram_send(
-                chat_id,
-                "مونتاژ اولیه تمام شد. فایل MP4 بی‌صدا ساخته شد.\n"
-                f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
-                f"شناسه پرونده: {result.get('production_job_id')}\n"
-                f"حجم: {result.get('file_size')} بایت\n"
-                "برای افزودن نریشن و زیرنویس از دستور /mux استفاده کن. این هنوز خروجی نهایی نیست.",
-            )
-        else:
-            await telegram_send(chat_id, "مونتاژ انجام نشد: " + str(result.get("message") or result.get("status") or "خطای نامشخص"))
-    except Exception as exc:
-        await telegram_send(chat_id, "خطا در مونتاژ: " + str(exc)[:500])
-
-
-async def run_telegram_mux(chat_id, video_id, audio_id, subtitle_id=0):
-    try:
-        result = await asyncio.to_thread(
-            mux_narration_and_subtitles, video_id, audio_id, subtitle_id
-        )
-        if result.get("success"):
-            await telegram_send(
-                chat_id,
-                "ترکیب نریشن و زیرنویس تمام شد.\n"
-                f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
-                f"شناسه پرونده: {result.get('production_job_id')}\n"
-                f"مدت ویدیو: {result.get('video_duration_seconds')} ثانیه\n"
-                "موسیقی پس‌زمینه اضافه نشده؛ زیرنویس ترک قابل انتخاب است و روی تصویر حک نشده. فایل را بازبینی کن.",
-            )
-        else:
-            await telegram_send(chat_id, "ترکیب انجام نشد: " + str(result.get("message") or result.get("status") or "خطای نامشخص"))
-    except Exception as exc:
-        await telegram_send(chat_id, "خطا در ترکیب نریشن و زیرنویس: " + str(exc)[:500])
-
-
 async def telegram_webhook(request: Request):
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
     if not token:

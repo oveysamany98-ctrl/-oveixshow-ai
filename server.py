@@ -717,6 +717,106 @@ def extract_text(data):
     return "".join(pieces)
 
 
+def build_topic_ideas_prompt(channel_context=""):
+    context = channel_context.strip()[:1000]
+    extra = ("Additional channel context: " + context) if context else ""
+    return f"""You are the Oveixshow Persian YouTube topic strategist.
+Channel niche: funny, trends, hidden-camera concepts, surprising stories, internet culture and entertaining explainers.
+Audience language: Persian. Audience expects a strong hook, fast pacing and a clear payoff.
+{extra}
+
+Generate exactly 8 original video topic ideas suitable for a Persian channel.
+For each idea provide:
+- a short clickable Persian title
+- the core premise in one sentence
+- why viewers may care or share it
+- a 5-second opening hook
+- a feasibility score from 1 to 10 for a faceless channel using a fictional AI host, licensed/original visuals and Persian narration
+- a note on what facts or rights need checking
+
+Important honesty rules:
+- You do NOT have live access to YouTube or social-platform trend rankings in this request.
+- Do not call these ideas currently viral, trending today, or verified trends.
+- Describe them as trend-inspired hypotheses based on durable formats and audience interests.
+- Do not copy another creator's script, footage, title, or distinctive concept.
+- Avoid dangerous pranks, harassment, humiliation, deception, or unsafe hidden-camera setups.
+- Prefer ideas that can become one 10–15 minute long video and later yield two distinct Shorts.
+Return Persian only, numbered 1–8. End with one recommended idea and explain briefly why."""
+
+
+@mcp.tool()
+async def suggest_topics(channel_context: str = "") -> dict:
+    """Generate eight Persian channel topic ideas; not a live trend-ranking search."""
+    api_key, model = get_settings()
+    if not api_key:
+        return failure("missing_key", "GEMINI_API_KEY is not configured on the server.")
+    data, error = await call_gemini(
+        payload={"model": model, "input": build_topic_ideas_prompt(channel_context), "store": False},
+        api_key=api_key,
+        budget=90,
+        purpose="topic_ideas",
+        retry_503=True,
+    )
+    if error:
+        return error
+    ideas = extract_text(data).strip()
+    if not ideas:
+        return failure("empty_response", "Gemini returned no topic ideas.")
+    return {
+        "success": True,
+        "status": "suggestions_ready",
+        "live_trends_verified": False,
+        "ideas": ideas,
+        "next_step": "Choose an idea and send /create followed by its topic.",
+    }
+
+
+def build_topic_selection_prompt(ideas):
+    return f"""Choose exactly ONE strongest topic for the Persian Oveixshow YouTube channel from the proposals below.
+Prioritize originality, broad audience appeal, a strong curiosity hook, feasibility for a faceless production workflow, and the ability to create a 10–15 minute video plus two distinct Shorts.
+Do not claim live trend verification. Do not choose dangerous pranks, harassment, humiliation, or ideas requiring unauthorized footage.
+Return ONLY the selected Persian topic title, on one line, with no numbering, quotes, explanation, or markdown.
+
+PROPOSALS:
+{str(ideas)[:12000]}"""
+
+
+async def select_topic_from_ideas(ideas):
+    api_key, model = get_settings()
+    if not api_key:
+        return None, failure("missing_key", "GEMINI_API_KEY is not configured on the server.")
+    data, error = await call_gemini(
+        payload={"model": model, "input": build_topic_selection_prompt(ideas), "store": False},
+        api_key=api_key,
+        budget=60,
+        purpose="topic_selection",
+        retry_503=True,
+    )
+    if error:
+        return None, error
+    topic = extract_text(data).strip().strip('"').strip("'")
+    topic = topic.splitlines()[0].strip() if topic else ""
+    if not topic or len(topic) > 180 or len(topic) < 5:
+        return None, failure("invalid_selection", "The automatic topic selector returned an invalid title.")
+    return topic, None
+
+
+@mcp.tool()
+async def auto_researcher() -> dict:
+    """Automatically suggest, select, and script one topic; does not verify live trends."""
+    proposals = await suggest_topics()
+    if not proposals.get("success"):
+        return proposals
+    topic, error = await select_topic_from_ideas(proposals["ideas"])
+    if error:
+        return error
+    result = await researcher(topic)
+    if result.get("success"):
+        result["topic_mode"] = "automatic_ai_selection"
+        result["topic_selection_note"] = "Selected from AI-generated trend-inspired ideas; no live trend ranking was verified."
+    return result
+
+
 @mcp.tool()
 def system_status() -> dict:
     """Show current system status and durable daily usage."""
@@ -1125,14 +1225,48 @@ async def register_telegram_webhook():
         await telegram_call("setWebhook", {
             "url": base_url + "/telegram/webhook",
             "secret_token": telegram_secret(token),
-            "allowed_updates": ["message"],
+            "allowed_updates": ["message", "callback_query"],
             "drop_pending_updates": False,
         })
     except Exception:
         # Telegram outages must not prevent the MCP service from starting.
         return
 
-async def telegram_send(chat_id, message):
+def telegram_main_keyboard():
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "🎬 ساخت ویدیو", "callback_data": "menu_create"},
+                {"text": "💡 پیشنهاد موضوع", "callback_data": "menu_ideas"},
+            ],
+            [
+                {"text": "🤖 تولید خودکار", "callback_data": "menu_auto"},
+                {"text": "📚 اسکریپت‌ها", "callback_data": "menu_scripts"},
+            ],
+            [
+                {"text": "📊 وضعیت تولید", "callback_data": "menu_status"},
+                {"text": "📤 ارسال فایل", "callback_data": "menu_upload"},
+            ],
+            [
+                {"text": "🧩 راهنمای ربات", "callback_data": "menu_help"},
+            ],
+        ]
+    }
+
+
+async def telegram_send_menu(chat_id, message="به دستیار هوشمند Oveixshow خوش آمدی! ✨"):
+    await telegram_call("sendMessage", {
+        "chat_id": chat_id,
+        "text": message[:4000],
+        "reply_markup": telegram_main_keyboard(),
+    })
+
+
+async def telegram_send(chat_id, message, reply_markup=None):
+    payload = {"chat_id": chat_id, "text": message[:4000]}
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
+    await telegram_call("sendMessage", payload)
     await telegram_call("sendMessage", {"chat_id": chat_id, "text": message[:4000]})
 
 async def telegram_send_long(chat_id, message):
@@ -2049,7 +2183,20 @@ async def telegram_webhook(request: Request):
         update = await request.json()
     except Exception:
         return JSONResponse({"ok": False}, status_code=400)
-    message = update.get("message") or {}
+    callback = update.get("callback_query") or {}
+    callback_id = callback.get("id")
+    if callback:
+        callback_message = callback.get("message") or {}
+        message = dict(callback_message)
+        message["text"] = str(callback.get("data") or "")
+        message["from"] = callback.get("from") or {}
+        if callback_id:
+            try:
+                await telegram_call("answerCallbackQuery", {"callback_query_id": callback_id})
+            except Exception:
+                pass
+    else:
+        message = update.get("message") or {}
     sender = message.get("from") or {}
     chat = message.get("chat") or {}
     user_id, chat_id = sender.get("id"), chat.get("id")
@@ -2071,8 +2218,8 @@ async def telegram_webhook(request: Request):
         if not telegram_owner_chat_allowed(chat.get("type"), user_id, chat_id, owner):
             await telegram_send(chat_id, "این ربات خصوصی است و دسترسی شما تأیید نشده است.")
             return JSONResponse({"ok": True})
-        if (message.get("text") or "").startswith("/start"):
-            await telegram_send(chat_id, "سلام! ربات Oveixshow متصل است. برای دریافت فایل حجیم دستور /upload را بفرست.")
+        if (message.get("text") or "").startswith("/start") or (message.get("text") or "") == "menu_home":
+            await telegram_send_menu(chat_id, "سلام! 👋\nبه مرکز فرماندهی Oveixshow خوش آمدی.\nاز دکمه‌های شیشه‌ای زیر برای مدیریت تولید محتوا استفاده کن.")
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/upload"):
             link = issue_media_upload_link(user_id, chat_id)
@@ -2080,6 +2227,30 @@ async def telegram_webhook(request: Request):
             return JSONResponse({"ok": True})
         command_text = (message.get("text") or "").strip()
         command_name = command_text.split(maxsplit=1)[0] if command_text else ""
+        menu_actions = {
+            "menu_create": ("ساخت ویدیو 🎬", "موضوع ویدیوی موردنظرت را این‌طور بفرست: «ساخت موضوع: داستان عجیب ...»\nیا از دکمه «پیشنهاد موضوع» استفاده کن."),
+            "menu_ideas": ("پیشنهاد موضوع 💡", None),
+            "menu_auto": ("تولید خودکار 🤖", None),
+            "menu_scripts": ("فهرست اسکریپت‌ها 📚", None),
+            "menu_status": ("وضعیت تولید 📊", None),
+            "menu_upload": ("ارسال فایل 📤", None),
+            "menu_help": ("راهنمای ربات 🧩", None),
+        }
+        if command_name in menu_actions:
+            label, reply = menu_actions[command_name]
+            if reply:
+                await telegram_send_menu(chat_id, reply)
+                return JSONResponse({"ok": True})
+            command_name = {
+                "menu_ideas": "/ideas", "menu_auto": "/auto",
+                "menu_scripts": "/scripts", "menu_status": "/status",
+                "menu_upload": "/upload", "menu_help": "/help",
+            }[command_name]
+            command_text = command_name
+        plain_text = (message.get("text") or "").strip()
+        if plain_text.startswith("ساخت موضوع:"):
+            command_name = "/create"
+            command_text = "/create " + plain_text.split(":", 1)[1].strip()
         if command_name == "/b2corsfix":
             try:
                 client, bucket = b2_storage_client()
@@ -2148,44 +2319,54 @@ async def telegram_webhook(request: Request):
                     detail = f"خواندن تنظیمات CORS ناموفق بود ({code or type(exc).__name__})."
                 await telegram_send(chat_id, "بررسی CORS انجام نشد: " + detail)
             return JSONResponse({"ok": True})
-        if (message.get("text") or "").startswith("/help"):
-            await telegram_send(
+        if (command_name == "/help" or command_name == "menu_help"):
+            await telegram_send_menu(
                 chat_id,
-                "دستورهای ربات Oveixshow:\n"
-                "/upload — دریافت لینک امن برای فایل‌های حجیم\n"
-                "/b2cors — بررسی قانون واقعی CORS در API فضای B2\n"
-                "/status — وضعیت صف تولید\n"
-                "/jobs — پنج پرونده اخیر\n"
-                "/report — گزارش روزانه تولید و مصرف API\n"
-                "/create موضوع — ساخت اسکریپت و بسته تولید محتوا (با مصرف سهمیه Gemini)\n"
-                "/scripts — فهرست اسکریپت‌های ذخیره‌شده\n"
-                "/script شناسه — دریافت متن کامل و پرامپت‌های یک اسکریپت\n"
-                "/storyboard شناسه — دریافت فقط استوری‌بورد کامل\n"
-                "/media — فهرست فایل‌ها و شناسه‌های ذخیره‌شده\n"
-                "/queue — وضعیت ۲۰ درخواست آخر پردازش\n"
-                "/assemble شناسه‌ها — مونتاژ کلیپ‌ها به ترتیب شناسه‌ها، مثال: /assemble 12,13,14\n"
-                "/mux شناسه_ویدیو شناسه_نریشن [شناسه_SRT] — افزودن نریشن و زیرنویس\n"
-                "/help — راهنما\n"
-                "فایل ویدیو را هم می‌توانی مستقیم ارسال کنی.",
+                "راهنمای سریع Oveixshow 🧩\n\n"
+                "🎬 ساخت ویدیو: موضوع را با عبارت «ساخت موضوع: ...» بفرست.\n"
+                "💡 پیشنهاد موضوع: دریافت ۸ ایده فارسی.\n"
+                "🤖 تولید خودکار: انتخاب موضوع و ساخت اسکریپت.\n"
+                "📚 اسکریپت‌ها: مشاهده نوشته‌های ذخیره‌شده.\n"
+                "📊 وضعیت تولید: بررسی صف پردازش.\n"
+                "📤 ارسال فایل: دریافت پیوند امن آپلود.\n\n"
+                "همه کارها از دکمه‌های پایین انجام می‌شوند؛ نیازی به حفظ دستورهای انگلیسی نیست."
             )
             return JSONResponse({"ok": True})
-        command_text = (message.get("text") or "").strip()
-        command_name = command_text.split(maxsplit=1)[0] if command_text else ""
+        if command_name == "/upload":
+            link = issue_media_upload_link(user_id, chat_id)
+            await telegram_send_menu(chat_id, "پیوند امن ارسال فایل (اعتبار ۳۰ دقیقه):\n" + link)
+            return JSONResponse({"ok": True})
+        if command_name == "/auto":
+            await telegram_send_menu(chat_id, "حالت خودکار فعال شد: ایده‌سازی، انتخاب بهترین موضوع و ساخت اسکریپت. این فرایند چند درخواست هوش مصنوعی مصرف می‌کند و ترند زنده را تأیید نمی‌کند.")
+            result = await auto_researcher()
+            if result.get("success"):
+                await telegram_send(chat_id, f"موضوع انتخاب‌شده: {result.get('topic')}\nاسکریپت ذخیره شد. شناسه: {result.get('script_id')}\nبرای دریافت: /script {result.get('script_id')}")
+            else:
+                await telegram_send(chat_id, "فرایند خودکار کامل نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+            return JSONResponse({"ok": True})
+        if command_name == "/ideas":
+            await telegram_send_menu(chat_id, "دارم ۸ ایده متناسب با کانال Oveixshow آماده می‌کنم. این پیشنهادها تحلیل هوش مصنوعی‌اند، نه رتبه‌بندی زنده ترندها.")
+            result = await suggest_topics()
+            if result.get("success"):
+                await telegram_send_long(chat_id, result["ideas"] + "\n\nبرای ساخت اسکریپت یکی از آن‌ها را انتخاب کن و بفرست:\n/create عنوان موضوع")
+            else:
+                await telegram_send_menu(chat_id, "ساخت پیشنهادها انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+            return JSONResponse({"ok": True})
         if command_name == "/create":
             parts = command_text.split(maxsplit=1)
             if len(parts) != 2 or not parts[1].strip():
                 await telegram_send(chat_id, "موضوع را این‌طور بفرست: /create داستان عجیب یک کشف علمی")
                 return JSONResponse({"ok": True})
-            await telegram_send(chat_id, "درخواست ساخت اسکریپت ثبت شد. این کار از سهمیه روزانه Gemini استفاده می‌کند؛ لطفاً منتظر بمان.")
+            await telegram_send_menu(chat_id, "درخواست ساخت اسکریپت ثبت شد. این کار از سهمیه روزانه هوش مصنوعی استفاده می‌کند؛ لطفاً منتظر بمان.")
             result = await researcher(parts[1].strip())
             if result.get("success"):
                 script_id = result.get("script_id")
                 await telegram_send(
                     chat_id,
-                    f"اسکریپت و بسته پرامپت‌ها ذخیره شد. شناسه: {script_id}\nبرای دریافت فهرست: /scripts\nبرای دریافت کامل: /script {script_id}",
+                    f"اسکریپت و بسته تولید ذخیره شد. شناسه: {script_id}\nبرای دیدن نوشته‌های ذخیره‌شده، دکمه «اسکریپت‌ها» را بزن.",
                 )
             else:
-                await telegram_send(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
+                await telegram_send_menu(chat_id, "ساخت اسکریپت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص"))
             return JSONResponse({"ok": True})
         if command_name == "/queue":
             with connect_db() as conn:
@@ -2371,14 +2552,14 @@ async def telegram_webhook(request: Request):
                 for key, value in report.get("media_jobs_by_status", {}).items()
             ]
             message_text = (
-                f"گزارش روزانه Oveixshow — {report['date']}\\n"
-                f"اسکریپت‌های ذخیره‌شده: {report['scripts_generated_today']}\\n"
-                f"درخواست‌های Gemini: {report['gemini_requests_today']}/{report['gemini_request_limit']}\\n"
-                f"ویدیوهای بلند تکمیل‌شده: {report['completed_long_videos']}\\n"
-                f"شورت‌های تکمیل‌شده: {report['completed_shorts']}\\n"
-                "پرونده‌های ورودی: " + str(report.get("media_jobs_total", 0)) + "\\n"
-                + ("\\n".join(job_lines) if job_lines else "هنوز پرونده‌ای در صف نیست.")
-                + "\\n\\n" + report["note"]
+                f"گزارش روزانه Oveixshow — {report['date']}\n"
+                f"اسکریپت‌های ذخیره‌شده: {report['scripts_generated_today']}\n"
+                f"درخواست‌های Gemini: {report['gemini_requests_today']}/{report['gemini_request_limit']}\n"
+                f"ویدیوهای بلند تکمیل‌شده: {report['completed_long_videos']}\n"
+                f"شورت‌های تکمیل‌شده: {report['completed_shorts']}\n"
+                "پرونده‌های ورودی: " + str(report.get("media_jobs_total", 0)) + "\n"
+                + ("\n".join(job_lines) if job_lines else "هنوز پرونده‌ای در صف نیست.")
+                + "\n\n" + report["note"]
             )
             await telegram_send(chat_id, message_text)
             return JSONResponse({"ok": True})

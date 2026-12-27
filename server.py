@@ -1805,7 +1805,7 @@ async def notify_media_task(chat_id, message):
     try:
         await telegram_send(chat_id, message)
     except Exception as exc:
-        print(f\"Telegram notification failed: {str(exc)[:300]}\", flush=True)
+        print(f"Telegram notification failed: {str(exc)[:300]}", flush=True)
 
 
 async def process_media_task(task):

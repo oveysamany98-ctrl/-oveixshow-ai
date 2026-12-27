@@ -1877,10 +1877,13 @@ async def media_task_heartbeat(task_id):
     """Keep the database lease alive while blocking media work runs in a thread."""
     while True:
         await asyncio.sleep(30)
-        updated = await asyncio.to_thread(heartbeat_media_task_sync, task_id)
-        if not updated:
-            print(f"Media task #{task_id}: heartbeat stopped because task is no longer running.", flush=True)
-            return
+        try:
+            updated = await asyncio.to_thread(heartbeat_media_task_sync, task_id)
+            if not updated:
+                print(f"Media task #{task_id}: heartbeat stopped because task is no longer running.", flush=True)
+                return
+        except Exception as exc:
+            print(f"Media task #{task_id}: heartbeat database error: {str(exc)[:300]}", flush=True)
 
 
 async def notify_media_task(chat_id, message):

@@ -29,7 +29,7 @@ class EditRendererCommandTests(unittest.TestCase):
     def test_renderer_rejects_unknown_clip_before_ffmpeg(self):
         with tempfile.TemporaryDirectory() as work:
             with self.assertRaises(EditRenderError):
-                render_edit_plan("ffmpeg", ["source.mp4"], {
+                render_edit_plan("ffmpeg", ["source.mp4"], [3], {
                     "target_aspect_ratio": "16:9",
                     "segments": [{"clip_index": 2, "start_seconds": 0, "end_seconds": 2}]
                 }, work)
@@ -46,7 +46,7 @@ class EditRendererCommandTests(unittest.TestCase):
                 {"clip_index": 0, "start_seconds": 5, "end_seconds": 7},
             ]}
             with patch("edit_renderer.subprocess.run", side_effect=fake_run):
-                result = render_edit_plan("ffmpeg", [str(source)], plan, work)
+                result = render_edit_plan("ffmpeg", [str(source)], [12], plan, work)
             self.assertEqual(result["segment_count"], 2)
             self.assertEqual(result["duration_seconds"], 4)
             self.assertEqual(result["resolution"], "720x1280")

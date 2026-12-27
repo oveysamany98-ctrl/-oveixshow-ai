@@ -1,0 +1,73 @@
+# Oveixshow Production Runbook (Phone-First MVP)
+
+This runbook describes the real, currently supported production path. It does not imply that rendering, editing, or YouTube publishing is automated.
+
+## Current implementation boundary
+
+- `/create <topic>` asks the Researcher to create and store a script package. It consumes Gemini quota.
+- `/scripts`, `/script <id>`, `/storyboard <id>`, and `/flow <id>` retrieve saved text. They do not call Gemini.
+- Google Flow generation is a manual phone step. There is no official Flow API integration in this project.
+- Telegram/R2 intake stores uploaded media and creates a tracking job. It does not render or edit video.
+- Do not mark a video delivered until a playable MP4 has been checked.
+
+## Phone-first production sequence
+
+### 1. Create and review the script
+1. In the private Oveixshow Telegram bot, send `/create <موضوع>` only when you intentionally want to spend Gemini quota.
+2. Save the returned script ID.
+3. Retrieve `/script <id>` and review factual claims, Persian wording, story arc, and runtime.
+4. Retrieve `/storyboard <id>`. Confirm scene durations add up to the target 10–15 minutes and that every scene has a clear visual purpose.
+5. Retrieve `/flow <id>`. Each generation prompt must be standalone and specify the correct aspect ratio and clip duration.
+
+### 2. Generate footage in Google Flow
+1. Open Google Flow on the phone and use the prompt for one scene at a time.
+2. Generate landscape 16:9 footage for long-form scenes. Do not assume one generation creates a full scene or full 10–15 minute video.
+3. For recurring host shots, use the approved host reference image whenever Flow supports reference input. Keep the host identity, room, blue chair, and that video's selected outfit consistent.
+4. Generate each scene separately. Name exports with a stable sequence such as `L01_S001`, `L01_S002`, etc.
+5. Record failed generations and retry only within available free credits. Never activate a paid plan or paid fallback automatically.
+
+### 3. Assemble the long video
+1. Import the scene clips into a phone editor such as CapCut, if available to the owner.
+2. Arrange clips in storyboard order and trim them to the approved narration timing.
+3. Add the approved Persian narration, subtitles, music, and sound effects. Keep speech clearly louder than music.
+4. Use only licensed, original, or otherwise permitted music and footage.
+5. Export MP4, 16:9, preferably 1080p at 30 FPS.
+6. Watch the exported file from beginning to end. Check missing scenes, audio sync, subtitle readability, black frames, and playback.
+
+### 4. Produce the two Shorts
+1. Select one strong, self-contained moment from each of two different approved long videos.
+2. Use the storyboard timecodes to locate the moments. Do not invent a source segment.
+3. Reframe or regenerate footage vertically at 9:16 when a landscape crop would cut off important action or the host.
+4. Add a strong opening hook and readable Persian subtitles.
+5. Export each as MP4, preferably 1080x1920. Verify both files play correctly.
+
+### 5. Deliver files through Telegram
+1. Send each completed MP4 to the private bot when it is within Telegram's supported upload limit.
+2. For larger files, request a one-time upload link with `/upload` and use the phone browser upload page.
+3. Confirm the bot reports successful receipt. A received file is not the same as a rendered or approved video.
+4. Keep the long videos and their corresponding Shorts clearly named so the manager can associate each Short with its source long video.
+
+## Production naming convention
+
+- Long video: `YYYYMMDD_L01_topic.mp4`, `YYYYMMDD_L02_topic.mp4`
+- Scene clip: `L01_S001.mp4`, `L01_S002.mp4`
+- Short: `YYYYMMDD_SH01_from_L01.mp4`, `YYYYMMDD_SH02_from_L02.mp4`
+
+## Status meanings
+
+- `received`: a file reached the intake storage.
+- `reviewed`: the file was checked by a human.
+- `ready_for_production`: approved inputs are available.
+- `in_production`: editing or assembly is actively underway.
+- `quality_check`: exported file is being checked.
+- `ready_for_delivery`: playable export passed checks.
+- `delivered`: owner received and accepted the output.
+- `failed`: blocked; add a clear reason before retrying.
+
+## Hard constraints
+
+- No Gemini request unless the owner explicitly initiates `/create` or otherwise authorizes it.
+- No paid service, subscription, credit purchase, or automatic paid fallback.
+- No public YouTube upload or scheduling without explicit owner approval.
+- Never claim that a script, storyboard, prompt package, or uploaded source file is a finished video.
+- Daily target is 2–3 long videos and exactly 2 Shorts, with each Short sourced from a different long video. Treat this as a target, not a claim of current automated capacity.

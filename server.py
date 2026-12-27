@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 from youtube_discovery import (
     YouTubeConfigError, YouTubeAPIError, get_trending_videos,
-    search_videos, search_channels, resolve_video, resolve_channel, get_channel_recent_videos,
+    search_videos, search_channels, resolve_video, resolve_channel, get_channel_recent_videos, analyze_creator_style,
 )
 
 # Prevent HTTP client request URLs (which may contain Telegram bot tokens) from appearing in logs.
@@ -269,6 +269,17 @@ CREATE TABLE IF NOT EXISTS youtube_inspiration_sources (
 );
 CREATE INDEX IF NOT EXISTS youtube_inspiration_sources_owner_idx
     ON youtube_inspiration_sources (user_id, chat_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS youtube_source_analyses (
+    id BIGSERIAL PRIMARY KEY,
+    source_id BIGINT NOT NULL REFERENCES youtube_inspiration_sources(id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    analysis JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS youtube_source_analyses_owner_idx
+    ON youtube_source_analyses (user_id, chat_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS telegram_owner (
     singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),

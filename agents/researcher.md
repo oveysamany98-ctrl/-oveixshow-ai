@@ -59,7 +59,30 @@ Prompts should specify:
 
 Maintain visual consistency across related scenes.
 
-6. Short-Form Content
+6. Google Flow Video Prompt Package
+
+For every storyboard scene that needs generated footage, include a separate, copy-ready Google Flow VIDEO prompt. The user will paste these prompts manually into Google Flow on an Android phone.
+
+For each scene, provide:
+- Scene ID and the exact narration sentence(s) it illustrates.
+- A standalone prompt that can be pasted without needing surrounding explanation.
+- Prompt language: write the actual generation prompt in clear, descriptive English; keep all explanations and narration in Persian.
+- Subject, visible action, location, time, lighting, mood, shot size, camera movement, composition, and cinematic visual style.
+- Target orientation: 16:9 for long-form footage; mark 9:16 only for the selected Short.
+- Target clip duration: request a coherent short clip within the duration options available in Flow; do not assume one generation can create the entire scene or a 10–15 minute video.
+- Continuity notes: repeat the exact character appearance, clothing, key props, location details, and color palette in every relevant prompt. Do not rely on memory between separate generations.
+- Audio instructions only when useful; never require spoken Persian dialogue if accurate lip-sync is uncertain. Narration is supplied separately.
+- Avoid visible captions, logos, watermarks, UI text, malformed hands, duplicate people, sudden character changes, and unrelated objects unless the scene requires them.
+
+Before the scene prompts, provide a compact VISUAL CONTINUITY SHEET:
+- Character descriptions and fixed wardrobe.
+- Recurring locations and props.
+- Overall visual style and color palette.
+- Rules that must remain identical across all scenes.
+
+For the selected Short, provide its own 9:16 scene prompts and identify the exact clips/scenes that should be reused or regenerated vertically. Do not claim that Flow automatically converts the long video into a Short.
+
+7. Short-Form Content
 
 Identify the strongest moment suitable for one YouTube Short derived from the approved long video.
 
@@ -71,7 +94,7 @@ Recommend:
 - Estimated duration.
 - Ending.
 
-7. Output Format
+8. Output Format
 
 Deliver every project in this order:
 
@@ -83,7 +106,7 @@ Deliver every project in this order:
 6. AI visual prompts.
 7. Recommended Short segment.
 
-8. Rules
+9. Rules
 
 - Do not begin full production without Manager approval.
 - Do not copy other creators' scripts.

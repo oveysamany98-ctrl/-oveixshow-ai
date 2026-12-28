@@ -6643,6 +6643,29 @@ async def telegram_webhook_impl(request: Request):
                             "text": f"⬇️ بازیابی فایل میانی درخواست #{row['id']}",
                             "callback_data": f"media_download:{int(recovery_id)}",
                         }])
+                    checkpoint_outputs = (
+                        task_result.get("checkpoint_outputs", {})
+                        if isinstance(task_result, dict) else {}
+                    )
+                    already_listed = set()
+                    if isinstance(task_result, dict) and task_result.get("output_media_id"):
+                        output_id = int(task_result["output_media_id"])
+                        recovery_buttons.append([{
+                            "text": f"⬇️ بازیابی خروجی درخواست #{row['id']}",
+                            "callback_data": f"media_download:{output_id}",
+                        }])
+                        already_listed.add(output_id)
+                    if isinstance(checkpoint_outputs, dict):
+                        for stage_name, checkpoint in checkpoint_outputs.items():
+                            if not isinstance(checkpoint, dict):
+                                continue
+                            output_id = checkpoint.get("output_media_id")
+                            if output_id and int(output_id) not in already_listed:
+                                recovery_buttons.append([{
+                                    "text": f"⬇️ بازیابی خروجی {str(stage_name)[:20]} درخواست #{row['id']}",
+                                    "callback_data": f"media_download:{int(output_id)}",
+                                }])
+                                already_listed.add(int(output_id))
                     partial_ids = (
                         task_result.get("partial_output_media_ids", [])
                         if isinstance(task_result, dict) else []

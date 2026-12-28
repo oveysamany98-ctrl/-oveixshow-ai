@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from parisa_reference import detect_reference_image_format
 
@@ -26,6 +27,16 @@ class ParisaReferenceTests(unittest.TestCase):
             detect_reference_image_format(b"x" * (15 * 1024 * 1024 + 1), "parisa.jpg")
         with self.assertRaises(ValueError):
             detect_reference_image_format(b"\xff\xd8\xffpayload", "parisa.gif")
+
+    def test_telegram_reference_registration_is_owner_scoped_and_explicit(self):
+        server = (Path(__file__).resolve().parents[1] / "server.py").read_text(encoding="utf-8")
+        self.assertIn("CREATE TABLE IF NOT EXISTS parisa_identity_assets", server)
+        self.assertIn("def register_parisa_identity_reference", server)
+        self.assertIn('if command_name.startswith("parisa_reference_set:"):', server)
+        self.assertIn('callback_data": f"parisa_reference_set:{row[\'id\']}"', server)
+        self.assertIn("image/jpeg,image/png,image/webp", server)
+        self.assertIn("owner_mismatch", server)
+        self.assertIn("identity_model_connected", server)
 
 
 if __name__ == "__main__":

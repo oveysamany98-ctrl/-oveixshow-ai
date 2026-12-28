@@ -12,9 +12,7 @@ with one FFmpeg thread to limit memory use.
 - Segment boundaries are checked again before FFmpeg is invoked.
 - Each segment is normalized to a consistent frame rate, pixel format, and
   output size before stream-copy concatenation.
-- Ordinary main-content audio is normalized to silence; Parisa-intro and
-  logo-motion source audio are preserved. A full-timeline narration and
-  optional SRT/WebVTT track can be added in a separate finishing stage.
+- In 16:9 long-form edits, ordinary main-content audio is normalized to silence; Parisa-intro and logo-motion source audio are preserved for the later narration mix. In 9:16 edits, a `short_highlight` segment preserves the selected source video's original audio so the Short retains its original sound. Optional narration/subtitles are separate finishing work.
 - Licensed background music and final quality review remain separate stages.
 - No Claude or other paid API is called by this module.
 

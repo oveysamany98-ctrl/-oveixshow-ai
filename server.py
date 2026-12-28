@@ -408,8 +408,10 @@ CREATE TABLE IF NOT EXISTS media_processing_tasks (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     started_at TIMESTAMPTZ,
     finished_at TIMESTAMPTZ,
-    locked_at TIMESTAMPTZ
+    locked_at TIMESTAMPTZ,
+    lease_token UUID
 );
+ALTER TABLE media_processing_tasks ADD COLUMN IF NOT EXISTS lease_token UUID;
 CREATE INDEX IF NOT EXISTS media_processing_tasks_queue_idx
     ON media_processing_tasks (status, created_at)
     WHERE status IN ('queued','running');
@@ -4037,7 +4039,7 @@ def enqueue_media_task_sync(task_type, payload, user_id, chat_id):
     return int(row["id"])
 
 
-def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_name, brand_motion_media_id=0, task_id=None):
+def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_name, brand_motion_media_id=0, task_id=None, lease_token=None):
     """Render an owner-scoped EDL from private B2 clips and save the output."""
     try:
         from edit_renderer import EditRenderError, render_edit_plan
@@ -4189,8 +4191,8 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                                        'recovery_stage', 'edl_render_persisted'
                                    ),
                                    updated_at=NOW()
-                               WHERE id=%s AND status='running'""",
-                            (int(output_row["id"]), int(task_id)),
+                               WHERE id=%s AND status='running' AND lease_token=%s::uuid""",
+                            (int(output_row["id"]), int(task_id), str(lease_token or "")),
                         )
                         if cur.rowcount != 1:
                             raise RuntimeError(
@@ -4218,6 +4220,7 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
 
 
 def claim_media_task_sync():
+    lease_token = str(uuid.uuid4())
     with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -4234,17 +4237,23 @@ def claim_media_task_sync():
                        attempts = attempts + 1,
                        started_at = NOW(),
                        locked_at = NOW(),
+                       lease_token = %s::uuid,
                        updated_at = NOW()
                    FROM candidate
                    WHERE task.id = candidate.id
                    RETURNING task.id, task.task_type, task.payload,
                              task.user_id, task.chat_id, task.attempts,
-                             task.max_attempts""",
+                             task.max_attempts, task.lease_token""",
+                (lease_token,),
             )
             return cur.fetchone()
 
 
-def finish_media_task_sync(task_id, status, result=None, error=None):
+class MediaTaskLeaseLost(RuntimeError):
+    """Raised when a worker attempts to mutate a task after losing its lease."""
+
+
+def finish_media_task_sync(task_id, status, result=None, error=None, lease_token=None):
     if status not in {"completed", "queued", "failed"}:
         raise ValueError("Invalid media task completion status.")
     with connect_db() as conn:
@@ -4255,26 +4264,32 @@ def finish_media_task_sync(task_id, status, result=None, error=None):
                        updated_at=NOW(),
                        finished_at=CASE WHEN %s IN ('completed','failed') THEN NOW() ELSE NULL END,
                        locked_at=NULL
-                   WHERE id=%s""",
+                       lease_token=NULL
+                   WHERE id=%s AND status='running' AND lease_token=%s::uuid""",
                 (
                     status,
                     json.dumps(result, ensure_ascii=False) if result is not None else None,
                     str(error)[:1500] if error else None,
                     status,
                     int(task_id),
+                    str(lease_token or ""),
                 ),
             )
+            if cur.rowcount != 1:
+                raise MediaTaskLeaseLost(
+                    f"Worker lease lost for media task #{int(task_id)}; stale result was not committed."
+                )
 
 
-def heartbeat_media_task_sync(task_id):
+def heartbeat_media_task_sync(task_id, lease_token):
     """Refresh the lease for a task that is still actively executing."""
     with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """UPDATE media_processing_tasks
                    SET locked_at=NOW(), updated_at=NOW()
-                   WHERE id=%s AND status='running'""",
-                (int(task_id),),
+                   WHERE id=%s AND status='running' AND lease_token=%s::uuid""",
+                (int(task_id), str(lease_token or "")),
             )
             return cur.rowcount
 
@@ -4299,19 +4314,20 @@ def recover_stale_media_tasks_sync():
                            WHEN result ? 'intermediate_output_media_id' OR attempts >= max_attempts THEN NOW()
                            ELSE NULL
                        END,
-                       locked_at = NULL
+                       locked_at = NULL,
+                       lease_token = NULL
                    WHERE status = 'running'
                      AND locked_at < NOW() - INTERVAL '5 minutes'"""
             )
             return cur.rowcount
 
 
-async def media_task_heartbeat(task_id):
+async def media_task_heartbeat(task_id, lease_token):
     """Keep the database lease alive while blocking media work runs in a thread."""
     while True:
         await asyncio.sleep(30)
         try:
-            updated = await asyncio.to_thread(heartbeat_media_task_sync, task_id)
+            updated = await asyncio.to_thread(heartbeat_media_task_sync, task_id, lease_token)
             if not updated:
                 print(f"Media task #{task_id}: heartbeat stopped because task is no longer running.", flush=True)
                 return
@@ -4451,7 +4467,10 @@ async def process_media_task(task):
     payload = task["payload"]
     if isinstance(payload, str):
         payload = json.loads(payload)
-    heartbeat_task = asyncio.create_task(media_task_heartbeat(task_id))
+    lease_token = str(task.get("lease_token") or "")
+    if not lease_token:
+        raise MediaTaskLeaseLost(f"Media task #{task_id} was claimed without a lease token.")
+    heartbeat_task = asyncio.create_task(media_task_heartbeat(task_id, lease_token))
     print(f"Media task #{task_id} started: type={task_type}, attempt={task.get('attempts')}.", flush=True)
     try:
         if task_type == "assemble":
@@ -4482,6 +4501,7 @@ async def process_media_task(task):
                     render_edit_video_from_media, payload["media_ids"], payload["edit_plan"],
                     task["user_id"], task["chat_id"], payload.get("output_name", "oveixshow_edited.mp4"),
                     payload.get("brand_motion_media_id", 0), task_id=task_id,
+                    lease_token=task.get("lease_token"),
                 )
                 if result.get("success"):
                     result["parisa_identity_qc"] = identity_qc.get("status", "unknown")
@@ -4585,7 +4605,7 @@ async def process_media_task(task):
         else:
             raise ValueError("Unknown media task type.")
         if result.get("success"):
-            await asyncio.to_thread(finish_media_task_sync, task_id, "completed", result, None)
+            await asyncio.to_thread(finish_media_task_sync, task_id, "completed", result, None, lease_token)
             if task_type == "assemble":
                 message = (
                     f"مونتاژ درخواست #{task_id} تمام شد.\n"
@@ -4655,7 +4675,7 @@ async def process_media_task(task):
             # files instead of retrying the whole batch and creating duplicates.
             # A retry remains safe only when no output was persisted.
             if partial_ids:
-                await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
+                await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error, lease_token)
                 partial_markup = {
                     "inline_keyboard": [
                         [{"text": f"⬇️ دریافت شورت آماده {index + 1}", "callback_data": f"media_download:{int(media_id)}"}]
@@ -4684,7 +4704,7 @@ async def process_media_task(task):
                     }]]},
                 )
             elif int(task["attempts"]) < int(task["max_attempts"]):
-                await asyncio.to_thread(finish_media_task_sync, task_id, "queued", result, error)
+                await asyncio.to_thread(finish_media_task_sync, task_id, "queued", result, error, lease_token)
                 await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد؛ یک بار دیگر در صف قرار گرفت.")
             else:
                 await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
@@ -4718,7 +4738,7 @@ async def process_media_task(task):
             await asyncio.to_thread(
                 finish_media_task_sync, task_id, "failed",
                 {"success": False, "intermediate_output_media_id": int(recovery_id),
-                 "error": error}, error,
+                 "error": error}, error, lease_token)
             )
             await notify_media_task(
                 task["chat_id"],
@@ -4729,10 +4749,10 @@ async def process_media_task(task):
                 }]]},
             )
         elif int(task["attempts"]) < int(task["max_attempts"]):
-            await asyncio.to_thread(finish_media_task_sync, task_id, "queued", None, error)
+            await asyncio.to_thread(finish_media_task_sync, task_id, "queued", None, error, lease_token)
             await notify_media_task(task["chat_id"], f"خطا در درخواست #{task_id}؛ یک بار دیگر تلاش می‌کنم.")
         else:
-            await asyncio.to_thread(finish_media_task_sync, task_id, "failed", None, error)
+            await asyncio.to_thread(finish_media_task_sync, task_id, "failed", None, error, lease_token)
             await notify_media_task(task["chat_id"], f"درخواست #{task_id} پس از تلاش مجدد ناموفق ماند: {error[:700]}")
     finally:
         heartbeat_task.cancel()

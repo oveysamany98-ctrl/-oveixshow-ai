@@ -4622,7 +4622,7 @@ async def telegram_webhook(request: Request):
                 "ترتیب فعلی را با دکمه‌های بالا و پایین تغییر بده:",
             ]
             if collection.get("parisa_intro_media_id"):
-                intro_kind = "تصویری" if collection.get("parisa_intro_mode") == "parisa_on_screen_intro" else "صوتی"
+                intro_kind = "تصویری" if collection.get("parisa_intro_mode") == "parisa_on_screen_intro" else "صوتی روی تصویر زمینه"
                 lines.append(f"معرفی پریسا: کلیپ شناسه {collection['parisa_intro_media_id']} ({intro_kind})")
             if collection.get("parisa_outro_media_id"):
                 lines.append(f"پایان تصویری پریسا: کلیپ شناسه {collection['parisa_outro_media_id']}")
@@ -4639,7 +4639,7 @@ async def telegram_webhook(request: Request):
                 if collection["status"] == "ready":
                     rows.append([
                         {"text": "👩‍🎤 معرفی تصویری پریسا", "callback_data": f"clip_intro_screen:{item['id']}"},
-                        {"text": "🎧 صدای معرفی پریسا", "callback_data": f"clip_intro_voice:{item['id']}"},
+                        {"text": "🎧 معرفی صوتی + تصویر زمینه", "callback_data": f"clip_intro_voice:{item['id']}"} ,
                     ])
                     rows.append([
                         {"text": "🎬 پایان تصویری پریسا", "callback_data": f"clip_outro_screen:{item['id']}"},

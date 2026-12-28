@@ -1,0 +1,25 @@
+import ast, unittest
+from pathlib import Path
+SERVER=Path(__file__).resolve().parents[1]/"server.py"
+class Tests(unittest.TestCase):
+ @classmethod
+ def setUpClass(cls):
+  cls.source=SERVER.read_text(encoding="utf-8"); cls.tree=ast.parse(cls.source)
+  cls.functions={n.name:n for n in cls.tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))}
+ def test_tool_reads_saved_script_and_persists_validated_package(self):
+  self.assertIn("generate_seo_package",self.functions)
+  src=ast.get_source_segment(self.source,self.functions["generate_seo_package"])
+  self.assertIn("FROM scripts WHERE id=%s",src); self.assertIn('purpose="seo_thumbnail"',src)
+  self.assertIn("parse_seo_package",src); self.assertIn("INSERT INTO seo_packages",src)
+ def test_short_requires_exact_excerpt_and_valid_timecodes(self):
+  src=ast.get_source_segment(self.source,self.functions["generate_seo_package"])
+  for field in ("short_excerpt","short_start_seconds","short_end_seconds","missing_short_excerpt"): self.assertIn(field,src)
+  self.assertIn("duration < 15 or duration > 60",src)
+ def test_no_publish_or_thumbnail_generation_claim(self):
+  src=ast.get_source_segment(self.source,self.functions["generate_seo_package"])
+  self.assertIn("No image was generated and nothing was published.",src)
+  self.assertNotIn("youtube_upload",src)
+ def test_schema_has_package_history(self):
+  self.assertIn("CREATE TABLE IF NOT EXISTS seo_packages",self.source)
+  self.assertIn("script_id BIGINT NOT NULL REFERENCES scripts(id)",self.source)
+if __name__=="__main__": unittest.main()

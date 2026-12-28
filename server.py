@@ -4687,6 +4687,8 @@ async def telegram_webhook(request: Request):
             if (
                 not current_collection
                 or current_collection["status"] != "ready"
+                or int(current_collection.get("storyboard_script_id") or 0)
+                   != int(plan.get("storyboard_script_id") or 0)
                 or [int(value) for value in (current_collection["current_media_ids"] or [])]
                    != [int(value) for value in draft["media_ids"]]
                 or int(current_collection["parisa_intro_media_id"] or 0)
@@ -4704,6 +4706,33 @@ async def telegram_webhook(request: Request):
                     chat_id,
                     "این طرح با مجموعهٔ فعلی هماهنگ نیست؛ کلیپ‌ها، معرفی یا پایان تصویری پریسا تغییر کرده‌اند. دوباره تحلیل هوشمند را اجرا کن.",
                 )
+                return JSONResponse({"ok": True})
+            script_id = int(current_collection.get("storyboard_script_id") or 0)
+            if not script_id:
+                await telegram_send(
+                    chat_id,
+                    "برای تولید خودکار صدای پریسا، ابتدا اسکریپت فارسی را از بخش «اتصال استوری‌بورد» به همین مجموعه وصل کن؛ طرح فعلی ذخیره است و هنوز وارد صف نشده.",
+                    reply_markup={"inline_keyboard": [
+                        [{"text": "📚 اتصال استوری‌بورد", "callback_data": "clip_storyboard_menu"}],
+                        [{"text": "📋 بازگشت به مجموعه", "callback_data": "clip_show"}],
+                    ]},
+                )
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT script_text FROM scripts WHERE id=%s", (script_id,))
+                    linked_script = cur.fetchone()
+            if not linked_script:
+                await telegram_send(chat_id, "اسکریپت متصل‌شده پیدا نشد؛ دوباره آن را به مجموعه وصل کن.")
+                return JSONResponse({"ok": True})
+            try:
+                from parisa_script_extractor import extract_spoken_persian_script
+                from parisa_tts import validate_persian_text
+                narration_text = validate_persian_text(
+                    extract_spoken_persian_script(linked_script["script_text"])
+                )
+            except (ImportError, ValueError) as exc:
+                await telegram_send(chat_id, "متن نریشن از اسکریپت استخراج نشد: " + str(exc)[:500])
                 return JSONResponse({"ok": True})
             purposes = [
                 item.get("purpose", "main_content")
@@ -4737,6 +4766,7 @@ async def telegram_webhook(request: Request):
                 [int(value) for value in draft["media_ids"]],
                 plan,
                 f"oveixshow_edit_draft_{draft_id}.mp4",
+                narration_text=narration_text,
             )
             if not queued.get("success"):
                 with connect_db() as conn:
@@ -4762,7 +4792,7 @@ async def telegram_webhook(request: Request):
                     )
             await telegram_send(
                 chat_id,
-                f"🎬 طرح تدوین وارد صف شد. شناسه پردازش: #{queued['task_id']}\nپس از رندر، نریشن اصلی و زیرنویس را در مرحلهٔ صداگذاری اضافه می‌کنیم.",
+                f"🎬 طرح تدوین وارد صف شد. شناسه پردازش: #{queued['task_id']}\nصدای فارسی پریسا از متن گفتاری اسکریپت با پروفایل تأییدشده تولید می‌شود و سپس با ویدیو ترکیب خواهد شد. اگر مدل روی Worker آماده نباشد، کار با پیام خطای روشن متوقف می‌شود.",
             )
             return JSONResponse({"ok": True})
         if command_name == "clip_storyboard_menu":
@@ -5022,6 +5052,7 @@ async def telegram_webhook(request: Request):
                 plan["contains_brand_intro"] = False
                 plan["contains_parisa_outro"] = False
             plan["review_required"] = True
+            plan["storyboard_script_id"] = int(collection.get("storyboard_script_id") or 0) or None
             segments = plan.get("segments") or []
             total_seconds = sum(
                 max(0.0, float(item.get("end_seconds", 0)) - float(item.get("start_seconds", 0)))

@@ -26,6 +26,22 @@ class ShortsWorkerIntegrationTests(unittest.TestCase):
         self.assertIn("created_at >=", source)
         self.assertIn("isinstance(value, bool)", source)
 
+    def test_storyboard_candidate_tool_uses_only_supplied_timecodes(self):
+        functions = {
+            node.name: node for node in self.tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        self.assertIn("suggest_daily_shorts_candidates", functions)
+        source = ast.get_source_segment(
+            self.source, functions["suggest_daily_shorts_candidates"]
+        )
+        self.assertIn("Europe/Istanbul", source)
+        self.assertIn("shorts_candidate_selection", source)
+        self.assertIn("retry_503=False", source)
+        self.assertIn("automatic_visual_analysis", source)
+        self.assertIn("build_daily_shorts_plans", source)
+        self.assertIn("timeline_text", source)
+
     def test_worker_dispatches_shorts_sequentially(self):
         functions = {
             node.name: node for node in self.tree.body

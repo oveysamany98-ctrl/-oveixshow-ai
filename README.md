@@ -30,6 +30,11 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Media metadata registration and automatic creation of a production queue job.
 - Controlled job stages with transition validation and event history.
 - Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/ideas`, `/auto`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]` (phone-first media intake and rough-cut/narration assembly).
+
+- The EDL long-form renderer preserves audio only from explicitly marked Parisa introduction and approved logo-motion segments; ordinary source footage is made silent before concatenation.
+- `queue_edit_render` accepts optional owner-uploaded `narration_media_id` and `subtitle_media_id`. When narration is supplied, the worker automatically muxes it with the retained Parisa/logo audio and optional selectable SRT track. The full-timeline narration must be silent during the Parisa-intro/logo interval to prevent duplicate speech.
+- Logo motion is allowed only immediately after `parisa_on_screen_intro` or `parisa_voice_intro` in a 16:9 long-form EDL. Shorts and videos without either Parisa introduction must omit it.
+
 - MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds a narration track and optional selectable SRT subtitle track to an assembled MP4; no background music). Telegram also exposes these two assembly operations through `/assemble` and `/mux`; requests are persisted in a PostgreSQL-backed worker queue and can be inspected with `/queue`.
 - Backblaze B2 setup guide: [B2_SETUP.md](B2_SETUP.md).
 

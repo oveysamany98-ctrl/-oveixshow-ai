@@ -4416,6 +4416,32 @@ async def telegram_webhook(request: Request):
                 "",
                 "طرح هنوز نیازمند بازبینی است؛ تحلیل صحنه و سکوت به‌تنهایی فهم معنایی داستان نیست.",
             ]
+            storyboard_alignment = analysis_result.get("storyboard_alignment")
+            storyboard_timeline = analysis_result.get("storyboard_timeline")
+            if storyboard_alignment:
+                lines.append(
+                    "📚 تطبیق استوری‌بورد: "
+                    + (
+                        f"ترتیب {storyboard_alignment['scene_count']} صحنه به‌صورت دقیق اعمال شد."
+                        if storyboard_alignment.get("auto_ordered") else
+                        "تطبیق کامل نبود؛ ترتیب کلیپ‌ها تغییر نکرد."
+                    )
+                )
+                if storyboard_alignment.get("unmatched_scene_ids"):
+                    lines.append(
+                        "صحنه‌های بدون فایل هم‌نام: "
+                        + ", ".join(storyboard_alignment["unmatched_scene_ids"][:12])
+                    )
+                if storyboard_alignment.get("ambiguous_scene_ids"):
+                    lines.append(
+                        "شناسه‌های مبهم: "
+                        + ", ".join(storyboard_alignment["ambiguous_scene_ids"][:12])
+                    )
+            if storyboard_timeline and storyboard_timeline.get("warnings"):
+                lines.append(
+                    f"⚠️ هشدارهای استوری‌بورد: {len(storyboard_timeline['warnings'])} مورد "
+                    "(فاصله زمانی، هم‌پوشانی یا صحنه‌های احتمالاً تکراری)."
+                )
             if plan.get("contains_parisa_intro"):
                 lines.append("مقدمهٔ پریسا و لوگوموشن ۸٫۰۴ ثانیه‌ای در ابتدای طرح قرار گرفتند.")
             else:

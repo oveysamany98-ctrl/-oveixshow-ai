@@ -420,6 +420,17 @@ CREATE TABLE IF NOT EXISTS telegram_edit_drafts (
 CREATE INDEX IF NOT EXISTS telegram_edit_drafts_owner_idx
     ON telegram_edit_drafts (user_id, chat_id, collection_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS brand_assets (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    asset_type TEXT NOT NULL CHECK (asset_type IN ('logo_motion')),
+    media_object_id BIGINT NOT NULL REFERENCES media_objects(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, chat_id, asset_type)
+);
+
 DO $migrate$
 BEGIN
     IF EXISTS (

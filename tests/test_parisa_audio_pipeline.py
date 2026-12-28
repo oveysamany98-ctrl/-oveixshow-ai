@@ -142,6 +142,22 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("validate_music_rights", source)
         self.assertIn("monetized_youtube", source)
 
+    def test_final_mp4_quality_gate_runs_before_storage_upload(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("ffprobe", source)
+        self.assertIn("validate_probe_report", source)
+        self.assertIn("validate_audio_levels", source)
+        self.assertIn("validate_black_frame_diagnostics", source)
+        self.assertIn("full video/audio decode", source)
+        self.assertLess(source.index("validate_probe_report"), source.index("storage.upload_file"))
+
+    def test_persian_subtitle_burnin_does_not_depend_on_background_music(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("if subtitle_path:", source)
+        self.assertIn('command.extend(["-vf", caption_filter])', source)
+        self.assertIn('"background_music": "mixed_and_ducked" if music_id else "disabled"', source)
+        self.assertIn("alimiter=limit=0.95", source)
+
     def test_shorts_do_not_insert_brand_intro(self):
         planner = (ROOT / "shorts_planner.py").read_text(encoding="utf-8")
         self.assertIn('"target_aspect_ratio": "9:16"', planner)

@@ -45,6 +45,29 @@ class EditRendererCommandTests(unittest.TestCase):
             with self.assertRaises(EditRenderError):
                 render_edit_plan("ffmpeg", [str(source)], [12], bad_plan, work, brand_intro_path=str(logo))
 
+    def test_brand_intro_is_rejected_for_shorts_or_before_host_intro(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "source.mp4"
+            logo = Path(work) / "logo.mp4"
+            source.write_bytes(b"source")
+            logo.write_bytes(b"logo")
+            for aspect, segments in (
+                ("9:16", [
+                    {"clip_index": 0, "start_seconds": 0, "end_seconds": 2},
+                    {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
+                ]),
+                ("16:9", [
+                    {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
+                    {"clip_index": 0, "start_seconds": 0, "end_seconds": 2},
+                ]),
+            ):
+                with self.subTest(aspect=aspect):
+                    with self.assertRaises(EditRenderError):
+                        render_edit_plan(
+                            "ffmpeg", [str(source)], [12],
+                            {"target_aspect_ratio": aspect, "segments": segments},
+                            work, brand_intro_path=str(logo))
+
     def test_renderer_rejects_unknown_clip_before_ffmpeg(self):
         with tempfile.TemporaryDirectory() as work:
             with self.assertRaises(EditRenderError):

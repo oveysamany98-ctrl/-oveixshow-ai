@@ -145,3 +145,18 @@ The owner selected the third pronunciation experiment, `brand_v_override`, as th
 - This is a provisional audition candidate, not approval of the final Parisa voice, not approval of a permanent delivery profile, and not authorization to activate production TTS.
 
 The owner explicitly requested that the final voice remain unapproved until human listening evaluation is completed.
+
+
+## Final voice selection — 2026-12-28
+
+The channel owner has now explicitly instructed that the previously selected `brand_v_override` sample be finalized as the project's **approved default Parisa TTS voice configuration for the Draft implementation**.
+
+- Model: tiny-ava v2, Parisa speaker ID 0.
+- Selected pronunciation mode: `brand_v_override`.
+- Selected audition file: `parisa-brand_v_override.wav`.
+- The brand pronunciation override retains the requested voiced V sound.
+- This supersedes the earlier provisional-only status of this sample for project selection.
+- This approval records the owner's explicit direction to finalize this configuration. It is not a claim that an independent listener or objective MOS test has verified naturalness, emotional range, or perfect Persian pronunciation; those qualities remain subjective and can be revised if the owner dislikes the sound.
+- Keep the implementation on `feature/parisa-persian-tts` / PR #13. Do not merge, deploy, or enable production queue processing without separate explicit authorization.
+- Next implementation work may wire this approved default into the Draft-only narration path and run an end-to-end generated-video smoke test.
+

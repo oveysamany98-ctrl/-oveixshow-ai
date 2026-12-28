@@ -2560,6 +2560,9 @@ def analyze_edit_sources(media_ids: list[int], pace: str = "balanced", music_bpm
                 analysis = analyze_clip(ffmpeg, str(local_path))
                 pacing = suggest_editorial_cuts(
                     analysis, pace=pace, music_bpm=bpm, max_segments=50)
+                for suggestion in pacing["segments"]:
+                    suggestion["clip_index"] = index
+                    suggestion["media_id"] = int(row["id"])
                 analyses.append({
                     "media_id": int(row["id"]),
                     "file_name": str(row["file_name"] or f"clip_{index + 1}")[:120],

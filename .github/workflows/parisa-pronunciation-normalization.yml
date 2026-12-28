@@ -66,13 +66,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-tts.txt
           python -m pip install "faster-whisper>=1.2,<2" "av>=12,<19"
-      - name: Generate identical text with four G2P normalization strategies
+      - name: Generate identical text with five G2P normalization strategies
         run: |
           set -euo pipefail
           OUT="${{ runner.temp }}/parisa-pronunciation-experiments"
           mkdir -p "$OUT"
           TEXT="سلام بچه‌ها! حالتون چطوره؟ خوش اومدین به اویکس‌شو. من پریسا هستم و امروز قراره با هم یه موضوع جالب و متفاوت رو بررسی کنیم. پس تا آخر ویدیو کنارم بمونین!"
-          for MODE in baseline brand_split vowel_hints phrase_pause; do
+          for MODE in baseline brand_split brand_v_override vowel_hints phrase_pause; do
             echo "Generating normalization mode: $MODE"
             PARISA_TTS_NORMALIZATION="$MODE" python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-$MODE.wav" --model-dir "$PARISA_TTS_MODEL_DIR" > "$OUT/parisa-$MODE-generation.json"
           done
@@ -99,14 +99,14 @@ jobs:
           root=pathlib.Path(os.environ["RUNNER_TEMP"])/"parisa-pronunciation-experiments"
           audit=json.loads((root/"pronunciation-audit.json").read_text(encoding="utf-8"))
           rows=[]
-          for mode in ["baseline","brand_split","vowel_hints","phrase_pause"]:
+          for mode in ["baseline","brand_split","brand_v_override","vowel_hints","phrase_pause"]:
             gen=json.loads((root/f"parisa-{mode}-generation.json").read_text(encoding="utf-8"))
             asr=next(x for x in audit["samples"] if x["preset"]==mode)
             rows.append({"mode":mode,"wav":f"parisa-{mode}.wav","duration_seconds":gen["duration_seconds"],"file_size":gen["file_size"],"normalization_mode":gen["normalization_mode"],"phonemes":gen["phonemes"],"wer":asr["wer"],"cer":asr["cer"],"asr_transcript":asr["asr_transcript"]})
           report={"reference_text":audit["reference_text"],"asr_model":audit["asr_model"],"note":"WER/CER are ASR proxies, not human pronunciation or naturalness ratings. Phoneme strings show the actual G2P output passed into tiny-ava.","experiments":rows}
           (root/"g2p-asr-comparison.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
           md=["# Parisa Persian G2P and normalization comparison","","All variants use the same source narration. WER/CER are approximate Whisper-small recognition proxies, not human naturalness scores.","","| Mode | WER | CER | Duration | WAV bytes |","|---|---:|---:|---:|---:|"]
-          labels={"baseline":"Baseline","brand_split":"Brand split","vowel_hints":"Vowel hints","phrase_pause":"Phrase pause"}
+          labels={"baseline":"Baseline","brand_split":"Brand split","vowel_hints":"Vowel hints","phrase_pause":"Phrase pause","brand_v_override":"Brand /v/ lexicon override"}
           for x in rows: md.append(f"| {labels[x['mode']]} | {x['wer']:.2%} | {x['cer']:.2%} | {x['duration_seconds']:.3f}s | {x['file_size']:,} |")
           md += ["","## Actual G2P phoneme chunks",""]
           for x in rows:

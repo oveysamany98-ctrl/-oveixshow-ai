@@ -118,6 +118,15 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn('collection.get("parisa_outro_media_id")', self.source)
         self.assertIn('analysis_result.get("source_media_ids")', self.source)
 
+    def test_storyboard_scripts_are_owner_scoped_at_listing_selection_and_analysis(self):
+        self.assertIn("ALTER TABLE script_runs ADD COLUMN IF NOT EXISTS user_id BIGINT", self.source)
+        self.assertIn("ALTER TABLE script_runs ADD COLUMN IF NOT EXISTS chat_id BIGINT", self.source)
+        self.assertIn("FROM script_runs sr", self.source)
+        self.assertIn("JOIN telegram_owner owner ON owner.singleton=TRUE", self.source)
+        self.assertIn("sr.user_id=owner.user_id AND sr.chat_id=owner.chat_id", self.source)
+        self.assertIn("SELECT s.id, s.topic FROM scripts s", self.source)
+        self.assertIn("WHERE s.id=%s AND sr.user_id=owner.user_id AND sr.chat_id=owner.chat_id", self.source)
+
     def test_ready_collection_can_queue_owner_scoped_rough_cut_once(self):
         self.assertIn("rough_cut_task_id BIGINT", self.source)
         self.assertIn('if command_name == "clip_rough_cut":', self.source)

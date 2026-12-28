@@ -319,10 +319,9 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
         if not source.is_file() or source.stat().st_size == 0:
             raise EditRenderError(f"Source for segment {index + 1} is missing or empty.")
         target = work / f"edit_segment_{index:03d}.mp4"
-        preserve_audio = purpose in {
-            "parisa_on_screen_intro", "parisa_voice_intro", "parisa_on_screen_outro",
-            "brand_intro", "short_highlight"
-        }
+        # Parisa's spoken lines are supplied by the full narration track.
+        # Mute presenter source clips to avoid duplicate or unsynchronised dialogue.
+        preserve_audio = purpose in {"brand_intro", "short_highlight"}
         command = build_segment_command(
             ffmpeg, str(source), str(target), start, end, aspect,
             preserve_audio=preserve_audio,
@@ -354,5 +353,5 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
         "resolution": "1280x720" if aspect == "16:9" else "720x1280",
         "frame_rate": 30,
         "audio": ("short_source_audio" if aspect == "9:16" else
-                  "parisa_intro_and_brand_intro_only; main_content_silent_for_narration"),
+                  "parisa_speech_from_narration; logo_motion_source_audio; presenter_video_audio_muted"),
     }

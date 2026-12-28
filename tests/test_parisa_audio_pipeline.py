@@ -115,6 +115,16 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn('if not subtitle_id', worker)
         self.assertIn("mux_narration_and_subtitles", worker)
 
+    def test_mux_burns_persian_captions_and_keeps_selectable_track(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("find_persian_font_dir", source)
+        self.assertIn("build_persian_subtitle_filter", source)
+        self.assertIn('"-vf", caption_filter', source)
+        self.assertIn('"libx264"', source)
+        self.assertIn('"mov_text"', source)
+        self.assertIn("burned_in_and_selectable_mp4_track", source)
+        self.assertIn("persian_caption_burnin_unavailable", source)
+
     def test_shorts_do_not_insert_brand_intro(self):
         planner = (ROOT / "shorts_planner.py").read_text(encoding="utf-8")
         self.assertIn('"target_aspect_ratio": "9:16"', planner)

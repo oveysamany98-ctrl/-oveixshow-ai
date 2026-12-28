@@ -7,7 +7,8 @@ from typing import Iterable
 
 
 def _timestamp(seconds: float) -> str:
-    total_ms = max(0, int(round(seconds * 1000)))
+    # Floor to milliseconds so a cue never rounds past the exact WAV duration.
+    total_ms = max(0, int(math.floor(seconds * 1000 + 1e-9)))
     hours, rem = divmod(total_ms, 3_600_000)
     minutes, rem = divmod(rem, 60_000)
     secs, millis = divmod(rem, 1000)

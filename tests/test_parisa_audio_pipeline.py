@@ -48,14 +48,14 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("intermediate_output_media_id", source)
         self.assertIn("intermediate_media_recovery_required", source)
 
-    def test_mux_mixes_original_parisa_logo_audio_under_full_narration(self):
+    def test_mux_mixes_logo_motion_audio_under_full_parisa_narration(self):
         source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
         self.assertIn("video_has_audio", source)
         self.assertIn("[0:a:0]volume=0.35[brand]", source)
         self.assertIn("[1:a:0]volume=1.0[voice]", source)
         self.assertIn("amix=inputs=2:duration=first", source)
         render_source = ast.get_source_segment(SERVER, function_node("render_edit_video_from_media"))
-        self.assertIn("parisa_intro_brand_intro_and_optional_outro_audio", render_source)
+        self.assertIn("parisa_speech_from_narration; logo_motion_source_audio; presenter_video_audio_muted", render_source)
 
     def test_mux_accepts_srt_and_webvtt_and_validates_timestamps(self):
         source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
@@ -70,7 +70,7 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn('FROM telegram_owner WHERE singleton=TRUE', source)
         self.assertIn("configured_owner", source)
 
-    def test_narration_must_be_silent_during_intro_to_avoid_double_voice(self):
+    def test_narration_must_be_silent_during_logo_to_avoid_double_audio(self):
         source = ast.get_source_segment(SERVER, function_node("process_media_task"))
         self.assertIn("required_silence_intervals", source)
         self.assertIn("silence_intervals", source)

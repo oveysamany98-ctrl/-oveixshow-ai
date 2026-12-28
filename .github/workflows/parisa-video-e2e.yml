@@ -49,9 +49,11 @@ on:
 permissions:
   contents: read
 
+# Share one slot per source branch so push and PR events for that branch
+# supersede stale runs instead of leaving the latest E2E queued behind them.
 concurrency:
-  group: parisa-tts-video-e2e
-  cancel-in-progress: false
+  group: parisa-tts-video-e2e-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   e2e:

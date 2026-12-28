@@ -4,7 +4,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 
 ## Daily content policy
 
-- 2–3 long-form videos per day, target duration 10–15 minutes.
+- Exactly 2 long-form videos per day.
 - Exactly 2 Shorts per day.
 - The two daily Shorts must be extracted from approved long-form video(s) produced that day; both may come from the same video or from different videos.
 - Never publish without explicit owner approval.
@@ -29,25 +29,33 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Direct persistence of small Telegram uploads to B2.
 - Media metadata registration and automatic creation of a production queue job.
 - Controlled job stages with transition validation and event history.
-- Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/ideas`, `/auto`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]` (phone-first media intake and rough-cut/narration assembly).
+- Official read-only YouTube trend, video, and channel discovery; selected references guide original scripts without copying source content.
+- Persian topic/storyboard workflow with independent, detailed English visual prompts delivered as separate Telegram messages.
+- Button-first clip collections with ordering/removal and owner-scoped B2 upload intake.
+- FFmpeg scene/silence analysis, pacing suggestions, dialogue-protected cut planning, and a reviewable EDL draft.
+- Telegram smart-edit workflow: designate a dedicated Parisa on-screen or voice-intro clip, place the approved 8.04-second logo motion immediately after it, save the draft, and guard render submission until the required logo asset is configured.
+- Ordered FFmpeg EDL rendering for 16:9 and 9:16, with restrained camera-motion presets.
+- Daily Shorts planning and sequential rendering from two already-reviewed, non-overlapping highlight candidates; automatic semantic highlight detection is not claimed.
+- Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/ideas`, `/auto`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]`.
 
 - The EDL long-form renderer preserves audio only from explicitly marked Parisa introduction and approved logo-motion segments; ordinary source footage is made silent before concatenation.
-- `queue_edit_render` accepts optional owner-uploaded `narration_media_id` and `subtitle_media_id`. When narration is supplied, the worker automatically muxes it with the retained Parisa/logo audio and optional selectable SRT track. The full-timeline narration must be silent during the Parisa-intro/logo interval to prevent duplicate speech.
+- `queue_edit_render` accepts optional owner-uploaded `narration_media_id` and `subtitle_media_id`. When narration is supplied, the worker automatically muxes it with the retained Parisa/logo audio and optional selectable SRT/WebVTT track. The full-timeline narration must be silent during the Parisa-intro/logo interval to prevent duplicate speech.
 - Logo motion is allowed only immediately after `parisa_on_screen_intro` or `parisa_voice_intro` in a 16:9 long-form EDL. Shorts and videos without either Parisa introduction must omit it.
 
-- MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds a narration track and optional selectable SRT subtitle track to an assembled MP4; no background music). Telegram also exposes these two assembly operations through `/assemble` and `/mux`; requests are persisted in a PostgreSQL-backed worker queue and can be inspected with `/queue`.
+- MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds a narration track and optional selectable SRT/WebVTT subtitle track to an assembled MP4; no background music). Telegram also exposes these two assembly operations through `/assemble` and `/mux`; requests are persisted in a PostgreSQL-backed worker queue and can be inspected with `/queue`.
 - Backblaze B2 setup guide: [B2_SETUP.md](B2_SETUP.md).
 
-## Not implemented yet
+## Remaining work
 
-- Burned-in subtitle styling, background music mixing, automated narration generation, and publish-ready final export. `mux_narration_and_subtitles` only combines an existing narration file with an existing MP4 and optional selectable SRT subtitles; it does not generate narration or music.
-- Automated scene assembly, narration, music, subtitles, and export.
-- Automatic extraction and rendering of the two Shorts.
-- Executable SEO and thumbnail generation.
+- Automatic semantic highlight detection from video/audio and full story-continuity understanding; current cut planning is based on FFmpeg signals and supplied subtitle timing.
+- Automated narration generation and stable Parisa voice-provider/voice-ID configuration.
+- Licensed background-music selection/mixing and burned-in subtitle styling. Current SRT/WebVTT captions are selectable MP4 text tracks.
+- Full finishing pipeline that combines EDL render, narration, subtitles, and approved licensed music into a quality-checked master.
+- Automated SEO and thumbnail generation.
 - YouTube upload, scheduling, and analytics integration.
-- End-to-end B2 upload test on the deployed service.
+- Private B2 logo-motion asset upload/configuration and end-to-end B2 upload test on the deployed service.
 
-The production queue is currently a tracking/state layer. It does not itself render videos or imply that a job is being processed automatically.
+The worker queue performs supported render/mux tasks when a worker is deployed and configured; it does not imply that production services have been deployed or that YouTube publishing is automated.
 
 ## Environment
 

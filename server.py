@@ -3756,37 +3756,15 @@ async def telegram_webhook(request: Request):
             intro_id = int(collection.get("parisa_intro_media_id") or 0)
             intro_mode = collection.get("parisa_intro_mode") or ""
             if intro_id and intro_mode in {"parisa_on_screen_intro", "parisa_voice_intro"}:
-                intro_index = media_ids.index(intro_id) if intro_id in media_ids else -1
-                if intro_index < 0:
-                    await telegram_send(chat_id, "کلیپ معرفی پریسا دیگر در مجموعه وجود ندارد؛ دوباره آن را انتخاب کن.")
+                try:
+                    from edit_plan_builder import add_parisa_intro_and_brand_motion
+                    plan = add_parisa_intro_and_brand_motion(
+                        plan, media_ids, analysis_result.get("clips", []),
+                        intro_id, intro_mode,
+                    )
+                except ValueError as exc:
+                    await telegram_send(chat_id, "مقدمهٔ پریسا به طرح اضافه نشد: " + str(exc)[:500])
                     return JSONResponse({"ok": True})
-                intro_duration = float(analysis_result["clips"][intro_index]["duration_seconds"])
-                if not 1.0 <= intro_duration <= 30.0:
-                    await telegram_send(chat_id, "کلیپ معرفی پریسا باید بین ۱ تا ۳۰ ثانیه باشد؛ آن را کوتاه‌تر کن و دوباره بفرست.")
-                    return JSONResponse({"ok": True})
-                main_segments = [
-                    item for item in plan.get("segments", [])
-                    if int(item.get("clip_index", -1)) != intro_index
-                ]
-                plan["segments"] = [
-                    {
-                        "purpose": intro_mode,
-                        "clip_index": intro_index,
-                        "start_seconds": 0.0,
-                        "end_seconds": round(intro_duration, 3),
-                        "camera_motion": "none",
-                    },
-                    {
-                        "purpose": "brand_intro",
-                        "start_seconds": 0.0,
-                        "end_seconds": 8.04,
-                    },
-                    *main_segments,
-                ]
-                plan["contains_parisa_intro"] = True
-                plan["contains_brand_intro"] = True
-                plan["parisa_intro_media_id"] = intro_id
-                plan["parisa_intro_mode"] = intro_mode
             else:
                 plan["contains_parisa_intro"] = False
                 plan["contains_brand_intro"] = False

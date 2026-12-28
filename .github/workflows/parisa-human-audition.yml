@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - ".github/workflows/parisa-human-audition.yml"
+      - "parisa_tts.py"
+      - "parisa_persian_diacritics.py"
+      - "parisa_script_extractor.py"
   workflow_dispatch:
 
 permissions:

@@ -59,8 +59,8 @@ class ClaudeEditorPlanTests(unittest.TestCase):
             validate_edit_plan(plan, self.clips)
 
 
-    def test_accepts_exact_nine_second_brand_intro(self):
-        clips = [{"duration_seconds": 9.0, "file_name": "oveixshow_logo_motion.mp4"}]
+    def test_accepts_exact_8_04_second_brand_intro(self):
+        clips = [{"duration_seconds": 8.04, "file_name": "oveixshow_logo_motion.mp4"}]
         plan = {
             "version": "1.0", "title": "Oveixshow", "summary": "Brand opener",
             "target_aspect_ratio": "16:9",
@@ -72,7 +72,7 @@ class ClaudeEditorPlanTests(unittest.TestCase):
         result = validate_edit_plan(plan, clips)
         self.assertEqual(result["segments"][0]["purpose"], "brand_intro")
 
-    def test_rejects_brand_intro_that_is_not_nine_seconds(self):
+    def test_rejects_brand_intro_that_is_not_8_04_seconds(self):
         clips = [{"duration_seconds": 12.0, "file_name": "logo.mp4"}]
         plan = {
             "version": "1.0", "title": "Oveixshow", "summary": "Brand opener",

@@ -2335,7 +2335,7 @@ def persist_media_task_output_sync(
             if isinstance(current_result, str):
                 current_result = json.loads(current_result)
             checkpoint_outputs = dict(current_result.get("checkpoint_outputs") or {})
-            checkpoint_outputs[str(stage)] = result
+            checkpoint_outputs[str(stage)] = dict(result)
             result["checkpoint_outputs"] = checkpoint_outputs
             cur.execute(
                 """UPDATE media_processing_tasks

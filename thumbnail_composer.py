@@ -42,6 +42,16 @@ def _load_font(size):
     )
 
 
+def ensure_persian_font_ready():
+    """Fail before any paid image request if Persian shaping or font support is unavailable."""
+    if not features.check_feature("raqm"):
+        raise ThumbnailCompositionError(
+            "Pillow was built without RAQM; install a Pillow build with libraqm for Persian RTL shaping."
+        )
+    _load_font(64)
+    return True
+
+
 def _wrap_title(title, font, max_width, draw, max_lines=3):
     words = re.sub(r"\s+", " ", str(title or "")).strip().split(" ")
     if not words or not words[0]:

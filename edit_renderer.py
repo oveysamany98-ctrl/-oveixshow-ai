@@ -31,10 +31,12 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
         raise EditRenderError("Edit plan must contain between 1 and 100 segments.")
 
     allowed_purposes = {
-        "main_content", "short_highlight", "parisa_on_screen_intro", "parisa_voice_intro", "brand_intro"
+        "main_content", "short_highlight", "parisa_on_screen_intro", "parisa_voice_intro",
+        "parisa_on_screen_outro", "brand_intro"
     }
     brand_positions = []
     parisa_positions = []
+    outro_positions = []
     for index, segment in enumerate(segments):
         if not isinstance(segment, dict):
             raise EditRenderError(f"Segment {index + 1} must be an object.")
@@ -56,6 +58,12 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
             parisa_positions.append(index)
             if index != 0:
                 raise EditRenderError("Parisa's introduction must be the first segment of a long-form video.")
+        if purpose == "parisa_on_screen_outro":
+            outro_positions.append(index)
+            if aspect != "16:9":
+                raise EditRenderError("Parisa's on-screen outro is allowed only in 16:9 long-form videos.")
+            if index != len(segments) - 1:
+                raise EditRenderError("Parisa's on-screen outro must be the final segment.")
         if purpose == "brand_intro":
             brand_positions.append(index)
             if aspect != "16:9" or index == 0 or start != 0 or abs(end - 8.04) > 0.10:
@@ -70,7 +78,9 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
 
     if len(parisa_positions) > 1:
         raise EditRenderError("Only one Parisa introduction segment is allowed.")
-    if aspect == "9:16" and (parisa_positions or brand_positions):
+    if len(outro_positions) > 1:
+        raise EditRenderError("Only one Parisa on-screen outro segment is allowed.")
+    if aspect == "9:16" and (parisa_positions or brand_positions or outro_positions):
         raise EditRenderError("Shorts must not contain the Parisa long-form opening or logo motion.")
     if parisa_positions and not brand_positions:
         raise EditRenderError("A Parisa introduction must be followed immediately by the approved brand-intro segment.")
@@ -301,13 +311,15 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
             raise EditRenderError(f"Source for segment {index + 1} is missing or empty.")
         target = work / f"edit_segment_{index:03d}.mp4"
         preserve_audio = purpose in {
-            "parisa_on_screen_intro", "parisa_voice_intro", "brand_intro", "short_highlight"
+            "parisa_on_screen_intro", "parisa_voice_intro", "parisa_on_screen_outro",
+            "brand_intro", "short_highlight"
         }
         command = build_segment_command(
             ffmpeg, str(source), str(target), start, end, aspect,
             preserve_audio=preserve_audio,
             camera_motion=(segment.get("camera_motion", "none")
-                           if purpose not in {"brand_intro", "parisa_on_screen_intro", "parisa_voice_intro"}
+                           if purpose not in {"brand_intro", "parisa_on_screen_intro",
+                                               "parisa_voice_intro", "parisa_on_screen_outro"}
                            else "none"),
         )
         result = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)

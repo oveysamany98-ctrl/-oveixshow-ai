@@ -17,6 +17,10 @@ POLL_SECONDS = max(1, int(os.environ.get("MEDIA_WORKER_POLL_SECONDS", "3")))
 RECOVERY_INTERVAL_SECONDS = max(
     60, int(os.environ.get("MEDIA_WORKER_RECOVERY_SECONDS", "60"))
 )
+B2_ORPHAN_SCAN_ENABLED = os.environ.get("MEDIA_B2_ORPHAN_SCAN_ENABLED", "").strip().lower() == "true"
+B2_ORPHAN_SCAN_INTERVAL_SECONDS = max(
+    3600, int(os.environ.get("MEDIA_B2_ORPHAN_SCAN_INTERVAL_SECONDS", "86400"))
+)
 
 
 async def run_worker(once=False):
@@ -41,6 +45,7 @@ async def run_worker(once=False):
     logging.info("Startup recovery complete; recovered=%s", recovered)
 
     next_recovery = loop.time() + RECOVERY_INTERVAL_SECONDS
+    next_orphan_scan = loop.time() if B2_ORPHAN_SCAN_ENABLED else float("inf")
     while not stop_event.is_set():
         try:
             if loop.time() >= next_recovery:
@@ -50,6 +55,27 @@ async def run_worker(once=False):
                 if recovered:
                     logging.warning("Recovered stale media tasks: %s", recovered)
                 next_recovery = loop.time() + RECOVERY_INTERVAL_SECONDS
+
+            if loop.time() >= next_orphan_scan:
+                try:
+                    cleanup_enabled = os.environ.get(
+                        "MEDIA_B2_ORPHAN_CLEANUP_ENABLED", ""
+                    ).strip().lower() == "true"
+                    report = await asyncio.to_thread(
+                        server.reconcile_b2_orphan_objects_sync,
+                        dry_run=not cleanup_enabled,
+                    )
+                    logging.info(
+                        "B2 orphan reconciliation: dry_run=%s scanned=%s candidates=%s deleted=%s success=%s",
+                        report.get("dry_run"),
+                        report.get("scanned_objects"),
+                        report.get("candidate_count"),
+                        report.get("deleted_count"),
+                        report.get("success"),
+                    )
+                except Exception:
+                    logging.exception("B2 orphan reconciliation failed; no worker tasks were affected.")
+                next_orphan_scan = loop.time() + B2_ORPHAN_SCAN_INTERVAL_SECONDS
 
             task = await asyncio.to_thread(server.claim_media_task_sync)
             if task:

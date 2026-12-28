@@ -347,8 +347,12 @@ CREATE TABLE IF NOT EXISTS media_objects (
     file_name TEXT NOT NULL,
     file_size BIGINT NOT NULL,
     content_type TEXT,
+    idempotency_key TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE media_objects ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS media_objects_idempotency_key_idx
+    ON media_objects (idempotency_key) WHERE idempotency_key IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS telegram_clip_collections (
     id BIGSERIAL PRIMARY KEY,
@@ -4085,6 +4089,111 @@ def update_production_job(job_id: int, status: str, note: str = "", brief: str =
 
 
 media_worker_task = None
+
+
+def task_output_idempotency_key(task_id, stage):
+    if stage not in {"assemble", "mux"}:
+        raise ValueError("Unsupported task output stage.")
+    return f"media-task:{int(task_id)}:{stage}"
+
+
+def get_task_output_sync(task_id, lease_token, stage):
+    """Return a previously committed task output while fencing by the live lease."""
+    key = task_output_idempotency_key(task_id, stage)
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id FROM media_processing_tasks
+                   WHERE id=%s AND status='running' AND lease_token=%s::uuid
+                   FOR UPDATE""",
+                (int(task_id), str(lease_token or "")),
+            )
+            if not cur.fetchone():
+                raise MediaTaskLeaseLost(
+                    f"Worker lease lost before reading {stage} output for task #{int(task_id)}."
+                )
+            cur.execute(
+                """SELECT m.id AS output_media_id, m.file_name, m.file_size,
+                          p.id AS production_job_id
+                   FROM media_objects AS m
+                   LEFT JOIN production_jobs AS p ON p.media_object_id=m.id
+                   WHERE m.idempotency_key=%s""",
+                (key,),
+            )
+            return cur.fetchone()
+
+
+def persist_task_output_sync(
+    task_id, lease_token, stage, user_id, chat_id, object_key,
+    file_name, file_size, content_type, brief, notes,
+):
+    """Atomically register a task output, production job and task checkpoint."""
+    key = task_output_idempotency_key(task_id, stage)
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id FROM media_processing_tasks
+                   WHERE id=%s AND status='running' AND lease_token=%s::uuid
+                   FOR UPDATE""",
+                (int(task_id), str(lease_token or "")),
+            )
+            if not cur.fetchone():
+                raise MediaTaskLeaseLost(
+                    f"Worker lease lost before persisting {stage} output for task #{int(task_id)}."
+                )
+            cur.execute(
+                """INSERT INTO media_objects
+                   (user_id, chat_id, object_key, file_name, file_size, content_type, idempotency_key)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s)
+                   ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL
+                   DO NOTHING""",
+                (int(user_id), int(chat_id), object_key, file_name, int(file_size), content_type, key),
+            )
+            cur.execute(
+                """SELECT id, file_name, file_size, object_key
+                   FROM media_objects WHERE idempotency_key=%s FOR UPDATE""",
+                (key,),
+            )
+            output = cur.fetchone()
+            if not output:
+                raise RuntimeError("Task output idempotency record could not be read after insert.")
+            cur.execute(
+                """INSERT INTO production_jobs (media_object_id, brief, notes)
+                   VALUES (%s,%s,%s) ON CONFLICT (media_object_id) DO NOTHING""",
+                (int(output["id"]), brief, notes),
+            )
+            cur.execute(
+                "SELECT id FROM production_jobs WHERE media_object_id=%s",
+                (int(output["id"]),),
+            )
+            job = cur.fetchone()
+            output_checkpoint = {
+                "output_media_id": int(output["id"]),
+                "production_job_id": int(job["id"]),
+                "idempotency_key": key,
+                "object_key": output["object_key"],
+            }
+            cur.execute(
+                """UPDATE media_processing_tasks
+                   SET result=COALESCE(result, '{}'::jsonb) ||
+                       jsonb_build_object(
+                           'artifact_outputs',
+                           COALESCE(result->'artifact_outputs', '{}'::jsonb) ||
+                           jsonb_build_object(%s, %s::jsonb)
+                       ),
+                       updated_at=NOW()
+                   WHERE id=%s AND status='running' AND lease_token=%s::uuid""",
+                (stage, json.dumps(output_checkpoint), int(task_id), str(lease_token or "")),
+            )
+            if cur.rowcount != 1:
+                raise MediaTaskLeaseLost(
+                    f"Worker lease lost while checkpointing {stage} output for task #{int(task_id)}."
+                )
+    return {
+        **output_checkpoint,
+        "file_name": output["file_name"],
+        "file_size": int(output["file_size"]),
+    }
 
 
 def enqueue_media_task_sync(task_type, payload, user_id, chat_id):

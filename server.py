@@ -3112,6 +3112,8 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                 brand_probe = subprocess.run(
                     [ffmpeg, "-hide_banner", "-i", brand_intro_path],
                     capture_output=True, text=True, timeout=60, check=False)
+                if "Audio:" not in (brand_probe.stderr or "") or "Video:" not in (brand_probe.stderr or ""):
+                    return failure("brand_asset_streams_missing", "The registered logo-motion MP4 must contain both video and audio streams.")
                 brand_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", brand_probe.stderr or "")
                 brand_dimensions = re.search(r"(\d{2,5})x(\d{2,5})", brand_probe.stderr or "")
                 if not brand_match or not brand_dimensions:

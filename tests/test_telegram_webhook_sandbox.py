@@ -146,6 +146,16 @@ class TelegramWebhookSandboxTests(unittest.TestCase):
         self.assertEqual(self.sent[0][0:2], ("menu", self.CHAT_ID))
         self.telegram_call_mock.assert_not_called()
 
+    def test_completed_duplicate_update_is_acknowledged_without_reprocessing(self):
+        with patch.object(
+            server, "claim_telegram_update_sync", return_value={"state": "completed"}
+        ):
+            response = self.post_update(self.private_start_update())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ok": True, "duplicate": True})
+        self.assertIsNone(self.db.owner)
+        self.assertEqual(self.sent, [])
+
     def test_invalid_webhook_secret_is_rejected_before_database_access(self):
         response = self.post_update(self.private_start_update(), secret="invalid")
         self.assertEqual(response.status_code, 401)

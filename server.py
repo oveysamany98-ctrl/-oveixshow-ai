@@ -3248,11 +3248,17 @@ async def process_media_task(task):
             output_ids = []
             if task_type == "render_shorts":
                 output_ids = [
-                    int(value) for value in result.get("output_media_ids", [])
+                    int(value) for value in (
+                        result.get("output_media_ids")
+                        or result.get("partial_output_media_ids")
+                        or []
+                    )
                     if value is not None
                 ]
             elif result.get("output_media_id"):
                 output_ids = [int(result["output_media_id"])]
+            elif result.get("intermediate_output_media_id"):
+                output_ids = [int(result["intermediate_output_media_id"])]
             download_markup = None
             if output_ids:
                 download_markup = {

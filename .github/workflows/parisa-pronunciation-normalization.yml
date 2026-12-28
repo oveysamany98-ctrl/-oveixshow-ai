@@ -19,9 +19,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: parisa-pronunciation-normalization
-  cancel-in-progress: false
 
 jobs:
   pronunciation-experiments:

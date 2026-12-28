@@ -16,7 +16,12 @@ on:
   pull_request:
     paths:
       - "parisa_tts.py"
+      - "parisa_persian_diacritics.py"
+      - "parisa_script_extractor.py"
       - "parisa_tts_audit.py"
+      - "tests/test_parisa_tts.py"
+      - "tests/test_parisa_script_extractor.py"
+      - "tests/test_parisa_persian_diacritics.py"
       - ".github/workflows/parisa-pronunciation-normalization.yml"
   workflow_dispatch:
 

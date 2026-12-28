@@ -4437,8 +4437,10 @@ async def telegram_webhook(request: Request):
                 ),
                 storyboard_text=storyboard_text_for_analysis,
                 storyboard_excluded_media_ids=(
-                    [int(collection["parisa_intro_media_id"])]
-                    if collection.get("parisa_intro_media_id") else None
+                    [int(value) for value in (
+                        collection.get("parisa_intro_media_id"),
+                        collection.get("parisa_outro_media_id"),
+                    ) if value] or None
                 ),
             )
             if not analysis_result.get("success"):

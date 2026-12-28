@@ -12,8 +12,10 @@ with one FFmpeg thread to limit memory use.
 - Segment boundaries are checked again before FFmpeg is invoked.
 - Each segment is normalized to a consistent frame rate, pixel format, and
   output size before stream-copy concatenation.
-- Audio is intentionally omitted. Narration, subtitles, licensed music,
-  audio mixing, and final quality review are separate stages.
+- Ordinary main-content audio is normalized to silence; Parisa-intro and
+  logo-motion source audio are preserved. A full-timeline narration and
+  optional SRT/WebVTT track can be added in a separate finishing stage.
+- Licensed background music and final quality review remain separate stages.
 - No Claude or other paid API is called by this module.
 
 ## Worker integration
@@ -60,9 +62,10 @@ still required, and no API call is made during startup, CI, or ordinary queue
 processing.
 
 Call `queue_edit_render(media_ids=[...], edit_plan={...})` through the
-authenticated MCP interface. This queues rendering only; it does not generate
-the EDL, call Claude, add narration, or publish to YouTube. The output is
-silent and still needs narration/subtitles/music and human quality review.
+authenticated MCP interface. It queues EDL rendering and can optionally add
+an existing narration track and selectable SRT/WebVTT captions. It does not
+generate narration or publish to YouTube. Licensed music and human quality
+review remain separate stages.
 The feature is not active in production until PR #12 is reviewed, merged, and
 deployed.
 
@@ -141,3 +144,13 @@ The `analyze_edit_sources` tool now also returns a bounded draft `edit_plan` alo
 ## Validated SRT and WebVTT audio muxing
 
 The final narration/mux stage accepts owner-uploaded SRT or WebVTT subtitle files. The format is detected from the media filename or MIME type and retained on the temporary input so FFmpeg can parse it correctly. Before muxing, cue timestamps are parsed and checked against the rendered video's measured duration; malformed cues and cues extending beyond the video are rejected. The output captions remain a selectable MP4 text track, not burned into the picture. The mux tool is also restricted to media belonging to the configured Telegram owner.
+
+## Narration opening silence guard
+
+When `queue_edit_render` receives narration for a branded 16:9 EDL, it derives
+the required opening silence from the Parisa-intro and brand-intro durations.
+Before muxing, the worker runs FFmpeg `silencedetect` at -35 dB and requires
+the first silence interval to begin at the start of the narration and cover the
+entire opening. If speech overlaps Parisa's introduction or the logo motion,
+the mux is rejected with `narration_intro_not_silent`. Generic `/mux` requests
+without an EDL retain the default no-opening-silence requirement.

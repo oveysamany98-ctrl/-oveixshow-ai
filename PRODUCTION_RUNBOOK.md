@@ -14,7 +14,7 @@ This runbook describes the real, currently supported production path. It does no
 
 ## Mandatory Parisa opening and Oveix Show logo motion
 
-Every long-form video starts with the recurring host Parisa (پریسا): a natural Persian greeting and self-introduction, a topic-specific preview/tease, and an invitation to stay until the end. Once her spoken intro ends, the editor inserts the approved Oveix Show logo-motion asset for exactly 9.000 seconds, then starts the main content immediately. The logo segment must be represented as `LOGO_MOTION_9S` / EDL purpose `brand_intro`. It must use the real approved logo-motion file; never fabricate or approximate the logo. The asset is not currently present in the repository, so it must be supplied to the editor/clip collection before automated EDL insertion can be completed. Shorts are cut from the main content and omit this long-form logo segment.
+Every long-form video starts with the recurring host Parisa (پریسا): a natural Persian greeting and self-introduction, a topic-specific preview/tease, and an invitation to stay until the end. Once her spoken intro ends, the editor inserts the approved Oveix Show logo-motion asset for exactly 8.040 seconds, then starts the main content immediately. The logo segment must be represented as `LOGO_MOTION_8_04S` / EDL purpose `brand_intro`. It must use the real approved logo-motion file; never fabricate or approximate the logo. The asset is not currently present in the repository, so it must be supplied to the editor/clip collection before automated EDL insertion can be completed. Shorts are cut from the main content and omit this long-form logo segment.
 
 ## Phone-first production sequence
 
@@ -34,14 +34,14 @@ Every long-form video starts with the recurring host Parisa (پریسا): a natu
 
 ### 3. Assemble the long video
 1. Import the scene clips into a phone editor such as CapCut, if available to the owner.
-2. Arrange clips in storyboard order and trim them to the approved narration timing. Place Parisa's spoken intro first, then the approved Oveix Show logo-motion asset for exactly 9.000 seconds, then begin the main content immediately. If the logo asset is not available, stop and request the approved file rather than using a fake logo.
+2. Arrange clips in storyboard order and trim them to the approved narration timing. Place Parisa's spoken intro first, then the approved Oveix Show logo-motion asset for exactly 8.040 seconds, then begin the main content immediately. If the logo asset is not available, stop and request the approved file rather than using a fake logo.
 3. Add the approved Persian narration, subtitles, music, and sound effects. Keep speech clearly louder than music.
 4. Use only licensed, original, or otherwise permitted music and footage.
 5. Export MP4, 16:9, preferably 1080p at 30 FPS.
 6. Watch the exported file from beginning to end. Check missing scenes, audio sync, subtitle readability, black frames, and playback.
 
 ### 4. Produce the two Shorts
-1. Select one strong, self-contained moment from each of two different approved long videos.
+1. Select two strongest self-contained moments from the approved long-form video(s) of the same production day; they may come from the same or different long videos.
 2. Use the storyboard timecodes to locate the moments. Do not invent a source segment.
 3. Reframe or regenerate footage vertically at 9:16 when a landscape crop would cut off important action or the host.
 4. Add a strong opening hook and readable Persian subtitles.

@@ -43,7 +43,7 @@ class TelegramSeoWorkflowTests(unittest.TestCase):
   block=self.source[start:end]
   self.assertIn('callback_data": f"script_seo:{script_id}"',block)
   self.assertIn("await generate_seo_package(int(raw_id))",block)
-  self.assertIn("one Gemini request",block)
+  self.assertIn("یک درخواست Gemini مصرف می‌کند",block)
  def test_telegram_seo_output_is_review_only(self):
   start=self.source.index('if command_name.startswith("script_seo:")')
   end=self.source.index('if command_name.startswith("script_storyboard:")',start)

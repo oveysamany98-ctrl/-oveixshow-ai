@@ -7225,7 +7225,7 @@ async def telegram_webhook_impl(request: Request):
             status = "نسخهٔ ذخیره‌شده دوباره استفاده شد؛ درخواست Gemini تازه‌ای مصرف نشد." if result.get("reused") else f"تصویر {result.get('width')}×{result.get('height')} در فضای خصوصی پروژه ذخیره و بررسی شد."
             await telegram_send(
                 chat_id,
-                f"✅ {label} آماده است. {status}\\nبرای دریافت امن فایل، دکمهٔ زیر را بزن (لینک ۱۵ دقیقه اعتبار دارد).",
+                f"✅ {label} آماده است. {status}\nبرای دریافت امن فایل، دکمهٔ زیر را بزن (لینک ۱۵ دقیقه اعتبار دارد).",
                 reply_markup={"inline_keyboard": [[{"text": "⬇️ دریافت تصویر کاور", "callback_data": f"media_download:{int(result['media_object_id'])}"}]]},
             )
             return JSONResponse({"ok": True})
@@ -7286,7 +7286,7 @@ async def telegram_webhook_impl(request: Request):
                 "🏷 هشتگ‌ها: " + " ".join(short_pack.get("hashtags") or []),
                 "🔑 کلمات کلیدی: " + "، ".join(short_pack.get("keywords") or []),
                 "🖼 ایدهٔ کاور: " + str(short_pack.get("thumbnail_concept") or "—"),
-                "", "⚠️ خروجی نیازمند بازبینی انسانی است؛ تصویر کاور ساخته نشده و چیزی در یوتیوب منتشر نشده است.",
+                "", "⚠️ خروجی نیازمند بازبینی انسانی است؛ تصویر کاور در صورت نیاز با دکمه‌های بعدی ساخته می‌شود و چیزی در یوتیوب منتشر نشده است.",
             ]
             await telegram_send_long(chat_id, "\n".join(lines))
             if short_pack.get("thumbnail_prompt"):

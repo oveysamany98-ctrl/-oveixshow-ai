@@ -5,6 +5,7 @@ on:
     paths:
       - "parisa_tts.py"
       - "parisa_tts_audit.py"
+      - "parisa_tts_repeatability_report.py"
       - "tiny-ava-v2.json"
       - "requirements-tts.txt"
       - ".github/workflows/parisa-tts-delivery-presets.yml"
@@ -126,5 +127,43 @@ jobs:
         with:
           name: parisa-tiny-ava-v2-delivery-presets
           path: ${{ runner.temp }}/parisa-delivery-presets/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Generate three warm presets three times each
+        run: |
+          set -euo pipefail
+          OUT="${{ runner.temp }}/parisa-repeatability"
+          mkdir -p "$OUT"
+          TEXT="سلام بچه‌ها! حالتون چطوره؟ خوش اومدین به اویکس‌شو. من پریسا هستم و امروز قراره با هم یه موضوع جالب و متفاوت رو بررسی کنیم. پس تا آخر ویدیو کنارم بمونین!"
+          for repeat in 1 2 3; do
+            PARISA_TTS_SPEED="0.96" PARISA_TTS_PITCH_SHIFT="0.02" PARISA_TTS_PITCH_RANGE="1.12" python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-warm-baseline-r${repeat}.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
+            PARISA_TTS_SPEED="0.98" PARISA_TTS_PITCH_SHIFT="0.02" PARISA_TTS_PITCH_RANGE="1.12" python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-warm-faster-r${repeat}.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
+            PARISA_TTS_SPEED="0.96" PARISA_TTS_PITCH_SHIFT="0.04" PARISA_TTS_PITCH_RANGE="1.12" python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-warm-higher-pitch-r${repeat}.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
+          done
+
+      - name: Validate nine repeat WAVs and audit Persian ASR
+        run: |
+          set -euo pipefail
+          OUT="${{ runner.temp }}/parisa-repeatability"
+          python - <<'PY'
+          import os, pathlib, soundfile as sf, numpy as np
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"parisa-repeatability"
+          files=sorted(root.glob("parisa-*.wav"))
+          assert len(files)==9, f"Expected 9 WAVs, got {len(files)}"
+          for p in files:
+            x,sr=sf.read(p,dtype="float32")
+            assert sr==24000 and x.ndim==1 and len(x)>12000 and np.isfinite(x).all()
+            assert float(np.max(np.abs(x)))<=0.991 and float(np.sqrt(np.mean(x*x)))>0.0005
+            print(p.name, f"{len(x)/sr:.3f}s", f"RMS={np.sqrt(np.mean(x*x)):.5f}")
+          PY
+          python parisa_tts_audit.py --audio-dir "$OUT" --output "$OUT/pronunciation-audit.json" --model small --cache-dir "$HF_HOME/whisper-small"
+          python parisa_tts_repeatability_report.py --audio-dir "$OUT" --audit-json "$OUT/pronunciation-audit.json" --output "$OUT/repeatability-report.json"
+
+      - name: Upload nine repeated WAVs and comparison report
+        uses: actions/upload-artifact@v4
+        with:
+          name: parisa-tiny-ava-v2-repeatability-9samples
+          path: ${{ runner.temp }}/parisa-repeatability/
           if-no-files-found: error
           retention-days: 14

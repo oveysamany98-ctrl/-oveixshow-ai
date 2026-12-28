@@ -51,7 +51,7 @@ class ThumbnailGenerationWorkflowTests(unittest.TestCase):
         block = self.source[start:end]
         self.assertIn("generate_thumbnail_image_for_owner", block)
         self.assertIn("media_download:", block)
-        self.assertIn("may be subject to Gemini quota or credit", block)
+        self.assertIn("محدودیت سهمیه", block)
         self.assertIn("seo_thumb:", self.source)
 
     def test_schema_tracks_thumbnail_asset_to_media_object(self):

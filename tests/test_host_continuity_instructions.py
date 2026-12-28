@@ -11,8 +11,8 @@ class HostContinuityInstructionTest(unittest.TestCase):
         self.assertIn("Permanent voice identity lock", instructions)
         self.assertIn("microphone", instructions.lower())
         self.assertIn("Parisa", instructions)
-        self.assertIn("9.000-second", instructions)
-        self.assertIn("LOGO_MOTION_9S", instructions)
+        self.assertIn("8.040-second", instructions)
+        self.assertIn("LOGO_MOTION_8_04S", instructions)
 
     def test_video_producer_receives_canonical_host_specification(self):
         instructions = server.get_agent_instructions("video_producer")

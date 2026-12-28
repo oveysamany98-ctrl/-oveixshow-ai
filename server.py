@@ -2114,11 +2114,11 @@ def mux_narration_and_subtitles(
     required_silence_seconds: float = 0.0,
     required_silence_intervals: list[dict] | None = None,
 ) -> dict:
-    """Mix full-timeline narration with preserved Parisa-intro/logo audio and optional SRT.
+    """Mix narration with preserved Parisa intro, logo, and optional outro audio.
 
-    The narration file must contain silence during the Parisa intro and logo-motion
-    interval to avoid repeating her spoken introduction. Ordinary footage audio is
-    intentionally silent. Subtitles remain selectable, not burned into the picture.
+    Narration must be silent over every presenter/logo source-audio interval to avoid
+    duplicate speech. Ordinary footage audio is intentionally silent. Subtitles remain
+    selectable, not burned into the picture.
     """
     try:
         video_id = int(video_media_id)
@@ -2172,7 +2172,7 @@ def mux_narration_and_subtitles(
             for row in rows.values()
         ):
             return failure("owner_mismatch", "All selected media must belong to the configured private Telegram owner.")
-        # Preserve the EDL-derived opening requirement even when the owner
+        # Preserve EDL-derived presenter/logo audio intervals even when the owner
         # retries the intermediate file later through the generic /mux path.
         with connect_db() as conn:
             with conn.cursor() as cur:
@@ -2335,11 +2335,11 @@ def mux_narration_and_subtitles(
             "subtitle_media_id": subtitle_id or None,
             "video_duration_seconds": round(video_duration, 2),
             "narration_duration_seconds": round(audio_duration, 2),
-            "audio": "narration_plus_parisa_intro_and_logo_audio",
+            "audio": "narration_plus_parisa_intro_logo_and_optional_outro_audio",
             "subtitles": "selectable_mp4_track" if subtitle_id else "none",
             "background_music": "not_added",
             "status": "received",
-            "note": "Original Parisa-intro and logo-motion audio is mixed under the full narration; the narration file must be silent during that intro/logo interval to prevent double speech. Subtitles are selectable, not burned in. Review synchronization and playback.",
+            "note": "Original Parisa intro, logo-motion, and optional on-screen outro audio are mixed with the narration; the narration file must be silent during those source-audio intervals to prevent double speech. Subtitles are selectable, not burned in. Review synchronization and playback.",
         }
     except Exception as exc:
         return failure("mux_error", "Could not add narration and subtitles. Check B2 configuration and source files.", detail=str(exc)[:300])
@@ -3367,7 +3367,7 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                     cur.execute(
                         """INSERT INTO production_jobs (media_object_id, brief, notes)
                            VALUES (%s,%s,%s) RETURNING id""",
-                        (output_row["id"], "EDL render with Parisa and logo-motion audio",
+                        (output_row["id"], "EDL render with Parisa intro/outro and logo-motion audio",
                          f"Source IDs: {','.join(str(value) for value in ids)}; segments: {rendered['segment_count']}; aspect: {edit_plan.get('target_aspect_ratio')}."))
                     job = cur.fetchone()
                     from audio_validation import required_opening_silence_seconds, required_narration_silence_intervals

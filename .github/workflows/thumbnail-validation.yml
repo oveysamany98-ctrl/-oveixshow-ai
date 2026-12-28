@@ -1,0 +1,47 @@
+name: Oveixshow Persian Thumbnail Validation
+
+on:
+  push:
+    branches:
+      - feature/parisa-persian-tts
+    paths:
+      - "server.py"
+      - "thumbnail_assets.py"
+      - "thumbnail_composer.py"
+      - "requirements.txt"
+      - "tests/test_thumbnail_*.py"
+      - ".github/workflows/thumbnail-validation.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "server.py"
+      - "thumbnail_assets.py"
+      - "thumbnail_composer.py"
+      - "requirements.txt"
+      - "tests/test_thumbnail_*.py"
+      - ".github/workflows/thumbnail-validation.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Draft code
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Compile server and thumbnail modules
+        run: |
+          python -m py_compile server.py thumbnail_assets.py thumbnail_composer.py
+      - name: Run thumbnail validation tests
+        run: |
+          python -m unittest -v tests/test_thumbnail_assets.py tests/test_thumbnail_composer.py tests/test_thumbnail_generation.py
+      - name: Import MCP server
+        run: |
+          python -c "import server; assert hasattr(server, 'mcp'); print('MCP server import passed')"

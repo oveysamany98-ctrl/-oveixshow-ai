@@ -4942,6 +4942,16 @@ async def telegram_webhook(request: Request):
                             ]},
                         )
                         return JSONResponse({"ok": True})
+                    if not collection.get("storyboard_script_id"):
+                        await telegram_send(
+                            chat_id,
+                            "برای اینکه صدای پریسا خودکار از روی متن ساخته شود، اول اسکریپت را با دکمه «اتصال استوری‌بورد» به این مجموعه وصل کن.",
+                            reply_markup={"inline_keyboard": [
+                                [{"text": "📚 اتصال استوری‌بورد", "callback_data": "clip_storyboard_menu"}],
+                                [{"text": "🎞 نمایش مجموعه", "callback_data": "clip_show"}],
+                            ]},
+                        )
+                        return JSONResponse({"ok": True})
                     cur.execute(
                         """SELECT m.id, m.file_name, m.content_type, i.parisa_on_screen
                            FROM telegram_clip_collection_items i

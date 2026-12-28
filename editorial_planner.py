@@ -117,12 +117,19 @@ def suggest_editorial_cuts(
         if end <= start:
             continue
         cut_info = selected[index] if index < len(selected) else None
+        if pace == "energetic":
+            motion = "slow_push_in" if index % 2 == 0 else "none"
+        elif pace == "balanced":
+            motion = "slow_push_in" if index % 3 == 1 else "none"
+        else:
+            motion = "none"
         segments.append({
             "start_seconds": round(start, 3),
             "end_seconds": round(end, 3),
             "duration_seconds": round(end - start, 3),
             "outgoing_cut_reason": cut_info[1] if cut_info else "clip_end",
             "confidence": round(cut_info[2], 2) if cut_info else 1.0,
+            "camera_motion": motion,
         })
 
     return {

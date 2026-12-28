@@ -112,6 +112,22 @@ class B2OrphanReconciliationTests(unittest.TestCase):
         self.assertEqual(self.b2.deleted, ["incoming/orphan.mp4"])
         self.assertEqual(result["deleted_count"], 1)
 
+    def test_deletion_is_bounded_to_one_hundred_objects_per_pass(self):
+        self.b2.objects = [
+            {
+                "Key": f"outputs/orphan-{index}.mp4",
+                "Size": 100,
+                "LastModified": self.old,
+            }
+            for index in range(105)
+        ]
+        with patch.dict(os.environ, {"MEDIA_B2_ORPHAN_CLEANUP_ENABLED": "true"}):
+            result = server.reconcile_b2_orphan_objects_sync(dry_run=False)
+        self.assertEqual(result["candidate_count"], 105)
+        self.assertEqual(result["deleted_count"], 100)
+        self.assertEqual(len(self.b2.deleted), 100)
+        self.assertTrue(result["more_candidates_remain"])
+
     def test_incomplete_listing_never_deletes(self):
         self.b2.truncated = True
         with patch.dict(os.environ, {"MEDIA_B2_ORPHAN_CLEANUP_ENABLED": "true"}):

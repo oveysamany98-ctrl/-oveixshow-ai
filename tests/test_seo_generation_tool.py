@@ -19,6 +19,10 @@ class Tests(unittest.TestCase):
   src=ast.get_source_segment(self.source,self.functions["generate_seo_package"])
   self.assertIn("No image was generated and nothing was published.",src)
   self.assertNotIn("youtube_upload",src)
+ def test_saved_package_can_be_retrieved(self):
+  self.assertIn("get_seo_package",self.functions)
+  src=ast.get_source_segment(self.source,self.functions["get_seo_package"])
+  self.assertIn("FROM seo_packages WHERE id=%s",src)
  def test_schema_has_package_history(self):
   self.assertIn("CREATE TABLE IF NOT EXISTS seo_packages",self.source)
   self.assertIn("script_id BIGINT NOT NULL REFERENCES scripts(id)",self.source)

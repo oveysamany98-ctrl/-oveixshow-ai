@@ -68,8 +68,6 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
 
     if len(parisa_positions) > 1:
         raise EditRenderError("Only one Parisa introduction segment is allowed.")
-    if aspect == "16:9" and not parisa_positions:
-        raise EditRenderError("Every long-form 16:9 video must begin with Parisa's on-screen or voice introduction.")
     if aspect == "9:16" and (parisa_positions or brand_positions):
         raise EditRenderError("Shorts must not contain the Parisa long-form opening or logo motion.")
     if parisa_positions and not brand_positions:
@@ -82,6 +80,8 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
             raise EditRenderError(
                 "The logo motion requires an immediately preceding Parisa on-screen or confirmed voice-intro segment."
             )
+    if aspect == "16:9" and not parisa_positions:
+        raise EditRenderError("Every long-form 16:9 video must begin with Parisa's on-screen or voice introduction.")
 
 
 def build_segment_command(ffmpeg: str, source_path: str, output_path: str,

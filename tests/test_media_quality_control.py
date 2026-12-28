@@ -56,6 +56,16 @@ class FinalMediaQualityTests(unittest.TestCase):
                     validate_probe_report(item, expected_width=1280, expected_height=720,
                                            subtitles_required=True)
 
+    def test_accepts_normal_aac_encoder_padding(self):
+        item = report()
+        item["format"]["duration"] = "12.021"
+        item["streams"][1]["duration"] = "12.021"
+        result = validate_probe_report(
+            item, expected_width=1280, expected_height=720,
+            subtitles_required=True, expected_duration=12.0,
+        )
+        self.assertEqual(result["duration_seconds"], 12.021)
+
     def test_rejects_duration_drift_and_too_low_frame_rate(self):
         item = report()
         item["streams"][1]["duration"] = "10.0"

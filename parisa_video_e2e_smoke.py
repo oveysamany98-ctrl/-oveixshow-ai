@@ -95,7 +95,10 @@ This visual prompt must never be spoken.
            for cue in subtitle_cues):
         raise RuntimeError("A Persian subtitle cue overlaps the silent logo-motion interval.")
     output = root / "parisa-video-e2e.mp4"
-    video_duration = audio_duration + 0.5
+    # Match the synthetic video to the narration timeline. The production mux
+    # rejects narration shorter than the source video; adding an arbitrary tail
+    # here only creates a false duration-sync failure in final QC.
+    video_duration = audio_duration
     caption_filter = build_persian_subtitle_filter(captions, font_dir, 640, 360)
     run([
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",

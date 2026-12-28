@@ -70,7 +70,12 @@ def validate_probe_report(
     if duration <= 0 or duration > 1800:
         raise MediaQualityError("Final MP4 duration must be between 0 and 30 minutes.")
     if abs(video_duration - duration) > 0.35 or abs(audio_duration - duration) > 0.50:
-        raise MediaQualityError("Video/audio/container durations are not synchronized.")
+        raise MediaQualityError(
+            "Video/audio/container durations are not synchronized "
+            f"(container={duration:.3f}s, video={video_duration:.3f}s, "
+            f"audio={audio_duration:.3f}s; allowed video drift=0.350s, "
+            "audio drift=0.500s)."
+        )
     if expected_duration is not None and abs(duration - float(expected_duration)) > 0.75:
         raise MediaQualityError("Final MP4 duration differs from the requested render duration.")
     subtitle_codec = None

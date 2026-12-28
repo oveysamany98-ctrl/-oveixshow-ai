@@ -54,7 +54,8 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("[0:a:0]volume=0.35[brand]", source)
         self.assertIn("[1:a:0]volume=1.0[voice]", source)
         self.assertIn("amix=inputs=2:duration=first", source)
-        self.assertIn("parisa_intro_brand_intro_and_optional_outro_audio", source)
+        render_source = ast.get_source_segment(SERVER, function_node("render_edit_video_from_media"))
+        self.assertIn("parisa_intro_brand_intro_and_optional_outro_audio", render_source)
 
     def test_mux_accepts_srt_and_webvtt_and_validates_timestamps(self):
         source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))

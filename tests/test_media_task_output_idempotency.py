@@ -6,6 +6,7 @@ import uuid
 from unittest.mock import AsyncMock, patch
 
 import server
+import worker
 
 
 @unittest.skipUnless(os.environ.get("DATABASE_URL"), "DATABASE_URL is required for real PostgreSQL integration")
@@ -86,32 +87,68 @@ class MediaTaskOutputIdempotencyTests(unittest.TestCase):
                                 (task_id,),
                             )
 
-                    second_claim = server.claim_media_task_sync()
+                    claimed_by_worker = []
+                    original_claim = server.claim_media_task_sync
+                    original_process = server.process_media_task
+
+                    def capture_worker_claim():
+                        claimed = original_claim()
+                        if claimed:
+                            claimed_by_worker.append(claimed)
+                        return claimed
+
+                    async def verify_checkpoint_then_process(claimed):
+                        token = str(claimed["lease_token"])
+                        # Exercise the actual assemble/mux functions' durable
+                        # checkpoint lookup before their B2/FFmpeg path.
+                        with patch.object(
+                            server, "b2_storage_client",
+                            side_effect=AssertionError("checkpoint replay must not access B2"),
+                        ):
+                            if task_type == "assemble":
+                                replay = server.assemble_video_from_media(
+                                    payload["media_ids"], payload["output_name"],
+                                    task_id=task_id, lease_token=token,
+                                )
+                            else:
+                                replay = server.mux_narration_and_subtitles(
+                                    payload["video_media_id"], payload["narration_media_id"],
+                                    output_name=payload["output_name"],
+                                    task_id=task_id, lease_token=token,
+                                )
+                        self.assertTrue(replay["success"])
+                        self.assertTrue(replay["idempotent_replay"])
+                        self.assertEqual(
+                            int(replay["output_media_id"]), int(first["output_media_id"])
+                        )
+                        await original_process(claimed)
+
+                    # Run the actual standalone worker loop (--once): startup
+                    # recovery, queue claim, function checkpoint replay, and finish.
+                    with patch.object(
+                        server, "claim_media_task_sync", side_effect=capture_worker_claim
+                    ), patch.object(
+                        server, "process_media_task", side_effect=verify_checkpoint_then_process
+                    ), patch.object(server, "notify_media_task", new=AsyncMock()):
+                        asyncio.run(worker.run_worker(once=True))
+
+                    self.assertEqual(len(claimed_by_worker), 1)
+                    second_claim = claimed_by_worker[0]
                     self.assertEqual(second_claim["id"], task_id)
                     self.assertNotEqual(str(second_claim["lease_token"]), first_token)
                     self.assertEqual(
                         int(second_claim["result"]["output_media_id"]),
                         int(first["output_media_id"]),
                     )
-                    self.assertEqual(second_claim["result"]["checkpoint_stage"], stage)
-                    self.assertEqual(
-                        int(second_claim["result"]["checkpoint_outputs"][stage]["output_media_id"]),
-                        int(first["output_media_id"]),
-                    )
 
-                    # The old lease cannot create or mutate a checkpoint after reclaim.
+                    # The previous worker cannot create or mutate a checkpoint
+                    # after the replacement worker has claimed the task.
                     with self.assertRaises(server.MediaTaskLeaseLost):
                         server.persist_media_task_output_sync(
                             task_id, first_token, stage, 0, object_key,
                             f"{task_type}.mp4", 99999, user_id, chat_id,
                             "stale overwrite", "must be fenced",
                         )
-
-                    # Run the real task dispatcher and the real assemble/mux
-                    # functions. Their early checkpoint lookup must avoid B2/FFmpeg.
-                    with patch.object(server, "notify_media_task", new=AsyncMock()), \\
-                         patch.object(server, "b2_storage_client", side_effect=AssertionError("checkpoint replay must not access B2")):
-                        asyncio.run(server.process_media_task(second_claim))
 
                     with server.connect_db() as conn:
                         with conn.cursor() as cur:

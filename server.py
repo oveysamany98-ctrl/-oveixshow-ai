@@ -2200,7 +2200,7 @@ def mux_narration_and_subtitles(
             "subtitle_media_id": subtitle_id or None,
             "video_duration_seconds": round(video_duration, 2),
             "narration_duration_seconds": round(audio_duration, 2),
-            "audio": "narration_only",
+            "audio": "narration_plus_parisa_intro_and_logo_audio",
             "subtitles": "selectable_mp4_track" if subtitle_id else "none",
             "background_music": "not_added",
             "status": "received",
@@ -2212,10 +2212,18 @@ def mux_narration_and_subtitles(
 
 @mcp.tool()
 def queue_edit_render(media_ids: list[int], edit_plan: dict,
-                      output_name: str = "oveixshow_edited.mp4") -> dict:
+                      output_name: str = "oveixshow_edited.mp4",
+                      narration_media_id: int = 0,
+                      subtitle_media_id: int = 0) -> dict:
     """Queue an EDL render for clips belonging to the configured Telegram owner."""
     try:
+        if any(isinstance(value, bool) for value in media_ids):
+            return failure("invalid_media_ids", "Media IDs must be positive integers.")
         ids = [int(value) for value in media_ids]
+        narration_id = int(narration_media_id or 0)
+        subtitle_id = int(subtitle_media_id or 0)
+        if narration_id < 0 or subtitle_id < 0 or (subtitle_id and not narration_id):
+            return failure("invalid_audio_options", "A subtitle track requires a narration audio file; media IDs must be non-negative.")
         segments = edit_plan.get("segments") if isinstance(edit_plan, dict) else None
         aspect = edit_plan.get("target_aspect_ratio") if isinstance(edit_plan, dict) else None
         if not ids or len(ids) > 40 or any(value <= 0 for value in ids):
@@ -2232,16 +2240,34 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
                 owner = cur.fetchone()
                 if owner is None:
                     return failure("owner_not_configured", "Telegram owner is not configured.")
-                cur.execute("SELECT id, user_id, chat_id, content_type FROM media_objects WHERE id = ANY(%s)", (ids,))
+                requested_ids = ids + ([narration_id] if narration_id else []) + ([subtitle_id] if subtitle_id else [])
+                cur.execute("SELECT id, user_id, chat_id, content_type, file_name FROM media_objects WHERE id = ANY(%s)", (requested_ids,))
                 rows = {int(row["id"]): row for row in cur.fetchall()}
-        if any(value not in rows for value in ids):
+        if any(value not in rows for value in requested_ids):
             return failure("media_not_found", "One or more source clips were not found.")
         ordered = [rows[value] for value in ids]
         if any(row["user_id"] != owner["user_id"] or row["chat_id"] != owner["chat_id"]
                or not str(row["content_type"] or "").startswith("video/") for row in ordered):
             return failure("owner_or_media_mismatch", "All source clips must be videos belonging to the configured private Telegram owner.")
+        if narration_id:
+            narration = rows[narration_id]
+            if narration["user_id"] != owner["user_id"] or narration["chat_id"] != owner["chat_id"] or not str(narration["content_type"] or "").startswith("audio/"):
+                return failure("invalid_narration", "Narration must be an audio file belonging to the configured Telegram owner.")
+        if subtitle_id:
+            subtitle = rows[subtitle_id]
+            subtitle_type = str(subtitle["content_type"] or "").lower()
+            subtitle_name = str(subtitle.get("file_name") or "").lower()
+            if subtitle["user_id"] != owner["user_id"] or subtitle["chat_id"] != owner["chat_id"] or not (
+                subtitle_type.startswith("text/")
+                or subtitle_type in {"application/x-subrip", "application/srt"}
+                or subtitle_name.endswith(".srt")
+            ):
+                return failure("invalid_subtitles", "Subtitles must be an owner-uploaded SRT file.")
         task_id = enqueue_media_task_sync(
-            "render_edit", {"media_ids": ids, "edit_plan": edit_plan, "output_name": safe_name},
+            "render_edit", {
+                "media_ids": ids, "edit_plan": edit_plan, "output_name": safe_name,
+                "narration_media_id": narration_id, "subtitle_media_id": subtitle_id,
+            },
             owner["user_id"], owner["chat_id"],
         )
         return {"success": True, "status": "queued", "task_id": task_id,
@@ -2893,6 +2919,33 @@ async def process_media_task(task):
                 render_edit_video_from_media, payload["media_ids"], payload["edit_plan"],
                 task["user_id"], task["chat_id"], payload.get("output_name", "oveixshow_edited.mp4"),
             )
+            narration_id = int(payload.get("narration_media_id") or 0)
+            subtitle_id = int(payload.get("subtitle_media_id") or 0)
+            if result.get("success") and narration_id:
+                intermediate_id = result.get("output_media_id")
+                muxed = await asyncio.to_thread(
+                    mux_narration_and_subtitles, intermediate_id, narration_id, subtitle_id,
+                    payload.get("output_name", "oveixshow_final.mp4"),
+                )
+                if muxed.get("success"):
+                    result = {
+                        **muxed,
+                        "intermediate_output_media_id": intermediate_id,
+                        "output_media_id": muxed["output_media_id"],
+                        "audio": "narration_plus_parisa_intro_and_logo_audio",
+                        "note": (
+                            "Parisa intro and logo-motion audio are mixed under the full narration. "
+                            "The narration file must contain silence during the intro/logo interval "
+                            "to avoid repeating Parisa's spoken introduction."
+                        ),
+                    }
+                else:
+                    result = {
+                        "success": False,
+                        "error": muxed.get("message", "Narration/subtitle mux failed."),
+                        "intermediate_output_media_id": intermediate_id,
+                        "intermediate_media_recovery_required": True,
+                    }
         elif task_type == "render_shorts":
             from shorts_planner import build_daily_shorts_plans
             plans = build_daily_shorts_plans(
@@ -2946,12 +2999,20 @@ async def process_media_task(task):
                     "فایل خروجی بی‌صداست؛ برای افزودن نریشن از /mux استفاده کن."
                 )
             elif task_type == "render_edit":
-                message = (
-                    f"تدوین EDL درخواست #{task_id} تمام شد.\n"
-                    f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
-                    f"مدت: {result.get('duration_seconds')} ثانیه | قطعه‌ها: {result.get('segment_count')}\n"
-                    "خروجی بی‌صداست؛ نریشن، زیرنویس و بررسی نهایی هنوز لازم است."
-                )
+                if result.get("narration_media_id"):
+                    message = (
+                        f"تدوین و ترکیب صدای درخواست #{task_id} تمام شد.\n"
+                        f"شناسه فایل نهایی: {result.get('output_media_id')}\n"
+                        "صدای معرفی پریسا و لوگوموشن با نریشن ترکیب شد؛ زیرنویس در صورت ارسال اضافه شد. "
+                        "هماهنگی صدا و تصویر را بررسی کن."
+                    )
+                else:
+                    message = (
+                        f"تدوین EDL درخواست #{task_id} تمام شد.\n"
+                        f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
+                        f"مدت: {result.get('duration_seconds')} ثانیه | قطعه‌ها: {result.get('segment_count')}\n"
+                        "صدای معرفی پریسا و لوگوموشن حفظ شده؛ برای بخش اصلی هنوز باید نریشن اضافه شود."
+                    )
             elif task_type == "render_shorts":
                 output_ids = "، ".join(str(value) for value in result.get("output_media_ids", []))
                 message = (

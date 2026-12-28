@@ -28,6 +28,8 @@ class TelegramMediaDownloadTests(unittest.TestCase):
     def test_completed_worker_jobs_offer_download_buttons(self):
         process = ast.get_source_segment(self.source, self.functions["process_media_task"])
         self.assertIn("output_media_ids", process)
+        self.assertIn("partial_output_media_ids", process)
+        self.assertIn("intermediate_output_media_id", process)
         self.assertIn("media_download:", process)
         self.assertIn("notify_media_task(task[\"chat_id\"], message, reply_markup=download_markup)", process)
 

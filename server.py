@@ -39,6 +39,17 @@ DEFAULT_MODEL = "gemini-3.5-flash-lite"
 MAX_REQUESTS_PER_DAY = 25
 MAX_SCRIPTS_PER_DAY = 3
 
+PARISA_MODEL_SPECS = {
+    "yunet": {
+        "file_size": 232589,
+        "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    },
+    "sface": {
+        "file_size": 38696353,
+        "sha256": "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+    },
+}
+
 try:
     LOCAL_TZ = ZoneInfo("Europe/Istanbul")
 except ZoneInfoNotFoundError:
@@ -2485,8 +2496,9 @@ def register_parisa_identity_model(media_id: int, model_type: str,
                 f"Select the official {expected_name_token.upper()} ONNX file for this model slot.",
             )
         size = int(media["file_size"] or 0)
-        if not 1024 <= size <= 150 * 1024 * 1024:
-            return failure("parisa_model_size_invalid", "ONNX model file must be between 1 KB and 150 MB.")
+        expected_model = PARISA_MODEL_SPECS[model_type]
+        if size != expected_model["file_size"]:
+            return failure("parisa_model_size_invalid", "The selected ONNX file does not match the pinned official model size.")
         storage, bucket = b2_storage_client()
         with tempfile.TemporaryDirectory(prefix="oveixshow-parisa-model-") as workdir:
             local_path = Path(workdir) / f"{model_type}.onnx"
@@ -2494,6 +2506,8 @@ def register_parisa_identity_model(media_id: int, model_type: str,
             if not local_path.is_file() or local_path.stat().st_size != size:
                 return failure("parisa_model_download_failed", "The ONNX model download could not be verified.")
             digest = hashlib.sha256(local_path.read_bytes()).hexdigest()
+            if digest != expected_model["sha256"]:
+                return failure("parisa_model_checksum_mismatch", "The ONNX file does not match the pinned official OpenCV Zoo model.")
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(

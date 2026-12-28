@@ -11,9 +11,10 @@ The private Telegram bot now has a button-first clip collection flow.
 5. Use the up/down controls to change order or the delete control to remove a clip from the collection.
 6. Tap **🏁 پایان دریافت کلیپ‌ها** to mark the collection ready.
 7. In the ready collection, choose one dedicated short clip as **👩‍🎤 معرفی تصویری پریسا** or **🎧 صدای معرفی پریسا**. The selected clip must contain only that introduction (1–30 seconds).
-8. Tap **🧠 تحلیل هوشمند تدوین** to inspect scene changes, silence, and pacing. The bot saves a draft EDL. If a Parisa intro is selected, it inserts that intro followed immediately by the approved 8.04-second logo-motion segment.
-9. After the collection is ready, use **/upload** (not **➕ افزودن کلیپ**) to upload the approved OVEIX SHOW logo-motion MP4 as a separate library asset. Open **/media** and tap **🎞️ ثبت لوگوموشن** beside that file. The bot verifies 8.04-second duration and 16:9 aspect ratio, then registers it for this owner. Once registered, the saved plan can be queued from Telegram; narration and subtitles are still a separate finishing stage.
-10. Tap **🎬 ساخت مونتاژ اولیه** for the simple rough-cut fallback. The bot prevents duplicate queue submissions for the same collection.
+8. Optionally choose a different dedicated clip as **🎬 پایان تصویری پریسا**. It must contain only Parisa's closing (1–30 seconds); it is appended after all main-content footage. The bot also offers **✖️ حذف پایان تصویری پریسا** to clear that selection.
+9. Tap **🧠 تحلیل هوشمند تدوین** to inspect scene changes, silence, and pacing. The bot saves a draft EDL with the selected Parisa intro, the approved 8.04-second logo immediately after it, the main voiceover-only footage, and the optional Parisa outro as the final segment.
+10. After the collection is ready, use **/upload** (not **➕ افزودن کلیپ**) to upload the approved OVEIX SHOW logo-motion MP4 as a separate library asset. Open **/media** and tap **🎞️ ثبت لوگوموشن** beside that file. The bot verifies 8.04-second duration and 16:9 aspect ratio, then registers it for this owner. Once registered, the saved plan can be queued from Telegram; narration and subtitles are still a separate finishing stage.
+11. Tap **🎬 ساخت مونتاژ اولیه** for the simple rough-cut fallback. The bot prevents duplicate queue submissions for the same collection.
 
 ## Storage and safety
 
@@ -27,8 +28,8 @@ The private Telegram bot now has a button-first clip collection flow.
 ## Current smart-edit boundary
 
 - Smart analysis is available from the ready collection keyboard and persists a draft EDL.
-- The user can explicitly designate a dedicated Parisa on-screen or voice-intro clip. The planner then places the approved 8.04-second logo-motion segment immediately after it; no logo segment is created without that explicit intro selection.
+- The user can explicitly designate a dedicated Parisa on-screen or voice-intro clip and may optionally designate a separate on-screen outro clip. The planner places the approved 8.04-second logo-motion segment immediately after the intro and appends the optional outro after all main footage.
 - The render action is blocked until the owner uploads and registers the approved logo-motion file from the Telegram media library. Registration verifies duration and aspect ratio and stores an owner-scoped asset reference; no Render secret or environment variable is required.
 - It uses FFmpeg scene/silence signals and timing-based dialogue protection; it does not understand narrative meaning or choose semantic highlights.
-- When a Parisa intro clip is explicitly selected, the draft builder inserts it first and places the approved logo-motion segment immediately after it. If no Parisa intro is selected, neither segment is inserted and the long-form render action is unavailable.
+- When a Parisa intro clip is selected, the draft builder inserts it first and places the approved logo-motion segment immediately after it. An optional, different 1–30 second outro clip is appended last. The renderer rejects a shared intro/outro source clip, a misplaced outro, or an outro in a Short. If no Parisa intro is selected, the logo is not inserted and long-form render remains unavailable.
 - The rough-cut action remains a simple concatenation fallback, not a finished publishable edit.

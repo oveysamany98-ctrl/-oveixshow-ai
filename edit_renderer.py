@@ -173,6 +173,43 @@ def build_concat_command(ffmpeg: str, concat_list: str, output_path: str) -> lis
         "-c", "copy", "-movflags", "+faststart", str(output_path),
     ]
 
+def _verify_rendered_output(ffmpeg: str, output_path: Path, expected_duration: float,
+                            aspect_ratio: str) -> None:
+    """Decode the completed MP4 and verify its essential streams and geometry."""
+    result = subprocess.run(
+        [ffmpeg, "-hide_banner", "-i", str(output_path), "-f", "null", "-"],
+        capture_output=True, text=True, timeout=180, check=False,
+    )
+    diagnostic = result.stderr or ""
+    if result.returncode != 0:
+        raise EditRenderError(
+            f"Rendered MP4 failed its decode check: {diagnostic[-800:]}"
+        )
+    video_streams = re.findall(r"Stream #\\d+:\\d+.*Video:", diagnostic)
+    audio_streams = re.findall(r"Stream #\\d+:\\d+.*Audio:", diagnostic)
+    duration_match = re.search(
+        r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", diagnostic
+    )
+    dimensions_match = re.search(r"(\\d{2,5})x(\\d{2,5})", diagnostic)
+    if not video_streams or not audio_streams or not duration_match or not dimensions_match:
+        raise EditRenderError("Rendered MP4 is missing a required audio/video stream or readable metadata.")
+    hours, minutes, seconds = duration_match.groups()
+    measured_duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    tolerance = max(0.50, 1.0 / 30.0 * 2)
+    if abs(measured_duration - expected_duration) > tolerance:
+        raise EditRenderError(
+            f"Rendered MP4 duration mismatch: expected {expected_duration:.3f}s, "
+            f"measured {measured_duration:.3f}s."
+        )
+    expected_dimensions = (1280, 720) if aspect_ratio == "16:9" else (720, 1280)
+    measured_dimensions = (int(dimensions_match.group(1)), int(dimensions_match.group(2)))
+    if measured_dimensions != expected_dimensions:
+        raise EditRenderError(
+            f"Rendered MP4 resolution mismatch: expected {expected_dimensions[0]}x{expected_dimensions[1]}, "
+            f"measured {measured_dimensions[0]}x{measured_dimensions[1]}."
+        )
+
+
 def render_edit_plan(ffmpeg: str, source_paths: list[str],
                      clip_durations_seconds: list[float],
                      edit_plan: dict[str, Any], workdir: str,
@@ -286,6 +323,7 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
                             capture_output=True, text=True, timeout=900, check=False)
     if result.returncode != 0 or not output.is_file() or output.stat().st_size == 0:
         raise EditRenderError(f"FFmpeg could not join rendered segments: {(result.stderr or '')[-800:]}")
+    _verify_rendered_output(ffmpeg, output, total_duration, aspect)
     return {
         "success": True, "output_path": str(output), "file_name": safe_name,
         "file_size": output.stat().st_size, "segment_count": len(rendered),

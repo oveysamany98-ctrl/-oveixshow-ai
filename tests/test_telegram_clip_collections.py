@@ -39,7 +39,9 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn('"callback_data": f"clip_intro_screen:{item[\'id\']}"', self.source)
         self.assertIn('"callback_data": f"clip_intro_voice:{item[\'id\']}"', self.source)
         self.assertIn('if command_name.startswith(("clip_intro_screen:", "clip_intro_voice:")):', self.source)
-        self.assertIn('"purpose": "brand_intro"', self.source)
+        builder = (SERVER.parent / "edit_plan_builder.py").read_text(encoding="utf-8")
+        self.assertIn('"purpose": "brand_intro"', builder)
+        self.assertIn("BRAND_INTRO_DURATION_SECONDS = 8.04", builder)
 
     def test_smart_edit_draft_is_persisted_and_requires_parisa_before_render(self):
         self.assertIn("CREATE TABLE IF NOT EXISTS telegram_edit_drafts", self.source)

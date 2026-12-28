@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from thumbnail_assets import extract_png_from_interaction, ThumbnailImageError
-from thumbnail_composer import compose_persian_thumbnail, ThumbnailCompositionError
+from thumbnail_composer import compose_persian_thumbnail, ensure_persian_font_ready, ThumbnailCompositionError
 from seo_packager import parse_seo_package, validate_seo_package, SEOValidationError
 from youtube_discovery import (
     YouTubeConfigError, YouTubeAPIError, get_trending_videos,
@@ -1439,6 +1439,10 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
     if not recommended_title:
         return failure("missing_thumbnail_title", "The saved SEO package has no validated Persian title to place on the thumbnail.")
 
+    try:
+        await asyncio.to_thread(ensure_persian_font_ready)
+    except ThumbnailCompositionError as exc:
+        return failure("thumbnail_font_unavailable", "Persian font or RTL shaping is not ready; no image request was sent.", detail=str(exc)[:240])
     api_key, _ = get_settings()
     if not api_key:
         return failure("missing_key", "GEMINI_API_KEY is not configured on the server.")

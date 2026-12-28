@@ -54,6 +54,7 @@ class MediaTaskLeaseTests(unittest.TestCase):
         self.assertIn("lease_token = %s::uuid", cursor.query)
         self.assertIn("FOR UPDATE SKIP LOCKED", cursor.query)
         self.assertIn("available_at <= NOW()", cursor.query)
+        self.assertIn("task.result", cursor.query)
         self.assertEqual(cursor.params, ("fenced-token",))
 
     def test_finish_requires_current_running_lease_and_clears_token(self):

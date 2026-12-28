@@ -121,7 +121,7 @@ def repr1_to_words(repr1:str,source_words:list[str]|None=None):
     for word_index,raw in enumerate(repr1.strip().split()):
         # Exact owner-approved pronunciation for the channel brand.
         # "اویکس" is spoken /oːveɪks/: long o + V + "ay" + k + s.
-        if os.environ.get("PARISA_TTS_NORMALIZATION","baseline").strip().lower()=="brand_v_override" and source_words and word_index<len(source_words):
+        if os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override").strip().lower()=="brand_v_override" and source_words and word_index<len(source_words):
             source=re.sub(r"[\u064b-\u065f\u0670]","",source_words[word_index]).strip("،,.;:!?؟")
             # Owner-approved lexical pronunciations; keep the brand's /v/ fixed.
             lexicon={
@@ -264,7 +264,7 @@ def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|N
       "channels":1,"duration_seconds":round(duration,3),"speaker_id":VOICE_ID,"voice":"parisa",
       "engine":"tiny-ava-v2-onnxruntime-cpu","g2p_seconds":round(g2p_s,3),"tts_seconds":round(tts_s,3),
       "total_seconds":round(elapsed,3),"real_time_factor":round(duration/max(elapsed,1e-6),2),
-      "phoneme_chunks":len(waves),"phonemes":phones,"normalization_mode":os.environ.get("PARISA_TTS_NORMALIZATION","baseline"),
+      "phoneme_chunks":len(waves),"phonemes":phones,"normalization_mode":os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override"),
       "attribution":"Powered by tiny-ava (Mehdi Allahyari / OncillaAI)","model_license":"CC BY 4.0"}
 
 def main()->int:

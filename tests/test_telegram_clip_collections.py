@@ -68,11 +68,17 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn("claimed_draft", self.source)
         self.assertIn("هم‌زمان توسط درخواست دیگری", self.source)
 
-    def test_ready_collection_exposes_smart_edit_analysis(self):
-        self.assertIn('"callback_data": "clip_analyze"', self.source)
-        self.assertIn('if command_name == "clip_analyze":', self.source)
+    def test_ready_collection_exposes_smart_edit_analysis_and_pace_selection(self):
+        self.assertIn('"callback_data": "clip_pace_menu"', self.source)
+        self.assertIn('if command_name == "clip_pace_menu":', self.source)
+        self.assertIn('"callback_data": "clip_analyze:calm"', self.source)
+        self.assertIn('"callback_data": "clip_analyze:balanced"', self.source)
+        self.assertIn('"callback_data": "clip_analyze:energetic"', self.source)
+        self.assertIn('"clip_analyze", "clip_analyze:calm"', self.source)
+        self.assertIn('selected_pace = command_name.split(":", 1)[1]', self.source)
+        self.assertIn("pace=selected_pace", self.source)
         self.assertIn("analyze_edit_sources", self.source)
-        self.assertIn("target_aspect_ratio=\"16:9\"", self.source)
+        self.assertIn('target_aspect_ratio="16:9"', self.source)
         self.assertIn("review_required", self.source)
         self.assertIn("معرفی پریسا", self.source)
 

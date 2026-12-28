@@ -12,6 +12,7 @@ on:
       - "tests/test_media_task_recovery.py"
       - "tests/test_media_b2_orphan_cleanup.py"
       - "tests/test_media_task_lease.py"
+      - "tests/test_telegram_update_idempotency.py"
       - ".github/workflows/telegram-webhook-sandbox.yml"
 
 permissions:
@@ -42,3 +43,4 @@ jobs:
           python -m unittest tests.test_media_task_recovery -v
           python -m unittest tests.test_media_b2_orphan_cleanup -v
           python -m unittest tests.test_media_task_lease -v
+          python -m unittest tests.test_telegram_update_idempotency -v

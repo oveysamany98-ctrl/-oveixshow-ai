@@ -43,7 +43,7 @@ def normalize_text(text:str)->str:
 def split_sentences(text:str)->list[str]:
     cleaned=re.sub(r"[\s\ufeff]+"," ",text).strip()
     if not cleaned:return []
-    raw=re.split(r'(?<=[.!؟?…]["\')\]»]?)\s+',cleaned)
+    raw=re.split(r'(?<=[.!؟?…])\s+|(?<=[.!؟?…]["\')\]»])\s+',cleaned)
     out=[]
     for s in (x.strip() for x in raw):
         if not s or not re.search(r"[\w\u0600-\u06ff]",s):continue

@@ -58,7 +58,7 @@ def normalize_text(text:str)->str:
     if mode=="baseline":
         s=re.sub(r"[\u064b-\u064d\u0652-\u065f\u0670]","",s)
     s=re.sub(r"([,;:!?])(?=\S)",r"\1 ",s)
-    s=re.sub(r"[\u064b-\u064d\u0652-\u065f\u0670]","",s)
+    # Preserve explicit short-vowel marks for G2P.
     s=re.sub(r"\.{3,}","…",s)
     s=re.sub(r"-{2,}|\s-\s","—",s)
     s=re.sub(r"\u200c+","\u200c",s)

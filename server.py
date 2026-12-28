@@ -2282,6 +2282,79 @@ def mux_narration_and_subtitles(
         return failure("mux_error", "Could not add narration and subtitles. Check B2 configuration and source files.", detail=str(exc)[:300])
 
 
+def register_brand_logo_motion(media_id: int, user_id: int, chat_id: int) -> dict:
+    """Verify an owner-uploaded 8.04-second 16:9 logo-motion MP4 and register it."""
+    try:
+        media_id = int(media_id)
+        user_id = int(user_id)
+        chat_id = int(chat_id)
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                if owner is None or int(owner["user_id"]) != user_id or int(owner["chat_id"]) != chat_id:
+                    return failure("owner_mismatch", "Only the configured Telegram owner can register brand assets.")
+                cur.execute(
+                    """SELECT id, object_key, content_type, file_name
+                       FROM media_objects
+                       WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                    (media_id, user_id, chat_id),
+                )
+                media = cur.fetchone()
+        if not media or not str(media["content_type"] or "").startswith("video/"):
+            return failure("invalid_brand_asset", "Select a video uploaded by the configured Telegram owner.")
+        storage, bucket = b2_storage_client()
+        import imageio_ffmpeg
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory(prefix="oveixshow-brand-check-") as workdir:
+            local_path = Path(workdir) / "logo_motion.mp4"
+            storage.download_file(bucket, media["object_key"], str(local_path))
+            if not local_path.is_file() or local_path.stat().st_size <= 0:
+                return failure("brand_asset_download_failed", "The selected logo-motion video could not be downloaded.")
+            probe = subprocess.run(
+                [ffmpeg, "-hide_banner", "-i", str(local_path)],
+                capture_output=True, text=True, timeout=60, check=False,
+            )
+            stderr = probe.stderr or ""
+            duration_match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", stderr)
+            dimensions_match = re.search(r"(\\d{2,5})x(\\d{2,5})", stderr)
+            if not duration_match or not dimensions_match:
+                return failure("brand_asset_probe_failed", "FFmpeg could not verify the logo-motion dimensions and duration.")
+            hours, minutes, seconds = duration_match.groups()
+            duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+            width, height = int(dimensions_match.group(1)), int(dimensions_match.group(2))
+            if abs(duration - 8.04) > 0.10:
+                return failure(
+                    "brand_asset_duration_mismatch",
+                    "The approved logo-motion must be 8.04 seconds long.",
+                    measured_duration_seconds=round(duration, 6),
+                )
+            if width <= 0 or height <= 0 or abs(width / height - 16 / 9) > 0.02:
+                return failure("brand_asset_aspect_mismatch", "The approved logo-motion must be landscape 16:9.")
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """INSERT INTO brand_assets (user_id, chat_id, asset_type, media_object_id)
+                       VALUES (%s,%s,'logo_motion',%s)
+                       ON CONFLICT (user_id, chat_id, asset_type)
+                       DO UPDATE SET media_object_id=EXCLUDED.media_object_id, updated_at=NOW()
+                       RETURNING media_object_id""",
+                    (user_id, chat_id, media_id),
+                )
+                saved = cur.fetchone()
+        return {
+            "success": True,
+            "asset_type": "logo_motion",
+            "media_object_id": int(saved["media_object_id"]),
+            "duration_seconds": round(duration, 3),
+            "width": width,
+            "height": height,
+        }
+    except Exception as exc:
+        return failure("brand_asset_registration_failed", "Could not verify or register the logo-motion asset.", detail=str(exc)[:250])
+
+
 @mcp.tool()
 def queue_edit_render(media_ids: list[int], edit_plan: dict,
                       output_name: str = "oveixshow_edited.mp4",
@@ -2307,12 +2380,6 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
             validate_edit_plan_structure(edit_plan, len(ids))
         except EditRenderError as exc:
             return failure("invalid_edit_plan", str(exc)[:400])
-        if any(isinstance(item, dict) and item.get("purpose") == "brand_intro"
-               for item in segments) and not (os.environ.get("BRAND_LOGO_MOTION_OBJECT_KEY") or "").strip():
-            return failure(
-                "brand_asset_not_configured",
-                "The approved logo-motion asset is not yet configured in private B2 storage."
-            )
         safe_name = Path(str(output_name or "oveixshow_edited.mp4")).name[:100]
         if not safe_name.lower().endswith(".mp4"):
             safe_name += ".mp4"
@@ -2326,6 +2393,23 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
                 requested_ids = ids + ([narration_id] if narration_id else []) + ([subtitle_id] if subtitle_id else [])
                 cur.execute("SELECT id, user_id, chat_id, content_type, file_name FROM media_objects WHERE id = ANY(%s)", (requested_ids,))
                 rows = {int(row["id"]): row for row in cur.fetchall()}
+                brand_motion_media_id = 0
+                if any(isinstance(item, dict) and item.get("purpose") == "brand_intro" for item in segments):
+                    cur.execute(
+                        """SELECT a.media_object_id
+                           FROM brand_assets a
+                           JOIN media_objects m ON m.id=a.media_object_id
+                           WHERE a.user_id=%s AND a.chat_id=%s AND a.asset_type='logo_motion'
+                             AND m.user_id=%s AND m.chat_id=%s""",
+                        (owner["user_id"], owner["chat_id"], owner["user_id"], owner["chat_id"]),
+                    )
+                    brand_asset = cur.fetchone()
+                    if not brand_asset:
+                        return failure(
+                            "brand_asset_not_configured",
+                            "Upload the approved 8.04-second logo-motion MP4, then register it from the /media list."
+                        )
+                    brand_motion_media_id = int(brand_asset["media_object_id"])
         if any(value not in rows for value in requested_ids):
             return failure("media_not_found", "One or more source clips were not found.")
         ordered = [rows[value] for value in ids]
@@ -2351,6 +2435,7 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
             "render_edit", {
                 "media_ids": ids, "edit_plan": edit_plan, "output_name": safe_name,
                 "narration_media_id": narration_id, "subtitle_media_id": subtitle_id,
+                "brand_motion_media_id": brand_motion_media_id,
             },
             owner["user_id"], owner["chat_id"],
         )

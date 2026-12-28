@@ -13,6 +13,25 @@ class ParisaTtsTests(unittest.TestCase):
  def test_limit(self):
   with self.assertRaises(ValueError): validate_persian_text("ا"*12001)
  def test_char_map(self): self.assertEqual(normalize_text("ك ي ة، تست؟"),"ک ی ه, تست?")
+
+ def test_default_preserves_explicit_short_vowels_and_spaces_after_punctuation(self):
+  import os
+  from unittest.mock import patch
+  source="سَلام،بَچّه‌ها تا آخَرِ این ویدیو، در کِنارَم بِمونید"
+  with patch.dict(os.environ,{"PARISA_TTS_NORMALIZATION":"brand_v_override"}):
+   actual=normalize_text(source)
+  self.assertIn("َ",actual)
+  self.assertIn("ِ",actual)
+  self.assertIn("سَلام, بَچّه‌ها",actual)
+  self.assertIn("ویدیو, در",actual)
+
+ def test_human_diacritics_mode_is_supported_and_preserves_marks(self):
+  import os
+  from unittest.mock import patch
+  with patch.dict(os.environ,{"PARISA_TTS_NORMALIZATION":"human_diacritics"}):
+   actual=normalize_text("سَلام،بَچّه‌ها!")
+  self.assertEqual(actual,"سَلام, بَچّه‌ها!")
+
  def test_byt5_roundtrip(self):
   s="سلام پریسا"; ids=byt5_encode(s); self.assertEqual(ids[-1],1); self.assertEqual(byt5_decode(ids[:-1]),s)
  def test_symbol_table(self):

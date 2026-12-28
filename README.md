@@ -37,7 +37,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Ordered FFmpeg EDL rendering for 16:9 and 9:16, with restrained camera-motion presets.
 - Daily Shorts planning and sequential rendering from two already-reviewed, non-overlapping highlight candidates; the selected source audio is retained. Automatic semantic highlight detection, hook overlays, and Shorts subtitle generation are not claimed.
 - Telegram output delivery includes owner-scoped, 15-minute private download links for completed render jobs and an inline download action for the recent media library.
-- Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/ideas`, `/auto`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]`.
+- Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/ideas`, `/auto`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]`. The saved-script menu includes an owner-only button to generate and review a persisted SEO package and copy-ready thumbnail prompt; each request consumes one accounted Gemini call.
 
 - The 16:9 long-form EDL renderer preserves audio only from explicitly marked Parisa introduction and approved logo-motion segments; ordinary source footage is made silent before narration is mixed. The 9:16 `short_highlight` renderer preserves the selected source video's original audio so Shorts are not rendered silently.
 - `queue_edit_render` accepts optional owner-uploaded `narration_media_id` and `subtitle_media_id`. When narration is supplied, the worker automatically muxes it with the retained Parisa/logo audio. Persian SRT/WebVTT captions are styled with Noto Sans Arabic, burned into the video pixels, and retained as a selectable MP4 text track. The full-timeline narration must be silent during the Parisa-intro/logo interval; the worker verifies that opening silence with FFmpeg before muxing to prevent duplicate speech.
@@ -50,7 +50,6 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 
 - Automatic semantic highlight detection from video/audio and full story-continuity understanding; current cut planning is based on FFmpeg signals and supplied subtitle timing.
 - Semantic highlight detection from video/audio and full story-continuity understanding; current cut planning still relies on FFmpeg signals, supplied subtitle timing, and owner-reviewed candidates.
-- Telegram button workflow for requesting and reviewing saved SEO packages.
 - Actual thumbnail image generation and final owner-approved packaging integration; the current Draft tool generates validated metadata and copy-ready image prompts only.
 - YouTube upload, scheduling, and analytics integration.
 - A human-reviewed real-footage branded render and voice-naturalness approval; CI uses synthetic footage and cannot replace owner review.

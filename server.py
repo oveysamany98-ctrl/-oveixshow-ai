@@ -3580,7 +3580,7 @@ async def process_media_task(task):
             )
             await notify_media_task(
                 task["chat_id"],
-                f"خطای مرحله نهایی درخواست #{task_id}: {error[:500]}\\nنسخه تدوین‌شده حفظ شده است.",
+                f"خطای مرحله نهایی درخواست #{task_id}: {error[:500]}\nنسخه تدوین‌شده حفظ شده است.",
                 reply_markup={"inline_keyboard": [[{
                     "text": "⬇️ دریافت نسخه تدوین‌شده",
                     "callback_data": f"media_download:{int(recovery_id)}",

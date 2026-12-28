@@ -90,6 +90,15 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn("subtitle_sidecars_used", self.source)
         self.assertIn("file_size BETWEEN 1 AND 200000", self.source)
 
+    def test_smart_analysis_rejects_duplicate_source_media_ids(self):
+        analyze = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "analyze_edit_sources"
+        )
+        source = ast.get_source_segment(self.source, analyze)
+        self.assertIn("len(set(ids)) != len(ids)", source)
+        self.assertIn('"duplicate_media_ids"', source)
+
     def test_saved_storyboard_can_be_selected_and_passed_to_smart_analysis(self):
         self.assertIn("ADD COLUMN IF NOT EXISTS storyboard_script_id", self.source)
         self.assertIn('if command_name == "clip_storyboard_menu":', self.source)

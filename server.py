@@ -458,6 +458,18 @@ CREATE TABLE IF NOT EXISTS parisa_identity_assets (
     UNIQUE (user_id, chat_id)
 );
 
+CREATE TABLE IF NOT EXISTS parisa_identity_model_assets (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    model_type TEXT NOT NULL CHECK (model_type IN ('yunet','sface')),
+    media_object_id BIGINT NOT NULL REFERENCES media_objects(id) ON DELETE CASCADE,
+    sha256 TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, chat_id, model_type)
+);
+
 CREATE TABLE IF NOT EXISTS media_audio_requirements (
     media_object_id BIGINT PRIMARY KEY REFERENCES media_objects(id) ON DELETE CASCADE,
     required_opening_silence_seconds DOUBLE PRECISION NOT NULL DEFAULT 0
@@ -1736,7 +1748,7 @@ async def media_upload_page(request: Request):
 main{background:#222;padding:22px;border-radius:16px}input,button{width:100%;padding:14px;margin:12px 0;box-sizing:border-box}
 button{background:#e5b52b;border:0;border-radius:9px;font-weight:bold}progress{width:100%}small{color:#bbb}</style>
 <main><h2>ارسال فایل به Oveixshow 🎬</h2><p>ویدیو، فایل نریشن یا زیرنویس SRT/WebVTT را از گوشی انتخاب کن.</p>
-<input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/*,audio/*,.jpg,.jpeg,.png,.webp,.srt,.vtt,.mp4,.mov,.mkv,.mp3,.wav,.m4a,.aac">
+<input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/*,audio/*,.jpg,.jpeg,.png,.webp,.onnx,.srt,.vtt,.mp4,.mov,.mkv,.mp3,.wav,.m4a,.aac">
 <button id="send">شروع آپلود</button><progress id="progress" value="0" max="100"></progress><p id="status">حداکثر حجم هر فایل: ۲ گیگابایت.</p>
 <small>لینک یک‌بارمصرف است و پس از ۳۰ دقیقه منقضی می‌شود.</small></main>
 <script>
@@ -2445,6 +2457,62 @@ def register_parisa_identity_reference(media_id: int, user_id: int, chat_id: int
         return failure("reference_registration_failed", "Could not validate or register Parisa's reference image.", detail=str(exc)[:250])
 
 
+def register_parisa_identity_model(media_id: int, model_type: str,
+                                      user_id: int, chat_id: int) -> dict:
+    """Register a private ONNX model file for local Parisa identity QC."""
+    try:
+        media_id, user_id, chat_id = int(media_id), int(user_id), int(chat_id)
+        if model_type not in {"yunet", "sface"}:
+            return failure("invalid_parisa_model_type", "Model type must be yunet or sface.")
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                if owner is None or int(owner["user_id"]) != user_id or int(owner["chat_id"]) != chat_id:
+                    return failure("owner_mismatch", "Only the configured Telegram owner can register Parisa models.")
+                cur.execute(
+                    """SELECT id, object_key, file_name, file_size
+                       FROM media_objects WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                    (media_id, user_id, chat_id),
+                )
+                media = cur.fetchone()
+        if not media or Path(str(media["file_name"] or "")).suffix.lower() != ".onnx":
+            return failure("invalid_parisa_model_file", "Select an owner-uploaded .onnx model file.")
+        size = int(media["file_size"] or 0)
+        if not 1024 <= size <= 150 * 1024 * 1024:
+            return failure("parisa_model_size_invalid", "ONNX model file must be between 1 KB and 150 MB.")
+        storage, bucket = b2_storage_client()
+        with tempfile.TemporaryDirectory(prefix="oveixshow-parisa-model-") as workdir:
+            local_path = Path(workdir) / f"{model_type}.onnx"
+            storage.download_file(bucket, media["object_key"], str(local_path))
+            if not local_path.is_file() or local_path.stat().st_size != size:
+                return failure("parisa_model_download_failed", "The ONNX model download could not be verified.")
+            digest = hashlib.sha256(local_path.read_bytes()).hexdigest()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """INSERT INTO parisa_identity_model_assets
+                       (user_id, chat_id, model_type, media_object_id, sha256)
+                       VALUES (%s,%s,%s,%s,%s)
+                       ON CONFLICT (user_id, chat_id, model_type)
+                       DO UPDATE SET media_object_id=EXCLUDED.media_object_id,
+                                     sha256=EXCLUDED.sha256, updated_at=NOW()
+                       RETURNING model_type, media_object_id, sha256""",
+                    (user_id, chat_id, model_type, media_id, digest),
+                )
+                saved = cur.fetchone()
+        return {
+            "success": True,
+            "model_type": saved["model_type"],
+            "media_object_id": int(saved["media_object_id"]),
+            "sha256": saved["sha256"],
+            "file_size": size,
+        }
+    except Exception as exc:
+        return failure("parisa_model_registration_failed", "Could not register the local ONNX model.", detail=str(exc)[:220])
+
+
 def validate_parisa_identity_for_edit(media_ids: list[int], edit_plan: dict,
                                         user_id: int, chat_id: int) -> dict:
     """Fail closed before rendering whenever an EDL contains visible Parisa footage."""
@@ -2483,6 +2551,20 @@ def validate_parisa_identity_for_edit(media_ids: list[int], edit_plan: dict,
                         "Visible Parisa footage is blocked until the approved reference image is uploaded and registered from /media. Voice-only intro remains available.",
                     )
                 cur.execute(
+                    """SELECT a.model_type, a.sha256, m.object_key, m.file_name, m.file_size
+                       FROM parisa_identity_model_assets a
+                       JOIN media_objects m ON m.id=a.media_object_id
+                       WHERE a.user_id=%s AND a.chat_id=%s
+                         AND m.user_id=%s AND m.chat_id=%s""",
+                    (user_id, chat_id, user_id, chat_id),
+                )
+                model_rows = {row["model_type"]: row for row in cur.fetchall()}
+                if not {"yunet", "sface"}.issubset(model_rows):
+                    return failure(
+                        "parisa_models_not_registered",
+                        "Visible Parisa footage is blocked until both YuNet and SFace ONNX files are uploaded and registered from /media. Voice-only intro remains available.",
+                    )
+                cur.execute(
                     """SELECT id, object_key, file_name, content_type
                        FROM media_objects
                        WHERE id = ANY(%s) AND user_id=%s AND chat_id=%s""",
@@ -2502,6 +2584,16 @@ def validate_parisa_identity_for_edit(media_ids: list[int], edit_plan: dict,
             storage.download_file(bucket, reference["object_key"], str(reference_path))
             if not reference_path.is_file() or reference_path.stat().st_size <= 0:
                 return failure("parisa_reference_download_failed", "The registered Parisa reference image could not be downloaded.")
+            model_paths = {}
+            for model_type, filename in (("yunet", "yunet.onnx"), ("sface", "sface.onnx")):
+                model = model_rows[model_type]
+                model_path = Path(workdir) / filename
+                storage.download_file(bucket, model["object_key"], str(model_path))
+                if not model_path.is_file() or model_path.stat().st_size != int(model["file_size"] or 0):
+                    return failure("parisa_model_download_failed", f"The registered {model_type} model could not be verified.")
+                if hashlib.sha256(model_path.read_bytes()).hexdigest() != model["sha256"]:
+                    return failure("parisa_model_checksum_mismatch", f"The registered {model_type} model failed its SHA-256 check.")
+                model_paths[model_type] = model_path
             for index, media_id in enumerate(visible_ids, start=1):
                 source = source_rows[media_id]
                 clip_path = Path(workdir) / f"visible_parisa_{index}.mp4"
@@ -2509,7 +2601,9 @@ def validate_parisa_identity_for_edit(media_ids: list[int], edit_plan: dict,
                 if not clip_path.is_file() or clip_path.stat().st_size <= 0:
                     return failure("parisa_clip_download_failed", "A visible Parisa clip could not be downloaded.")
                 qc = evaluate_parisa_video_identity(
-                    reference_path, clip_path, max_samples=16
+                    reference_path, clip_path, max_samples=16,
+                    detector_model_path=model_paths["yunet"],
+                    recognizer_model_path=model_paths["sface"],
                 )
                 if not qc.get("accepted"):
                     return failure(
@@ -5361,6 +5455,31 @@ async def telegram_webhook(request: Request):
                 ]
                 await telegram_send_long(chat_id, "آخرین درخواست‌های پردازش:\n" + "\n".join(lines))
             return JSONResponse({"ok": True})
+        if command_name.startswith("parisa_model_set:"):
+            parts = command_name.split(":")
+            if len(parts) != 3 or parts[1] not in {"yunet", "sface"} or not parts[2].isdigit():
+                await telegram_send(chat_id, "نوع یا شناسه مدل چهره معتبر نیست.")
+                return JSONResponse({"ok": True})
+            result = await asyncio.to_thread(
+                register_parisa_identity_model, int(parts[2]), parts[1], user_id, chat_id
+            )
+            if not result.get("success"):
+                await telegram_send(
+                    chat_id,
+                    "مدل چهره ثبت نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")[:500],
+                )
+            else:
+                await telegram_send(
+                    chat_id,
+                    f"✅ مدل {result['model_type'].upper()} به‌صورت خصوصی ثبت شد.\n"
+                    f"حجم: {result['file_size']:,} بایت | SHA-256: {result['sha256'][:16]}…\n"
+                    "بعد از ثبت هر دو مدل YuNet و SFace، کنترل هویت محلی می‌تواند اجرا شود؛ برای اجرای واقعی، وابستگی OpenCV باید روی worker نصب باشد.",
+                    reply_markup={"inline_keyboard": [
+                        [{"text": "📂 نمایش فایل‌ها", "callback_data": "/media"}],
+                        [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+                    ]},
+                )
+            return JSONResponse({"ok": True})
         if command_name.startswith("parisa_reference_set:"):
             try:
                 reference_media_id = int(command_name.split(":", 1)[1])
@@ -5484,6 +5603,11 @@ async def telegram_webhook(request: Request):
                             "text": "👩 ثبت عکس مرجع پریسا",
                             "callback_data": f"parisa_reference_set:{row['id']}",
                         })
+                    if image_name.endswith(".onnx"):
+                        action_row.extend([
+                            {"text": "🧠 ثبت مدل YuNet", "callback_data": f"parisa_model_set:yunet:{row['id']}"},
+                            {"text": "🧠 ثبت مدل SFace", "callback_data": f"parisa_model_set:sface:{row['id']}"},
+                        ])
                     rows.append(action_row)
                 rows.append([{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}])
                 await telegram_send(

@@ -68,7 +68,7 @@ def asr_audit(paths: dict[str,Path], reference: str, cache_dir: Path) -> dict:
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--output-dir",required=True);p.add_argument("--tiny-model-dir",required=True)
-    p.add_argument("--ava-model-dir",required=True);p.add_argument("--asr-cache-dir",required=True)
+    p.add_argument("--ava-model-id",default="xmanii/Ava-82M");p.add_argument("--asr-cache-dir",required=True)
     p.add_argument("--cilla-wav");p.add_argument("--cilla-seconds",type=float)
     a=p.parse_args()
     out=Path(a.output_dir);out.mkdir(parents=True,exist_ok=True)
@@ -85,11 +85,17 @@ def main():
         "pronunciation_frontend":{"diagnostic":"Persian G2P phoneme chunks","chunks":tiny.get("phonemes",[])},
         "required_attribution":"Powered by tiny-ava (Mehdi Allahyari / OncillaAI)"}
     from ava_tts import Ava
+    try:
+        from huggingface_hub import model_info
+        ava_revision=model_info(a.ava_model_id).sha
+    except Exception:
+        ava_revision="not_resolved"
     ava_path=out/"parisa-ava-82m.wav"
-    t0=time.perf_counter();ava=Ava.from_pretrained(str(Path(a.ava_model_dir)));load=time.perf_counter()-t0
+    t0=time.perf_counter();ava=Ava.from_pretrained(a.ava_model_id);load=time.perf_counter()-t0
     t1=time.perf_counter();ava.save(TEXT,str(ava_path),speed=1.0);synth=time.perf_counter()-t1
     result["models"]["ava_82m"]={"status":"generated","license":"Apache-2.0",
         "voice":"single built-in Persian voice; not a user-approved Parisa identity",
+        "model_id":a.ava_model_id,"resolved_revision":ava_revision,
         "wav":wav_metrics(ava_path,synth,load),
         "pronunciation_frontend":{"diagnostic":"Bundled Persian normalization, Homo-GE2PE G2P and pronunciation overrides",
         "note":"Public Ava API does not expose the final phoneme sequence."}}

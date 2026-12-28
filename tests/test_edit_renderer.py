@@ -135,13 +135,13 @@ class EditRendererCommandTests(unittest.TestCase):
             logo = Path(work) / "logo.mp4"
             source.write_bytes(b"source")
             logo.write_bytes(b"logo")
-            for intro_purpose in ("ordinary_clip", "parisa_on_screen_intro", "parisa_voice_intro"):
+            for intro_purpose in ("main_content", "parisa_on_screen_intro", "parisa_voice_intro"):
                 plan = {"target_aspect_ratio": "16:9", "segments": [
                     {"purpose": intro_purpose, "clip_index": 0, "start_seconds": 0, "end_seconds": 2},
                     {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
                 ]}
                 with self.subTest(intro_purpose=intro_purpose):
-                    if intro_purpose == "ordinary_clip":
+                    if intro_purpose == "main_content":
                         with self.assertRaisesRegex(EditRenderError, "requires an immediately preceding Parisa"):
                             render_edit_plan("ffmpeg", [str(source)], [12], plan, work, brand_intro_path=str(logo))
                     else:

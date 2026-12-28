@@ -33,3 +33,21 @@ class Tests(unittest.TestCase):
   self.assertIn("CREATE TABLE IF NOT EXISTS seo_packages",self.source)
   self.assertIn("script_id BIGINT NOT NULL REFERENCES scripts(id)",self.source)
 if __name__=="__main__": unittest.main()
+class TelegramSeoWorkflowTests(unittest.TestCase):
+ @classmethod
+ def setUpClass(cls):
+  cls.source=SERVER.read_text(encoding="utf-8")
+ def test_saved_script_menu_has_owner_action_buttons(self):
+  start=self.source.index('if command_name == "/scripts":')
+  end=self.source.index('if command_name.startswith("script_storyboard:")',start)
+  block=self.source[start:end]
+  self.assertIn('callback_data": f"script_seo:{script_id}"',block)
+  self.assertIn("await generate_seo_package(int(raw_id))",block)
+  self.assertIn("one Gemini request",block)
+ def test_telegram_seo_output_is_review_only(self):
+  start=self.source.index('if command_name.startswith("script_seo:")')
+  end=self.source.index('if command_name.startswith("script_storyboard:")',start)
+  block=self.source[start:end]
+  self.assertIn("thumbnail_prompt",block)
+  self.assertIn("تصویر کاور ساخته نشده",block)
+  self.assertIn("چیزی در یوتیوب منتشر نشده",block)

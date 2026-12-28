@@ -125,6 +125,23 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("burned_in_and_selectable_mp4_track", source)
         self.assertIn("persian_caption_burnin_unavailable", source)
 
+    def test_background_music_is_optional_and_rights_gated(self):
+        source = ast.get_source_segment(SERVER, function_node("queue_edit_render"))
+        self.assertIn("background_music_media_id", source)
+        self.assertIn("music_rights_not_verified", source)
+        self.assertIn("media_music_rights", source)
+        worker = ast.get_source_segment(SERVER, function_node("process_media_task"))
+        self.assertIn('payload.get("background_music_media_id", 0)', worker)
+        mux = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("build_ducked_music_filter", mux)
+        self.assertIn("music_rights_not_verified", mux)
+
+    def test_music_rights_registration_is_owner_scoped(self):
+        source = ast.get_source_segment(SERVER, function_node("register_background_music_rights"))
+        self.assertIn("telegram_owner WHERE singleton=TRUE", source)
+        self.assertIn("validate_music_rights", source)
+        self.assertIn("monetized_youtube", source)
+
     def test_shorts_do_not_insert_brand_intro(self):
         planner = (ROOT / "shorts_planner.py").read_text(encoding="utf-8")
         self.assertIn('"target_aspect_ratio": "9:16"', planner)

@@ -122,9 +122,17 @@ def repr1_to_words(repr1:str,source_words:list[str]|None=None):
         # Exact owner-approved pronunciation for the channel brand.
         # "اویکس" is spoken /oːveɪks/: long o + V + "ay" + k + s.
         if os.environ.get("PARISA_TTS_NORMALIZATION","baseline").strip().lower()=="brand_v_override" and source_words and word_index<len(source_words):
-            source=re.sub(r"[\u064b-\u065f\u0670]","",source_words[word_index]).strip("،,.;:!?؟")
-            if source=="اویکس":
-                words.append([("oː",1),("v",0),("eɪ",0),("k",0),("s",0)])
+            source=re.sub(r"[\\u064b-\\u065f\\u0670]","",source_words[word_index]).strip("،,.;:!?؟")
+            # Owner-approved lexical pronunciations; keep the brand's /v/ fixed.
+            lexicon={
+                "اویکس":[("oː",1),("v",0),("eɪ",0),("k",0),("s",0)],
+                "چطوره":[("tʃ",0),("e",1),("t",0),("ɔː",1),("r",0),("e",0)],
+                "بررسی":[("b",0),("a",1),("r",0),("r",0),("e",0),("s",0),("i",0)],
+                "کنارم":[("k",0),("e",0),("n",0),("ɑː",1),("r",0),("a",0),("m",0)],
+                "بمونین":[("b",0),("e",0),("m",0),("uː",1),("n",0),("i",0),("n",0)],
+            }
+            if source in lexicon:
+                words.append(lexicon[source])
                 continue
         m=re.match(r"^(.*?)-(ye|e)$",raw)
         stem=m.group(1).replace("-","") if m and m.group(1) else raw.replace("-","")

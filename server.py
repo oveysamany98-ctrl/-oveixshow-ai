@@ -4135,15 +4135,42 @@ async def telegram_webhook(request: Request):
                 await telegram_send(chat_id, "همه فایل‌های مجموعه باید ویدیو باشند.")
                 return JSONResponse({"ok": True})
             media_ids = [int(item["id"]) for item in clip_rows]
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, file_name
+                           FROM media_objects
+                           WHERE user_id=%s AND chat_id=%s
+                             AND file_size BETWEEN 1 AND 200000
+                             AND (LOWER(file_name) LIKE '%.srt'
+                                  OR LOWER(file_name) LIKE '%.vtt')
+                           ORDER BY created_at DESC LIMIT 100""",
+                        (user_id, chat_id),
+                    )
+                    subtitle_assets = cur.fetchall()
+            from subtitle_matching import match_subtitle_sidecars
+            matched_subtitles = match_subtitle_sidecars(
+                [str(item["file_name"] or "") for item in clip_rows],
+                subtitle_assets,
+            )
+            subtitle_matches = sum(value is not None for value in matched_subtitles)
             await telegram_send(
                 chat_id,
-                "🧠 تحلیل کلیپ‌ها شروع شد. تغییر صحنه، سکوت، ریتم برش و زمان‌بندی را بررسی می‌کنم.",
+                "🧠 تحلیل کلیپ‌ها شروع شد. تغییر صحنه، سکوت، ریتم برش و زمان‌بندی را بررسی می‌کنم."
+                + (
+                    f"\n📝 برای {subtitle_matches} کلیپ زیرنویس هم‌نام پیدا شد؛ مرزهای گفتار حفظ می‌شوند."
+                    if subtitle_matches else
+                    "\n📝 فایل زیرنویس هم‌نام پیدا نشد؛ تحلیل بدون زیرنویس ادامه می‌یابد."
+                ),
             )
             analysis_result = await asyncio.to_thread(
                 analyze_edit_sources,
                 media_ids,
                 pace=selected_pace,
                 target_aspect_ratio="16:9",
+                subtitle_media_ids_by_clip=(
+                    matched_subtitles if subtitle_matches else None
+                ),
             )
             if not analysis_result.get("success"):
                 await telegram_send(

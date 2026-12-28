@@ -33,9 +33,13 @@ Optional:
 - `LOG_LEVEL=INFO`
 
 The worker also imports `server.py`, so install the repository's full
-`requirements.txt` and use a supported Python version. To enable visible Parisa identity
+`requirements.txt` and use a supported Python version. Persian subtitle burn-in requires
+an FFmpeg build with the `subtitles`/libass filter and the Noto Sans Arabic font family
+(`fonts-noto-core` on Ubuntu); the one-task GitHub Actions workflow installs and verifies
+these system packages before processing a task. If the font or libass filter is missing,
+subtitle rendering fails closed instead of silently producing an unstyled export. To enable visible Parisa identity
 QC on this worker, also install `requirements-face-qc.txt`; the GitHub Actions one-task
-workflow installs both dependency files. The default Render web service does not install
+workflow installs the Python dependency files. The default Render web service does not install
 OpenCV, so visible Parisa EDL segments fail closed there until the worker with this optional
 dependency processes them. Voice-only intro mode remains unaffected.
 

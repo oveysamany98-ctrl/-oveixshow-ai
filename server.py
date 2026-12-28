@@ -2513,6 +2513,65 @@ def inspect_media_for_edit_planner(media_ids, user_id, chat_id):
 
 
 @mcp.tool()
+def analyze_edit_sources(media_ids: list[int]) -> dict:
+    """Analyze owner-uploaded clips for scene changes and silence; no paid AI calls."""
+    try:
+        if not media_ids or len(media_ids) > 20 or any(
+            isinstance(value, bool) or int(value) <= 0 for value in media_ids
+        ):
+            return failure("invalid_media_ids", "Provide 1 to 20 valid video media IDs.")
+        ids = [int(value) for value in media_ids]
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+        if owner is None:
+            return failure("owner_not_configured", "Telegram owner is not configured.")
+        storage, bucket = b2_storage_client()
+        import imageio_ffmpeg
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        from smart_editing import analyze_clip
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, user_id, chat_id, object_key, file_name, content_type "
+                    "FROM media_objects WHERE id = ANY(%s)", (ids,))
+                rows = {int(row["id"]): row for row in cur.fetchall()}
+        if any(value not in rows for value in ids):
+            return failure("media_not_found", "One or more source clips were not found.")
+        ordered = [rows[value] for value in ids]
+        if any(int(row["user_id"]) != int(owner["user_id"])
+               or int(row["chat_id"]) != int(owner["chat_id"])
+               or not str(row["content_type"] or "").startswith("video/")
+               for row in ordered):
+            return failure("owner_or_media_mismatch", "Every source must be a video uploaded by the configured Telegram owner.")
+        analyses = []
+        with tempfile.TemporaryDirectory(prefix="oveixshow-smart-analysis-") as workdir:
+            for index, row in enumerate(ordered):
+                local_path = Path(workdir) / f"analysis_source_{index:03d}.mp4"
+                storage.download_file(bucket, row["object_key"], str(local_path))
+                if not local_path.is_file() or local_path.stat().st_size <= 0:
+                    return failure("download_failed", f"Could not download source clip #{row['id']}.")
+                analysis = analyze_clip(ffmpeg, str(local_path))
+                analyses.append({
+                    "media_id": int(row["id"]),
+                    "file_name": str(row["file_name"] or f"clip_{index + 1}")[:120],
+                    **analysis,
+                })
+        return {
+            "success": True,
+            "analysis_engine": "ffmpeg_scene_and_silence_signals",
+            "paid_ai_used": False,
+            "clip_count": len(analyses),
+            "clips": analyses,
+            "note": "Scene changes and silence are advisory signals. They are not semantic understanding; review dialogue, story continuity, and emotional context before applying cuts.",
+        }
+    except Exception as exc:
+        return failure("smart_analysis_error", "Could not analyze the selected clips.", detail=str(exc)[:300])
+
+
+@mcp.tool()
 async def plan_and_queue_edit(media_ids: list[int], transcript: str = "",
                               target_aspect_ratio: str = "16:9",
                               target_duration_seconds: int = 300,

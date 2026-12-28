@@ -37,6 +37,7 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
     brand_positions = []
     parisa_positions = []
     outro_positions = []
+    presenter_clip_indices = []
     for index, segment in enumerate(segments):
         if not isinstance(segment, dict):
             raise EditRenderError(f"Segment {index + 1} must be an object.")
@@ -58,12 +59,18 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
             parisa_positions.append(index)
             if index != 0:
                 raise EditRenderError("Parisa's introduction must be the first segment of a long-form video.")
+            if end - start < 1.0 or end - start > 30.0:
+                raise EditRenderError("Parisa's introduction segment must be between 1 and 30 seconds.")
+            presenter_clip_indices.append(segment.get("clip_index"))
         if purpose == "parisa_on_screen_outro":
             outro_positions.append(index)
             if aspect != "16:9":
                 raise EditRenderError("Parisa's on-screen outro is allowed only in 16:9 long-form videos.")
             if index != len(segments) - 1:
                 raise EditRenderError("Parisa's on-screen outro must be the final segment.")
+            if end - start < 1.0 or end - start > 30.0:
+                raise EditRenderError("Parisa's on-screen outro segment must be between 1 and 30 seconds.")
+            presenter_clip_indices.append(segment.get("clip_index"))
         if purpose == "brand_intro":
             brand_positions.append(index)
             if aspect != "16:9" or index == 0 or start != 0 or abs(end - 8.04) > 0.10:
@@ -80,6 +87,8 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
         raise EditRenderError("Only one Parisa introduction segment is allowed.")
     if len(outro_positions) > 1:
         raise EditRenderError("Only one Parisa on-screen outro segment is allowed.")
+    if len(presenter_clip_indices) != len(set(presenter_clip_indices)):
+        raise EditRenderError("Parisa's intro and outro must use separate source clips.")
     if aspect == "9:16" and (parisa_positions or brand_positions or outro_positions):
         raise EditRenderError("Shorts must not contain the Parisa long-form opening or logo motion.")
     if parisa_positions and not brand_positions:

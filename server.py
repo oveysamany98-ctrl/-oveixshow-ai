@@ -2135,6 +2135,17 @@ def mux_narration_and_subtitles(
             audio_duration = duration_seconds(audio_path)
             if video_duration is None or audio_duration is None:
                 return failure("duration_probe_failed", "FFmpeg could not read the video or narration duration.")
+            if subtitle_path:
+                try:
+                    from subtitle_timing import parse_subtitle_timestamps
+                    subtitle_text = subtitle_path.read_text(encoding="utf-8-sig")
+                    parse_subtitle_timestamps(subtitle_text, video_duration)
+                except (UnicodeDecodeError, ValueError) as exc:
+                    return failure(
+                        "invalid_subtitle_timing",
+                        "The SRT/WebVTT file contains invalid timestamps or cues outside the video duration.",
+                        detail=str(exc)[:300],
+                    )
             if audio_duration < video_duration - 0.25:
                 return failure(
                     "narration_too_short",

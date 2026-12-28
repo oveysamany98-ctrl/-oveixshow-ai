@@ -4386,6 +4386,39 @@ async def telegram_webhook(request: Request):
                 ]
                 await telegram_send_long(chat_id, "آخرین درخواست‌های پردازش:\n" + "\n".join(lines))
             return JSONResponse({"ok": True})
+        if command_name.startswith("media_download:"):
+            try:
+                download_media_id = int(command_name.split(":", 1)[1])
+            except (TypeError, ValueError):
+                await telegram_send(chat_id, "شناسه فایل برای دریافت معتبر نیست.")
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT file_name, object_key
+                           FROM media_objects
+                           WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                        (download_media_id, user_id, chat_id),
+                    )
+                    download_row = cur.fetchone()
+            if not download_row:
+                await telegram_send(chat_id, "فایل پیدا نشد یا به این حساب تعلق ندارد.")
+                return JSONResponse({"ok": True})
+            try:
+                storage, bucket = b2_storage_client()
+                download_url = storage.generate_presigned_url(
+                    "get_object",
+                    Params={"Bucket": bucket, "Key": download_row["object_key"]},
+                    ExpiresIn=900,
+                )
+            except Exception:
+                await telegram_send(chat_id, "ساخت لینک امن دریافت فایل ناموفق بود؛ تنظیمات فضای ذخیره‌سازی را بررسی کن.")
+                return JSONResponse({"ok": True})
+            await telegram_send(
+                chat_id,
+                f"⬇️ فایل: {download_row['file_name']}\nلینک خصوصی دریافت (۱۵ دقیقه معتبر):\n{download_url}",
+            )
+            return JSONResponse({"ok": True})
         if command_name == "/media":
             with connect_db() as conn:
                 with conn.cursor() as cur:
@@ -4393,18 +4426,27 @@ async def telegram_webhook(request: Request):
                         """SELECT id, file_name, content_type, file_size, created_at
                            FROM media_objects
                            WHERE user_id=%s AND chat_id=%s
-                           ORDER BY created_at DESC LIMIT 40""",
+                           ORDER BY created_at DESC LIMIT 20""",
                         (user_id, chat_id),
                     )
                     media_rows = cur.fetchall()
             if not media_rows:
-                await telegram_send(chat_id, "هنوز فایلی ذخیره نشده است. ابتدا ویدیو، فایل نریشن یا SRT را ارسال کن.")
+                await telegram_send(chat_id, "هنوز فایلی ذخیره نشده است. ابتدا ویدیو، فایل نریشن یا زیرنویس را ارسال کن.")
             else:
                 lines = [
                     f"#{row['id']} — {row['file_name']} — {row['content_type'] or 'نوع نامشخص'} — {row['file_size']} بایت"
                     for row in media_rows
                 ]
-                await telegram_send_long(chat_id, "فایل‌های ذخیره‌شده (۴۰ مورد اخیر):\n" + "\n".join(lines))
+                rows = [
+                    [{"text": f"⬇️ دریافت فایل #{row['id']}", "callback_data": f"media_download:{row['id']}"}]
+                    for row in media_rows
+                ]
+                rows.append([{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}])
+                await telegram_send(
+                    chat_id,
+                    "فایل‌های ذخیره‌شده (۲۰ مورد اخیر):\n" + "\n".join(lines),
+                    reply_markup={"inline_keyboard": rows},
+                )
             return JSONResponse({"ok": True})
         if command_name == "/assemble":
             parts = command_text.split(maxsplit=1)

@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from thumbnail_assets import extract_png_from_interaction, ThumbnailImageError
+from thumbnail_composer import compose_persian_thumbnail, ThumbnailCompositionError
 from seo_packager import parse_seo_package, validate_seo_package, SEOValidationError
 from youtube_discovery import (
     YouTubeConfigError, YouTubeAPIError, get_trending_videos,
@@ -1431,6 +1432,12 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
     prompt = str(target_pack.get("thumbnail_prompt") or "").strip()
     if not prompt:
         return failure("missing_thumbnail_prompt", "This package has no thumbnail prompt for the selected format.")
+    title_options = target_pack.get("title_options") or []
+    recommended_title = str(target_pack.get("recommended_title") or "").strip()
+    if recommended_title not in title_options:
+        recommended_title = str(title_options[0] if title_options else "").strip()
+    if not recommended_title:
+        return failure("missing_thumbnail_title", "The saved SEO package has no validated Persian title to place on the thumbnail.")
 
     api_key, _ = get_settings()
     if not api_key:
@@ -1478,10 +1485,13 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
         await asyncio.to_thread(release_thumbnail_generation_lock_sync, package_id, target, owner_id, owner_chat)
         return error
     try:
-        image_bytes, width, height = extract_png_from_interaction(response, ratio)
-    except ThumbnailImageError as exc:
+        background_bytes, width, height = extract_png_from_interaction(response, ratio)
+        image_bytes, width, height = await asyncio.to_thread(
+            compose_persian_thumbnail, background_bytes, recommended_title, target
+        )
+    except (ThumbnailImageError, ThumbnailCompositionError) as exc:
         await asyncio.to_thread(release_thumbnail_generation_lock_sync, package_id, target, owner_id, owner_chat)
-        return failure("invalid_thumbnail_image", "Gemini returned an image that failed validation.", detail=str(exc)[:240])
+        return failure("invalid_thumbnail_image", "Generated background or Persian typography failed validation.", detail=str(exc)[:240])
 
     object_key = f"outputs/thumbnails/{package_id}/{target}/{uuid.uuid4().hex}.png"
     file_name = f"oveixshow-thumbnail-{package_id}-{target}.png"
@@ -1548,6 +1558,8 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
             "height": height,
             "bytes": len(image_bytes),
             "aspect_ratio": ratio,
+            "title": recommended_title,
+            "typography": "Persian RTL shaped and rendered",
         }
     except Exception as exc:
         if storage is not None:
@@ -7273,10 +7285,11 @@ async def telegram_webhook_impl(request: Request):
                 await telegram_send_long(chat_id, "ساخت کاور انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")[:700])
                 return JSONResponse({"ok": True})
             label = "کاور ویدیوی بلند 16:9" if parts[2] == "long_video" else "کاور شورت 9:16"
-            status = "نسخهٔ ذخیره‌شده دوباره استفاده شد؛ درخواست Gemini تازه‌ای مصرف نشد." if result.get("reused") else f"تصویر {result.get('width')}×{result.get('height')} در فضای خصوصی پروژه ذخیره و بررسی شد."
+            status = "نسخهٔ ذخیره‌شده دوباره استفاده شد؛ درخواست Gemini تازه‌ای مصرف نشد." if result.get("reused") else f"تصویر {result.get('width')}×{result.get('height')} با تایپوگرافی فارسی ذخیره و بررسی شد."
+            title_line = f"\nعنوان روی کاور: {result.get('title')}" if result.get("title") else ""
             await telegram_send(
                 chat_id,
-                f"✅ {label} آماده است. {status}\nبرای دریافت امن فایل، دکمهٔ زیر را بزن (لینک ۱۵ دقیقه اعتبار دارد).",
+                f"✅ {label} آماده است. {status}{title_line}\nبرای دریافت امن فایل، دکمهٔ زیر را بزن (لینک ۱۵ دقیقه اعتبار دارد).",
                 reply_markup={"inline_keyboard": [[{"text": "⬇️ دریافت تصویر کاور", "callback_data": f"media_download:{int(result['media_object_id'])}"}]]},
             )
             return JSONResponse({"ok": True})

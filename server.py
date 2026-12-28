@@ -445,6 +445,17 @@ CREATE TABLE IF NOT EXISTS brand_assets (
     UNIQUE (user_id, chat_id, asset_type)
 );
 
+CREATE TABLE IF NOT EXISTS parisa_identity_assets (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    media_object_id BIGINT NOT NULL REFERENCES media_objects(id) ON DELETE CASCADE,
+    image_format TEXT NOT NULL CHECK (image_format IN ('jpeg','png','webp')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, chat_id)
+);
+
 CREATE TABLE IF NOT EXISTS media_audio_requirements (
     media_object_id BIGINT PRIMARY KEY REFERENCES media_objects(id) ON DELETE CASCADE,
     required_opening_silence_seconds DOUBLE PRECISION NOT NULL DEFAULT 0
@@ -1723,7 +1734,7 @@ async def media_upload_page(request: Request):
 main{background:#222;padding:22px;border-radius:16px}input,button{width:100%;padding:14px;margin:12px 0;box-sizing:border-box}
 button{background:#e5b52b;border:0;border-radius:9px;font-weight:bold}progress{width:100%}small{color:#bbb}</style>
 <main><h2>ارسال فایل به Oveixshow 🎬</h2><p>ویدیو، فایل نریشن یا زیرنویس SRT/WebVTT را از گوشی انتخاب کن.</p>
-<input id="file" type="file" accept="video/*,audio/*,.srt,.vtt,.mp4,.mov,.mkv,.mp3,.wav,.m4a,.aac">
+<input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/*,audio/*,.jpg,.jpeg,.png,.webp,.srt,.vtt,.mp4,.mov,.mkv,.mp3,.wav,.m4a,.aac">
 <button id="send">شروع آپلود</button><progress id="progress" value="0" max="100"></progress><p id="status">حداکثر حجم هر فایل: ۲ گیگابایت.</p>
 <small>لینک یک‌بارمصرف است و پس از ۳۰ دقیقه منقضی می‌شود.</small></main>
 <script>
@@ -2352,6 +2363,84 @@ def mux_narration_and_subtitles(
         }
     except Exception as exc:
         return failure("mux_error", "Could not add narration and subtitles. Check B2 configuration and source files.", detail=str(exc)[:300])
+
+
+def register_parisa_identity_reference(media_id: int, user_id: int, chat_id: int) -> dict:
+    """Validate and owner-register a private Parisa reference image in B2."""
+    try:
+        media_id, user_id, chat_id = int(media_id), int(user_id), int(chat_id)
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                if owner is None or int(owner["user_id"]) != user_id or int(owner["chat_id"]) != chat_id:
+                    return failure("owner_mismatch", "Only the configured Telegram owner can register Parisa's reference image.")
+                cur.execute(
+                    """SELECT id, object_key, content_type, file_name, file_size
+                       FROM media_objects
+                       WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                    (media_id, user_id, chat_id),
+                )
+                media = cur.fetchone()
+        if not media:
+            return failure("reference_not_found", "The selected image was not found in your private media library.")
+        if int(media["file_size"] or 0) <= 0 or int(media["file_size"] or 0) > 15 * 1024 * 1024:
+            return failure("reference_size_invalid", "Parisa's reference image must be no larger than 15 MB.")
+
+        storage, bucket = b2_storage_client()
+        from parisa_reference import detect_reference_image_format
+        with tempfile.TemporaryDirectory(prefix="oveixshow-parisa-reference-") as workdir:
+            local_path = Path(workdir) / (Path(str(media["file_name"] or "reference.jpg")).name or "reference.jpg")
+            storage.download_file(bucket, media["object_key"], str(local_path))
+            if not local_path.is_file() or local_path.stat().st_size <= 0:
+                return failure("reference_download_failed", "The selected reference image could not be downloaded.")
+            raw = local_path.read_bytes()
+            try:
+                image_format = detect_reference_image_format(raw, str(media["file_name"] or ""))
+            except ValueError as exc:
+                return failure("invalid_reference_image", str(exc))
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+            probe = subprocess.run(
+                [ffmpeg, "-hide_banner", "-i", str(local_path), "-frames:v", "1", "-f", "null", "-"],
+                capture_output=True, text=True, timeout=45, check=False,
+            )
+            if probe.returncode != 0:
+                return failure("reference_decode_failed", "FFmpeg could not decode the reference image.")
+            dimensions = re.search(r"Video:.*?(\d{2,5})x(\d{2,5})", probe.stderr or "", re.DOTALL)
+            if not dimensions:
+                return failure("reference_dimensions_missing", "Image dimensions could not be verified.")
+            width, height = int(dimensions.group(1)), int(dimensions.group(2))
+            if width < 256 or height < 256:
+                return failure("reference_resolution_too_low", "Use a clear reference image at least 256×256 pixels.")
+            file_size = local_path.stat().st_size
+
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """INSERT INTO parisa_identity_assets
+                       (user_id, chat_id, media_object_id, image_format)
+                       VALUES (%s,%s,%s,%s)
+                       ON CONFLICT (user_id, chat_id)
+                       DO UPDATE SET media_object_id=EXCLUDED.media_object_id,
+                                     image_format=EXCLUDED.image_format,
+                                     updated_at=NOW()
+                       RETURNING media_object_id, image_format""",
+                    (user_id, chat_id, media_id, image_format),
+                )
+                saved = cur.fetchone()
+        return {
+            "success": True,
+            "media_object_id": int(saved["media_object_id"]),
+            "image_format": saved["image_format"],
+            "file_size": file_size,
+            "width": width,
+            "height": height,
+            "identity_model_connected": False,
+        }
+    except Exception as exc:
+        return failure("reference_registration_failed", "Could not validate or register Parisa's reference image.", detail=str(exc)[:250])
 
 
 def register_brand_logo_motion(media_id: int, user_id: int, chat_id: int) -> dict:
@@ -5140,6 +5229,32 @@ async def telegram_webhook(request: Request):
                 ]
                 await telegram_send_long(chat_id, "آخرین درخواست‌های پردازش:\n" + "\n".join(lines))
             return JSONResponse({"ok": True})
+        if command_name.startswith("parisa_reference_set:"):
+            try:
+                reference_media_id = int(command_name.split(":", 1)[1])
+            except (TypeError, ValueError):
+                await telegram_send(chat_id, "شناسه عکس مرجع پریسا معتبر نیست.")
+                return JSONResponse({"ok": True})
+            result = await asyncio.to_thread(
+                register_parisa_identity_reference, reference_media_id, user_id, chat_id
+            )
+            if not result.get("success"):
+                await telegram_send(
+                    chat_id,
+                    "عکس مرجع پریسا ثبت نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")[:500],
+                )
+            else:
+                await telegram_send(
+                    chat_id,
+                    "✅ عکس مرجع پریسا به‌صورت خصوصی ثبت شد.\n"
+                    f"فرمت: {result['image_format'].upper()} | حجم: {result['file_size']:,} بایت\n"
+                    "توجه: ثبت عکس انجام شد؛ تشخیص چهره و تطبیق واقعی هنوز تا اتصال مدل محلی فعال نیست.",
+                    reply_markup={"inline_keyboard": [
+                        [{"text": "📂 نمایش فایل‌ها", "callback_data": "/media"}],
+                        [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+                    ]},
+                )
+            return JSONResponse({"ok": True})
         if command_name.startswith("brand_logo_set:"):
             try:
                 brand_media_id = int(command_name.split(":", 1)[1])
@@ -5229,6 +5344,13 @@ async def telegram_webhook(request: Request):
                         action_row.append({
                             "text": "🎞️ ثبت لوگوموشن",
                             "callback_data": f"brand_logo_set:{row['id']}",
+                        })
+                    image_type = str(row["content_type"] or "").lower()
+                    image_name = str(row["file_name"] or "").lower()
+                    if image_type.startswith("image/") or image_name.endswith((".jpg", ".jpeg", ".png", ".webp")):
+                        action_row.append({
+                            "text": "👩 ثبت عکس مرجع پریسا",
+                            "callback_data": f"parisa_reference_set:{row['id']}",
                         })
                     rows.append(action_row)
                 rows.append([{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}])

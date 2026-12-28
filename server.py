@@ -402,6 +402,9 @@ ALTER TABLE telegram_clip_collections
     REFERENCES media_objects(id) ON DELETE SET NULL;
 ALTER TABLE telegram_clip_collections
     ADD COLUMN IF NOT EXISTS parisa_intro_mode TEXT;
+ALTER TABLE telegram_clip_collections
+    ADD COLUMN IF NOT EXISTS storyboard_script_id BIGINT
+    REFERENCES scripts(id) ON DELETE SET NULL;
 
 CREATE TABLE IF NOT EXISTS telegram_edit_drafts (
     id BIGSERIAL PRIMARY KEY,
@@ -4136,6 +4139,91 @@ async def telegram_webhook(request: Request):
                 f"🎬 طرح تدوین وارد صف شد. شناسه پردازش: #{queued['task_id']}\nپس از رندر، نریشن اصلی و زیرنویس را در مرحلهٔ صداگذاری اضافه می‌کنیم.",
             )
             return JSONResponse({"ok": True})
+        if command_name == "clip_storyboard_menu":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id, topic FROM scripts ORDER BY created_at DESC LIMIT 10")
+                    available_scripts = cur.fetchall()
+            buttons = [
+                [{"text": f"📚 #{row['id']} — {str(row['topic'])[:32]}",
+                  "callback_data": f"clip_storyboard_set:{row['id']}"}]
+                for row in available_scripts
+            ]
+            buttons.append([{"text": "🚫 حذف استوری‌بورد انتخاب‌شده", "callback_data": "clip_storyboard_clear"}])
+            buttons.append([{"text": "↩️ بازگشت", "callback_data": "clip_show"}])
+            await telegram_send(
+                chat_id,
+                "استوری‌بورد ذخیره‌شده مربوط به همین مجموعه را انتخاب کن. فقط شناسه صحنه‌ها و زمان‌بندی‌ها استفاده می‌شود.",
+                reply_markup={"inline_keyboard": buttons},
+            )
+            return JSONResponse({"ok": True})
+        if command_name.startswith("clip_storyboard_set:"):
+            try:
+                selected_script_id = int(command_name.split(":", 1)[1])
+            except (TypeError, ValueError):
+                await telegram_send(chat_id, "شناسه استوری‌بورد معتبر نیست.")
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT script_text FROM scripts WHERE id=%s", (selected_script_id,))
+                    selected_script = cur.fetchone()
+                    cur.execute(
+                        """SELECT id FROM telegram_clip_collections
+                           WHERE user_id=%s AND chat_id=%s AND status='ready'
+                           ORDER BY created_at DESC LIMIT 1""",
+                        (user_id, chat_id),
+                    )
+                    ready_collection = cur.fetchone()
+            if not selected_script or not ready_collection:
+                await telegram_send(chat_id, "اسکریپت یا مجموعه آماده پیدا نشد.")
+                return JSONResponse({"ok": True})
+            script_body = str(selected_script["script_text"] or "")
+            start_marker, end_marker = "[STORYBOARD_BEGIN]", "[STORYBOARD_END]"
+            start_at = script_body.find(start_marker)
+            end_at = script_body.find(end_marker, start_at + len(start_marker)) if start_at >= 0 else -1
+            if start_at < 0 or end_at < 0:
+                await telegram_send(chat_id, "این اسکریپت بخش استوری‌بورد استاندارد ندارد.")
+                return JSONResponse({"ok": True})
+            selected_storyboard = script_body[start_at + len(start_marker):end_at].strip()
+            try:
+                from storyboard_timeline import parse_storyboard_timeline
+                timeline_check = parse_storyboard_timeline(selected_storyboard)
+            except ValueError as exc:
+                await telegram_send(chat_id, "استوری‌بورد قابل استفاده نیست: " + str(exc)[:500])
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """UPDATE telegram_clip_collections
+                           SET storyboard_script_id=%s, updated_at=NOW()
+                           WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                        (selected_script_id, ready_collection["id"], user_id, chat_id),
+                    )
+            await telegram_send(
+                chat_id,
+                f"✅ استوری‌بورد #{selected_script_id} متصل شد؛ "
+                f"{timeline_check['scene_count']} صحنه شناسایی شد.",
+                reply_markup={"inline_keyboard": [
+                    [{"text": "🧠 شروع تحلیل تدوین", "callback_data": "clip_pace_menu"}],
+                    [{"text": "📋 نمایش مجموعه", "callback_data": "clip_show"}],
+                ]},
+            )
+            return JSONResponse({"ok": True})
+        if command_name == "clip_storyboard_clear":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """UPDATE telegram_clip_collections
+                           SET storyboard_script_id=NULL, updated_at=NOW()
+                           WHERE id=(
+                               SELECT id FROM telegram_clip_collections
+                               WHERE user_id=%s AND chat_id=%s AND status='ready'
+                               ORDER BY created_at DESC LIMIT 1
+                           ) AND user_id=%s AND chat_id=%s""",
+                        (user_id, chat_id, user_id, chat_id),
+                    )
+            await telegram_send(chat_id, "استوری‌بورد از مجموعه آماده جدا شد.")
+            return JSONResponse({"ok": True})
         if command_name == "clip_pace_menu":
             await telegram_send(
                 chat_id,
@@ -4156,7 +4244,8 @@ async def telegram_webhook(request: Request):
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        """SELECT id, status, parisa_intro_media_id, parisa_intro_mode
+                        """SELECT id, status, parisa_intro_media_id, parisa_intro_mode,
+                                  storyboard_script_id
                            FROM telegram_clip_collections
                            WHERE user_id=%s AND chat_id=%s
                            ORDER BY created_at DESC LIMIT 1""",
@@ -4220,6 +4309,24 @@ async def telegram_webhook(request: Request):
                     "\n📝 فایل زیرنویس هم‌نام پیدا نشد؛ تحلیل بدون زیرنویس ادامه می‌یابد."
                 ),
             )
+            storyboard_text_for_analysis = None
+            selected_storyboard_id = int(collection.get("storyboard_script_id") or 0)
+            if selected_storyboard_id:
+                with connect_db() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT script_text FROM scripts WHERE id=%s", (selected_storyboard_id,))
+                        storyboard_script = cur.fetchone()
+                if not storyboard_script:
+                    await telegram_send(chat_id, "استوری‌بورد انتخاب‌شده دیگر در دسترس نیست؛ دوباره انتخابش کن.")
+                    return JSONResponse({"ok": True})
+                script_body = str(storyboard_script["script_text"] or "")
+                start_marker, end_marker = "[STORYBOARD_BEGIN]", "[STORYBOARD_END]"
+                start_at = script_body.find(start_marker)
+                end_at = script_body.find(end_marker, start_at + len(start_marker)) if start_at >= 0 else -1
+                if start_at < 0 or end_at < 0:
+                    await telegram_send(chat_id, "بخش استوری‌بورد اسکریپت انتخاب‌شده پیدا نشد.")
+                    return JSONResponse({"ok": True})
+                storyboard_text_for_analysis = script_body[start_at + len(start_marker):end_at].strip()
             analysis_result = await asyncio.to_thread(
                 analyze_edit_sources,
                 media_ids,
@@ -4228,6 +4335,7 @@ async def telegram_webhook(request: Request):
                 subtitle_media_ids_by_clip=(
                     matched_subtitles if subtitle_matches else None
                 ),
+                storyboard_text=storyboard_text_for_analysis,
             )
             if not analysis_result.get("success"):
                 await telegram_send(
@@ -4398,6 +4506,7 @@ async def telegram_webhook(request: Request):
             ])
             if command_name == "clip_finish" or collection["status"] == "ready":
                 rows.append([{"text": "🎬 ساخت مونتاژ اولیه", "callback_data": "clip_rough_cut"}])
+                rows.append([{"text": "📚 اتصال استوری‌بورد", "callback_data": "clip_storyboard_menu"}])
                 rows.append([{"text": "🧠 تحلیل هوشمند تدوین", "callback_data": "clip_pace_menu"}])
             rows.append([{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}])
             await telegram_send(chat_id, "\\n".join(lines), reply_markup={"inline_keyboard": rows})

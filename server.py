@@ -2327,6 +2327,14 @@ def persist_media_task_output_sync(
                 "file_size": int(checkpoint["file_size"]),
                 "recovery_stage": "output_registered",
                 "checkpoint_stage": str(stage),
+                "checkpoint_outputs": {
+                    str(stage): {
+                        "output_media_id": int(checkpoint["output_media_id"]),
+                        "production_job_id": int(checkpoint["production_job_id"]) if checkpoint["production_job_id"] else None,
+                        "object_key": str(checkpoint["object_key"]),
+                        "output_index": int(output_index),
+                    }
+                },
             }
             current_result = task_row_result = None
             cur.execute("SELECT result FROM media_processing_tasks WHERE id=%s", (int(task_id),))

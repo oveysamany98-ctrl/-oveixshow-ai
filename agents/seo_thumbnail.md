@@ -125,8 +125,8 @@ The Draft MCP tools `generate_seo_package(script_id, short_excerpt, short_start_
 - A saved package can be converted into one actual PNG background image by an explicit owner action in Telegram.
 - Use Gemini image model gemini-3.1-flash-image at 1K resolution, with 16:9 for long videos and 9:16 for Shorts.
 - Generate the visual only: no letters, captions, watermarks, or logos. Reserve a clean text-safe area so Persian text can be laid out accurately in a later typography stage.
-- Each saved SEO package and format is generated once; repeat taps reuse the registered asset instead of making another image request.
+- Each saved SEO package and format is generated once; repeat taps reuse the registered asset instead of making another image request. A durable per-package/format lock prevents concurrent duplicate charges and stale locks expire after 15 minutes.
 - Every image request is accounted against the daily Gemini request limit. Image generation may consume paid quota/credits; never describe it as unlimited or guaranteed free.
-- Validate PNG MIME, base64 payload, minimum dimensions, and aspect ratio; store only in the private B2 bucket and verify the stored byte count.
+- Check private B2 bucket access before sending the image request. Validate PNG MIME, base64 payload, complete PNG structure, minimum dimensions, and aspect ratio; store only in the private B2 bucket and verify the stored byte count.
 - The owner receives an owner-scoped, time-limited download action. Human review remains required. Generation does not publish, schedule, or upload a thumbnail to YouTube.
 - The current Draft stage does not yet apply Persian typography or assemble a final owner-approved cover package.

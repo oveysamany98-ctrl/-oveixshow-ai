@@ -10,7 +10,9 @@ class EditRendererCommandTests(unittest.TestCase):
         cmd = build_segment_command("ffmpeg", "/tmp/in.mp4", "/tmp/out.mp4", 2, 7.5, "16:9")
         joined = " ".join(cmd)
         self.assertIn("1280:720", joined)
-        self.assertIn("-an", cmd)
+        self.assertIn("anullsrc=channel_layout=stereo:sample_rate=48000", cmd)
+        self.assertIn("-map", cmd)
+        self.assertIn("1:a:0", cmd)
         self.assertIn("5.500", cmd)
 
     def test_portrait_segment_uses_short_resolution_without_black_bars_or_hard_crop(self):
@@ -23,6 +25,17 @@ class EditRendererCommandTests(unittest.TestCase):
         self.assertIn("-filter_complex", cmd)
         self.assertNotIn("-vf", cmd)
 
+
+    def test_parisa_intro_and_logo_motion_preserve_original_audio(self):
+        cmd = build_segment_command(
+            "ffmpeg", "intro.mp4", "out.mp4", 0, 3, "16:9",
+            preserve_audio=True,
+        )
+        self.assertIn("0:a:0", cmd)
+        self.assertIn("-c:a", cmd)
+        self.assertIn("48000", cmd)
+        self.assertNotIn("anullsrc=channel_layout=stereo:sample_rate=48000", cmd)
+
     def test_rejects_invalid_timing_and_ratio(self):
         with self.assertRaises(EditRenderError):
             build_segment_command("ffmpeg", "in.mp4", "out.mp4", 4, 4, "16:9")
@@ -32,7 +45,7 @@ class EditRendererCommandTests(unittest.TestCase):
     def test_concat_uses_stream_copy_and_no_audio(self):
         cmd = build_concat_command("ffmpeg", "list.txt", "out.mp4")
         self.assertIn("copy", cmd)
-        self.assertIn("-an", cmd)
+        self.assertIn("0:a:0", cmd)
 
     def test_brand_intro_requires_approved_asset_and_exact_duration(self):
         with tempfile.TemporaryDirectory() as work:

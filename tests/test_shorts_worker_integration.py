@@ -56,6 +56,19 @@ class ShortsWorkerIntegrationTests(unittest.TestCase):
         self.assertIn('"partial_output_media_ids"', source)
         self.assertIn("except Exception as exc:", source)
 
+
+    def test_partial_shorts_are_terminal_and_delivered_without_full_batch_retry(self):
+        functions = {
+            node.name: node for node in self.tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        process = ast.get_source_segment(self.source, functions["process_media_task"])
+        self.assertIn("if partial_ids:", process)
+        self.assertIn('finish_media_task_sync, task_id, "failed", result, error', process)
+        self.assertIn("partial_markup", process)
+        self.assertIn('callback_data": f"media_download:{int(media_id)}"', process)
+        self.assertIn("instead of retrying the whole batch", process)
+
     def test_database_constraint_and_enqueue_allowlist_include_shorts(self):
         self.assertIn("'render_shorts'", self.source)
         self.assertIn('"render_shorts"', self.source)

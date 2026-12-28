@@ -2477,8 +2477,13 @@ def register_parisa_identity_model(media_id: int, model_type: str,
                     (media_id, user_id, chat_id),
                 )
                 media = cur.fetchone()
-        if not media or Path(str(media["file_name"] or "")).suffix.lower() != ".onnx":
-            return failure("invalid_parisa_model_file", "Select an owner-uploaded .onnx model file.")
+        model_name = str(media["file_name"] or "").lower() if media else ""
+        expected_name_token = "yunet" if model_type == "yunet" else "sface"
+        if not media or Path(model_name).suffix != ".onnx" or expected_name_token not in model_name:
+            return failure(
+                "invalid_parisa_model_file",
+                f"Select the official {expected_name_token.upper()} ONNX file for this model slot.",
+            )
         size = int(media["file_size"] or 0)
         if not 1024 <= size <= 150 * 1024 * 1024:
             return failure("parisa_model_size_invalid", "ONNX model file must be between 1 KB and 150 MB.")

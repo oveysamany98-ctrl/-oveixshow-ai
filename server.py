@@ -1865,12 +1865,17 @@ def list_incoming_media(limit: int = 20) -> dict:
         ensure_schema_sync()
         with connect_db() as conn:
             with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                if owner is None:
+                    return failure("owner_not_configured", "Telegram owner is not configured.")
                 cur.execute(
                     """SELECT id, file_name, file_size, content_type, object_key, created_at
                        FROM media_objects
+                       WHERE user_id=%s AND chat_id=%s
                        ORDER BY created_at DESC
                        LIMIT %s""",
-                    (limit,),
+                    (owner["user_id"], owner["chat_id"], limit),
                 )
                 rows = cur.fetchall()
         storage, bucket = b2_storage_client()
@@ -1924,6 +1929,16 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
         ordered = [rows[media_id] for media_id in ids]
         if not media_rows_have_same_owner(ordered):
             return failure("owner_mismatch", "All source clips must belong to the same Telegram owner and private chat.")
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                configured_owner = cur.fetchone()
+        if configured_owner is None or any(
+            int(row["user_id"]) != int(configured_owner["user_id"])
+            or int(row["chat_id"]) != int(configured_owner["chat_id"])
+            for row in ordered
+        ):
+            return failure("owner_mismatch", "All source clips must belong to the configured Telegram owner.")
         if any(not str(row["content_type"] or "").startswith("video/") for row in ordered):
             return failure("unsupported_media", "Every selected source must be a video file.")
         storage, bucket = b2_storage_client()

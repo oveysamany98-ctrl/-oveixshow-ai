@@ -9,6 +9,7 @@ on:
       - "tests/test_telegram_worker_integration.py"
       - "tests/test_media_upload_recovery.py"
       - "tests/test_media_task_recovery.py"
+      - "tests/test_media_b2_orphan_cleanup.py"
       - ".github/workflows/telegram-webhook-sandbox.yml"
 
 permissions:
@@ -37,3 +38,4 @@ jobs:
           python -m unittest tests.test_telegram_worker_integration -v
           python -m unittest tests.test_media_upload_recovery -v
           python -m unittest tests.test_media_task_recovery -v
+          python -m unittest tests.test_media_b2_orphan_cleanup -v

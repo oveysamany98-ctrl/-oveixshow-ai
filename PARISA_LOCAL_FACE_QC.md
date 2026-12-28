@@ -38,7 +38,9 @@ evenly spaced frames from each clip, and performs inference in memory. It keeps 
 images or face embeddings on disk and does not log embeddings. Missing model files,
 missing OpenCV, undecodable video, or an ambiguous reference fail closed.
 
-This module is an optional provider only. It is not yet connected to the FFmpeg render
-worker; do not describe generated clips as identity-checked until that integration and
-end-to-end tests are complete. The similarity threshold is a starting point and must be
+The render worker now invokes the provider before rendering EDLs that contain a visible
+Parisa intro or outro. Missing reference/model/runtime or failed comparisons block those
+visible-Parisa renders. Voice-only intro mode bypasses face matching by design. The gate is
+on the feature branch and still requires actual model files plus end-to-end validation with
+approved Parisa clips before it can pass production footage. The similarity threshold is a starting point and must be
 calibrated on approved Parisa examples before production use.

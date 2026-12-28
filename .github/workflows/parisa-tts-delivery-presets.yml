@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "parisa_tts.py"
+      - "parisa_tts_audit.py"
       - "tiny-ava-v2.json"
       - "requirements-tts.txt"
       - ".github/workflows/parisa-tts-delivery-presets.yml"

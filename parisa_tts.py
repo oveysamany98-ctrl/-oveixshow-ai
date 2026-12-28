@@ -76,20 +76,20 @@ def byt5_encode(text:str)->list[int]:
 def byt5_decode(ids)->str:
     return bytes(int(x)-3 for x in ids if 3<=int(x)<=258).decode("utf-8",errors="replace").strip()
 
-def run_fa_g2p(clause:str,enc_session:Any,dec_session:Any,tensor_type:Any,max_len:int=256)->str:
+def run_fa_g2p(clause:str,enc_session:Any,dec_session:Any,max_len:int=256)->str:
     import numpy as np
     ids=np.asarray(byt5_encode(clause),dtype=np.int64).reshape(1,-1)
     mask=np.ones(ids.shape,dtype=np.int64)
     hidden=enc_session.run(["encoder_hidden_states"],{
-      "input_ids":tensor_type("int64",ids,list(ids.shape)),
-      "attention_mask":tensor_type("int64",mask,list(mask.shape))})[0]
+      "input_ids":ids,
+      "attention_mask":mask})[0]
     decoded=[0]
     for _ in range(max_len):
         d=np.asarray(decoded,dtype=np.int64).reshape(1,-1)
         logits=dec_session.run(["logits"],{
-          "decoder_input_ids":tensor_type("int64",d,list(d.shape)),
+          "decoder_input_ids":d,
           "encoder_hidden_states":hidden,
-          "encoder_attention_mask":tensor_type("int64",mask,list(mask.shape))})[0]
+          "encoder_attention_mask":mask})[0]
         token=int(np.argmax(logits[0,len(decoded)-1,:]))
         if token==1:break
         decoded.append(token)
@@ -117,13 +117,13 @@ def repr1_to_words(repr1:str):
         if phones:words.append([(str(p),int(stress)) for p,stress in phones])
     return words
 
-def phonemize_sentence(sentence:str,enc_session:Any,dec_session:Any,tensor_type:Any):
+def phonemize_sentence(sentence:str,enc_session:Any,dec_session:Any):
     s=normalize_text(ensure_mark(sentence)); symbols=["<bos>"];stress=[0]
     for is_punct,value in split_punctuation_chunks(s):
         if is_punct:
             if symbols[-1]!=value and value in SYMBOL_TO_ID:symbols.append(value);stress.append(0)
             continue
-        for word in repr1_to_words(run_fa_g2p(value,enc_session,dec_session,tensor_type)):
+        for word in repr1_to_words(run_fa_g2p(value,enc_session,dec_session)):
             if symbols[-1] in PHONE_SET or symbols[-1]=="<unk>":symbols.append("<sp>");stress.append(0)
             for phone,level in word:
                 known=phone in PHONE_SET
@@ -195,7 +195,7 @@ def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|N
     except ImportError as exc:raise RuntimeError("Install soundfile from requirements-tts.txt.") from exc
     waves=[];phones=[];g2p_s=0.;tts_s=0.;started=time.perf_counter()
     for sentence in split_sentences(text):
-        t0=time.perf_counter();ph=phonemize_sentence(sentence,enc,dec,ort.Tensor);g2p_s+=time.perf_counter()-t0
+        t0=time.perf_counter();ph=phonemize_sentence(sentence,enc,dec);g2p_s+=time.perf_counter()-t0
         if not ph:continue
         tokens=np.asarray(ph["ids"],dtype=np.int64).reshape(1,-1)
         stress=np.asarray(ph["stress"],dtype=np.int64).reshape(1,-1)

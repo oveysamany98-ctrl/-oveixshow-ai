@@ -2757,8 +2757,8 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                 "segment_count": rendered["segment_count"],
                 "duration_seconds": rendered["duration_seconds"],
                 "resolution": rendered["resolution"], "frame_rate": rendered["frame_rate"],
-                "audio": "none", "status": "received",
-                "note": "Silent EDL render; narration, subtitles, licensed music, and quality review remain separate."}
+                "audio": "parisa_intro_and_brand_intro_only", "status": "received",
+                "note": "Parisa intro and approved logo-motion audio are retained; other footage is silent. Add the full narration/subtitles mix and perform quality review."}
     except subprocess.TimeoutExpired:
         return failure("render_timeout", "Media probing or rendering exceeded its time limit.")
     except Exception as exc:

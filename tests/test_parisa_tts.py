@@ -57,4 +57,19 @@ class ParisaTtsTests(unittest.TestCase):
   self.assertTrue(isinstance(enc.inputs["input_ids"],np.ndarray))
   self.assertEqual(dec.calls,2)
 
+ def test_owner_approved_pronunciation_lexicon(self):
+  import os
+  from unittest.mock import patch
+  expected={
+   "اویکس":[("oː",1),("v",0),("eɪ",0),("k",0),("s",0)],
+   "چطوره":[("tʃ",0),("e",1),("t",0),("ɔː",1),("r",0),("e",0)],
+   "بررسی":[("b",0),("a",1),("r",0),("r",0),("e",0),("s",0),("i",0)],
+   "کنارم":[("k",0),("e",0),("n",0),("ɑː",1),("r",0),("a",0),("m",0)],
+   "بمونین":[("b",0),("e",0),("m",0),("uː",1),("n",0),("i",0),("n",0)],
+  }
+  with patch.dict(os.environ,{"PARISA_TTS_NORMALIZATION":"brand_v_override"}):
+   for word,phones in expected.items():
+    actual=repr1_to_words("dummy",[word])
+    self.assertEqual(actual,[phones],word)
+
 if __name__=="__main__": unittest.main()

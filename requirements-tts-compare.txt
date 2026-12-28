@@ -1,3 +1,4 @@
-# Optional CPU comparison dependencies. Keep outside Render web-service requirements.
+# Optional CPU-only comparison dependencies. Keep outside Render web-service requirements.
 huggingface_hub>=0.34,<1
 soundfile>=0.12,<1
+faster-whisper>=1.1,<2

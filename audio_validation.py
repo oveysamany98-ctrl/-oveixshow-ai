@@ -6,9 +6,9 @@ import re
 
 
 PARISA_PURPOSES = {"parisa_on_screen_intro", "parisa_voice_intro"}
-AUDIO_BEARING_PRESENTER_PURPOSES = PARISA_PURPOSES | {
-    "brand_intro", "parisa_on_screen_outro"
-}
+# Only the approved logo asset carries its own preserved audio. Parisa's
+# spoken lines live on the narration track, including on-camera intro/outro.
+AUDIO_BEARING_PRESENTER_PURPOSES = {"brand_intro"}
 
 
 def required_narration_silence_intervals(edit_plan: dict) -> list[dict[str, float]]:
@@ -72,31 +72,12 @@ def narration_has_required_silence_intervals(
 
 
 def required_opening_silence_seconds(edit_plan: dict) -> float:
-    """Return the duration that narration must leave silent before main content."""
-    if not isinstance(edit_plan, dict):
-        return 0.0
-    segments = edit_plan.get("segments")
-    if not isinstance(segments, list) or not segments:
-        return 0.0
-    first = segments[0]
-    if not isinstance(first, dict) or first.get("purpose") not in PARISA_PURPOSES:
-        return 0.0
-    if len(segments) < 2 or not isinstance(segments[1], dict) or segments[1].get("purpose") != "brand_intro":
-        raise ValueError("A Parisa introduction must be followed by the approved logo-motion segment.")
-    total = 0.0
-    for segment in segments[:2]:
-        try:
-            start = float(segment.get("start_seconds", 0))
-            end = float(segment.get("end_seconds", 0))
-        except (TypeError, ValueError):
-            raise ValueError("The Parisa/logo opening contains invalid timing.")
-        duration = end - start
-        if not math.isfinite(duration) or duration <= 0:
-            raise ValueError("The Parisa/logo opening contains invalid timing.")
-        total += duration
-    if total > 60:
-        raise ValueError("The Parisa/logo opening cannot exceed 60 seconds.")
-    return round(total, 3)
+    """Legacy compatibility field; Parisa speech is now carried by narration.
+
+    Only the logo-motion segment needs a silent narration interval. Its actual
+    position is stored in required_silence_intervals, not as silence from t=0.
+    """
+    return 0.0
 
 
 def narration_has_required_opening_silence(

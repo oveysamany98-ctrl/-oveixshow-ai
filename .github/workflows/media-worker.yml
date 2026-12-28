@@ -68,6 +68,7 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-face-qc.txt
+            requirements-tts.txt
 
       - name: Restore pinned Parisa TTS model assets
         if: steps.secrets-check.outputs.ready == 'true'

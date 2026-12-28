@@ -28,17 +28,24 @@ object and production job. The worker re-checks ownership and the renderer
 re-checks all segment bounds; the EDL is never trusted solely because it came
 from the queue.
 
-Example EDL shape:
+Example EDL shape, with the approved brand opening before the main footage:
 
 ```json
 {
   "target_aspect_ratio": "16:9",
   "segments": [
+    {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
     {"clip_index": 0, "start_seconds": 2.0, "end_seconds": 8.5},
     {"clip_index": 1, "start_seconds": 4.0, "end_seconds": 11.0}
   ]
 }
 ```
+
+When an EDL includes that segment, configure `BRAND_LOGO_MOTION_OBJECT_KEY`
+with the exact object key of the approved MP4 in the private B2 bucket. The
+worker downloads it only for that render, probes its duration, and rejects it
+unless it is within 0.10 seconds of 8.04 seconds. The asset itself is not
+uploaded or configured automatically by this code change.
 
 The feature branch also exposes `plan_and_queue_edit(...)`, which inspects the
 owner's private clips, verifies their durations, asks the optional Claude planner

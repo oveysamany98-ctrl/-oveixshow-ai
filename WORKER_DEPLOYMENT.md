@@ -257,14 +257,20 @@ single Neon transaction, so a crash cannot leave a registered Short invisible
 to stale-task recovery.
 
 Assemble and mux use a task/lease-scoped B2 object key and one Neon transaction
-to register the output media row, its production job, and the task result
-checkpoint. If a worker dies after that transaction but before marking the task
-completed, stale recovery requeues the task; the next claim returns the saved
-checkpoint and the worker completes without rerendering or creating another
-media row/job. Each lease uses a distinct object key so a stale worker cannot
-overwrite the replacement worker's B2 object. A crash after B2 upload but before
-the Neon transaction can leave an unreferenced attempt-specific object; it is
-not exposed as media and is eligible for the existing age-gated orphan scan.
+to register the output media row, its production job, the unique
+`media_task_outputs(task_id, stage, output_index)` checkpoint, and the task
+result checkpoint. The unique task/stage/index key is the idempotency boundary:
+repeated registration returns the same media and production-job IDs. If a worker
+dies after that transaction but before marking the task completed, stale recovery
+requeues the task; the next claim returns the saved result, and the actual
+assemble/mux function verifies the current lease and reads the committed stage
+checkpoint before doing any FFmpeg or B2 work. It then completes the task without
+rerendering or creating another media row/job. Each lease uses a distinct object
+key so a stale worker cannot overwrite the replacement worker's B2 object. A
+crash after B2 upload but before the Neon transaction can leave an unreferenced
+attempt-specific object; it is not exposed as media and is eligible for the
+existing age-gated orphan scan. The Telegram `/queue` command exposes committed
+assemble/mux checkpoint outputs for download even if the task exhausts retries.
 This is a cross-system recovery strategy, not a distributed exactly-once
 transaction between B2 and Neon.
 

@@ -48,6 +48,11 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn("brand_asset_not_configured", self.source)
         self.assertIn("معرفی تصویری یا صدای معرفی پریسا", self.source)
 
+    def test_smart_edit_render_submission_is_idempotent(self):
+        self.assertIn("AND status='draft' RETURNING id", self.source)
+        self.assertIn("claimed_draft", self.source)
+        self.assertIn("هم‌زمان توسط درخواست دیگری", self.source)
+
     def test_ready_collection_exposes_smart_edit_analysis(self):
         self.assertIn('"callback_data": "clip_analyze"', self.source)
         self.assertIn('if command_name == "clip_analyze":', self.source)

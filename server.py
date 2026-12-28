@@ -2884,11 +2884,21 @@ async def process_media_task(task):
             rendered_shorts = []
             for plan in plans:
                 short_number = plan["short_number"]
-                short_result = await asyncio.to_thread(
-                    render_edit_video_from_media,
-                    payload["media_ids"], plan, task["user_id"], task["chat_id"],
-                    payload.get("output_name_prefix", "oveixshow_short") + f"_{short_number}.mp4",
-                )
+                try:
+                    short_result = await asyncio.to_thread(
+                        render_edit_video_from_media,
+                        payload["media_ids"], plan, task["user_id"], task["chat_id"],
+                        payload.get("output_name_prefix", "oveixshow_short") + f"_{short_number}.mp4",
+                    )
+                except Exception as exc:
+                    result = {
+                        "success": False,
+                        "error": f"Short #{short_number} raised an exception: {str(exc)[:300]}",
+                        "partial_output_media_ids": [
+                            item.get("output_media_id") for item in rendered_shorts
+                        ],
+                    }
+                    break
                 if not short_result.get("success"):
                     result = {
                         "success": False,
@@ -2941,6 +2951,11 @@ async def process_media_task(task):
             await notify_media_task(task["chat_id"], message)
         else:
             error = str(result.get("message") or result.get("error") or result.get("status") or "Media processing failed.")
+            partial_ids = result.get("partial_output_media_ids") if isinstance(result, dict) else None
+            if partial_ids:
+                error += " | خروجی‌های ناقصِ ذخیره‌شده برای بازیابی دستی: " + ", ".join(
+                    str(value) for value in partial_ids if value is not None
+                )
             if int(task["attempts"]) < int(task["max_attempts"]):
                 await asyncio.to_thread(finish_media_task_sync, task_id, "queued", result, error)
                 await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد؛ یک بار دیگر در صف قرار گرفت.")

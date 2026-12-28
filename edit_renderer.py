@@ -26,18 +26,37 @@ def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
     if start < 0 or end <= start or end - start > 1800:
         raise EditRenderError("Segment timing is outside allowed bounds.")
     width, height = (1280, 720) if aspect_ratio == "16:9" else (720, 1280)
-    return [
+    command = [
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
         "-threads", "1", "-filter_threads", "1",
         "-ss", f"{start:.3f}", "-i", str(source_path),
         "-t", f"{end - start:.3f}",
-        "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-               f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p",
-        "-map", "0:v:0", "-an", "-c:v", "libx264",
-        "-preset", "ultrafast", "-crf", "26", "-threads", "1",
-        "-pix_fmt", "yuv420p", "-r", "30", "-movflags", "+faststart",
-        str(output_path),
     ]
+    if aspect_ratio == "9:16":
+        # Preserve the complete source image as a foreground layer while a
+        # blurred, cropped copy fills the portrait canvas. This avoids both
+        # letterboxing and destructive center-cropping of landscape footage.
+        portrait_filter = (
+            "[0:v]split=2[background][foreground];"
+            "[background]scale=720:1280:force_original_aspect_ratio=increase,"
+            "crop=720:1280,boxblur=12:6[background];"
+            "[foreground]scale=720:1280:force_original_aspect_ratio=decrease[foreground];"
+            "[background][foreground]overlay=(W-w)/2:(H-h)/2,"
+            "setsar=1,fps=30,format=yuv420p[portrait]"
+        )
+        command += ["-filter_complex", portrait_filter, "-map", "[portrait]"]
+    else:
+        command += [
+            "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                  f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p",
+            "-map", "0:v:0",
+        ]
+    command += [
+        "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26",
+        "-threads", "1", "-pix_fmt", "yuv420p", "-r", "30",
+        "-movflags", "+faststart", str(output_path),
+    ]
+    return command
 
 def build_concat_command(ffmpeg: str, concat_list: str, output_path: str) -> list[str]:
     """Join identically normalized segments without another encode."""

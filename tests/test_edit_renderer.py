@@ -42,10 +42,11 @@ class EditRendererCommandTests(unittest.TestCase):
         with self.assertRaises(EditRenderError):
             build_segment_command("ffmpeg", "in.mp4", "out.mp4", 0, 2, "4:3")
 
-    def test_concat_uses_stream_copy_and_no_audio(self):
+    def test_concat_uses_stream_copy_and_keeps_normalized_audio(self):
         cmd = build_concat_command("ffmpeg", "list.txt", "out.mp4")
         self.assertIn("copy", cmd)
         self.assertIn("0:a:0", cmd)
+        self.assertNotIn("-an", cmd)
 
     def test_brand_intro_requires_approved_asset_and_exact_duration(self):
         with tempfile.TemporaryDirectory() as work:

@@ -66,5 +66,16 @@ class EditorialPlannerTests(unittest.TestCase):
         self.assertGreaterEqual(result["segments"][-1]["end_seconds"], 17)
 
 
+    def test_pacing_assigns_restrained_camera_motion_by_profile(self):
+        analysis = self.analysis(duration=20, scenes=[4.8, 9.9, 15.0])
+        balanced = suggest_editorial_cuts(analysis, pace="balanced")
+        energetic = suggest_editorial_cuts(analysis, pace="energetic")
+        calm = suggest_editorial_cuts(analysis, pace="calm")
+        self.assertTrue(any(s["camera_motion"] == "slow_push_in" for s in balanced["segments"]))
+        self.assertTrue(any(s["camera_motion"] == "slow_push_in" for s in energetic["segments"]))
+        self.assertTrue(all(s["camera_motion"] == "none" for s in calm["segments"]))
+
+
+
 if __name__ == "__main__":
     unittest.main()

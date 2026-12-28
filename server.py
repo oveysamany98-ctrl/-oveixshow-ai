@@ -4538,6 +4538,32 @@ async def telegram_webhook(request: Request):
                 ]
                 await telegram_send_long(chat_id, "آخرین درخواست‌های پردازش:\n" + "\n".join(lines))
             return JSONResponse({"ok": True})
+        if command_name.startswith("brand_logo_set:"):
+            try:
+                brand_media_id = int(command_name.split(":", 1)[1])
+            except (TypeError, ValueError):
+                await telegram_send(chat_id, "شناسه فایل لوگوموشن معتبر نیست.")
+                return JSONResponse({"ok": True})
+            result = await asyncio.to_thread(
+                register_brand_logo_motion, brand_media_id, user_id, chat_id
+            )
+            if not result.get("success"):
+                await telegram_send(
+                    chat_id,
+                    "لوگوموشن ثبت نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")[:600],
+                )
+            else:
+                await telegram_send(
+                    chat_id,
+                    "✅ لوگوموشن رسمی OVEIX SHOW ثبت و بررسی شد.\n"
+                    f"مدت: {result['duration_seconds']:.2f} ثانیه | اندازه: {result['width']}×{result['height']}\n"
+                    "از این پس فقط پس از معرفی پریسا در ویدیوهای بلند قرار می‌گیرد.",
+                    reply_markup={"inline_keyboard": [
+                        [{"text": "🧠 بازگشت به تحلیل و تدوین", "callback_data": "clip_show"}],
+                        [{"text": "📂 نمایش فایل‌ها", "callback_data": "/media"}],
+                    ]},
+                )
+            return JSONResponse({"ok": True})
         if command_name.startswith("media_download:"):
             try:
                 download_media_id = int(command_name.split(":", 1)[1])
@@ -4589,10 +4615,20 @@ async def telegram_webhook(request: Request):
                     f"#{row['id']} — {row['file_name']} — {row['content_type'] or 'نوع نامشخص'} — {row['file_size']} بایت"
                     for row in media_rows
                 ]
-                rows = [
-                    [{"text": f"⬇️ دریافت فایل #{row['id']}", "callback_data": f"media_download:{row['id']}"}]
-                    for row in media_rows
-                ]
+                rows = []
+                for row in media_rows:
+                    action_row = [
+                        {"text": f"⬇️ دریافت فایل #{row['id']}", "callback_data": f"media_download:{row['id']}"}
+                    ]
+                    if (
+                        str(row["content_type"] or "").lower() == "video/mp4"
+                        or str(row["file_name"] or "").lower().endswith(".mp4")
+                    ):
+                        action_row.append({
+                            "text": "🎞️ ثبت لوگوموشن",
+                            "callback_data": f"brand_logo_set:{row['id']}",
+                        })
+                    rows.append(action_row)
                 rows.append([{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}])
                 await telegram_send(
                     chat_id,

@@ -29,6 +29,7 @@ on:
       - "subtitle_timing.py"
       - "subtitle_burnin.py"
       - "tests/test_parisa_subtitles.py"
+      - "tests/test_subtitle_burnin.py"
       - "parisa_video_e2e_smoke.py"
       - "audio_validation.py"
       - "edit_plan_builder.py"

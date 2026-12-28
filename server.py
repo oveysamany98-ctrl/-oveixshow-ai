@@ -3018,7 +3018,7 @@ def enqueue_media_task_sync(task_type, payload, user_id, chat_id):
     return int(row["id"])
 
 
-def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_name):
+def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_name, brand_motion_media_id=0):
     """Render an owner-scoped EDL from private B2 clips and save the output."""
     try:
         from edit_renderer import EditRenderError, render_edit_plan
@@ -3073,14 +3073,28 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
             if len(brand_segments) > 1:
                 return failure("invalid_edit_plan", "Only one approved brand-intro segment is allowed.")
             if brand_segments:
-                brand_key = (os.environ.get("BRAND_LOGO_MOTION_OBJECT_KEY") or "").strip()
-                if not brand_key:
+                try:
+                    brand_motion_media_id = int(brand_motion_media_id or 0)
+                except (TypeError, ValueError):
+                    brand_motion_media_id = 0
+                if brand_motion_media_id <= 0:
                     return failure(
                         "brand_asset_not_configured",
-                        "The approved logo-motion asset is not yet configured in private B2 storage.",
+                        "Register the approved logo-motion MP4 from the Telegram /media list before rendering.",
                     )
+                with connect_db() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """SELECT object_key, content_type, file_name
+                               FROM media_objects
+                               WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                            (brand_motion_media_id, int(user_id), int(chat_id)),
+                        )
+                        brand_row = cur.fetchone()
+                if not brand_row or not str(brand_row["content_type"] or "").startswith("video/"):
+                    return failure("brand_asset_not_found", "The registered logo-motion file is missing or not owned by this task.")
                 brand_intro_path = str(Path(workdir) / "approved_brand_logo_motion.mp4")
-                storage.download_file(bucket, brand_key, brand_intro_path)
+                storage.download_file(bucket, brand_row["object_key"], brand_intro_path)
                 brand_file = Path(brand_intro_path)
                 if not brand_file.is_file() or brand_file.stat().st_size == 0:
                     return failure("brand_asset_download_failed", "The approved logo-motion asset could not be downloaded.")
@@ -3263,6 +3277,7 @@ async def process_media_task(task):
             result = await asyncio.to_thread(
                 render_edit_video_from_media, payload["media_ids"], payload["edit_plan"],
                 task["user_id"], task["chat_id"], payload.get("output_name", "oveixshow_edited.mp4"),
+                payload.get("brand_motion_media_id", 0),
             )
             narration_id = int(payload.get("narration_media_id") or 0)
             subtitle_id = int(payload.get("subtitle_media_id") or 0)

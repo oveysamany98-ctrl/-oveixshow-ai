@@ -52,9 +52,13 @@ class B2:
         self.truncated = truncated
         self.deleted = []
         self.calls = []
+        self.on_list = None
 
     def list_objects_v2(self, **kwargs):
         self.calls.append(kwargs)
+        if self.on_list:
+            self.on_list()
+            self.on_list = None
         prefix = kwargs["Prefix"]
         return {
             "Contents": [item for item in self.objects if item["Key"].startswith(prefix)],
@@ -127,6 +131,14 @@ class B2OrphanReconciliationTests(unittest.TestCase):
         self.assertEqual(result["deleted_count"], 100)
         self.assertEqual(len(self.b2.deleted), 100)
         self.assertTrue(result["more_candidates_remain"])
+
+    def test_new_neon_reference_added_during_scan_is_not_deleted(self):
+        self.b2.on_list = lambda: self.cursor.registered.add("incoming/orphan.mp4")
+        with patch.dict(os.environ, {"MEDIA_B2_ORPHAN_CLEANUP_ENABLED": "true"}):
+            result = server.reconcile_b2_orphan_objects_sync(dry_run=False)
+        self.assertEqual(self.b2.deleted, [])
+        self.assertEqual(result["deleted_count"], 0)
+        self.assertEqual(result["skipped_new_references"], ["incoming/orphan.mp4"])
 
     def test_incomplete_listing_never_deletes(self):
         self.b2.truncated = True

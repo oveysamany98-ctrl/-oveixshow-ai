@@ -33,6 +33,21 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn("🎞 مجموعه کلیپ‌ها", self.source)
         self.assertIn('"callback_data": "clip_start"', self.source)
 
+    def test_collection_can_designate_dedicated_parisa_intro_clip(self):
+        self.assertIn("parisa_intro_media_id BIGINT", self.source)
+        self.assertIn("parisa_intro_mode TEXT", self.source)
+        self.assertIn('"callback_data": f"clip_intro_screen:{item[\'id\']}"', self.source)
+        self.assertIn('"callback_data": f"clip_intro_voice:{item[\'id\']}"', self.source)
+        self.assertIn('if command_name.startswith(("clip_intro_screen:", "clip_intro_voice:")):', self.source)
+        self.assertIn('"purpose": "brand_intro"', self.source)
+
+    def test_smart_edit_draft_is_persisted_and_requires_parisa_before_render(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS telegram_edit_drafts", self.source)
+        self.assertIn('if command_name.startswith("clip_draft_render:"):', self.source)
+        self.assertIn("queue_edit_render", self.source)
+        self.assertIn("brand_asset_not_configured", self.source)
+        self.assertIn("معرفی تصویری یا صدای معرفی پریسا", self.source)
+
     def test_ready_collection_exposes_smart_edit_analysis(self):
         self.assertIn('"callback_data": "clip_analyze"', self.source)
         self.assertIn('if command_name == "clip_analyze":', self.source)

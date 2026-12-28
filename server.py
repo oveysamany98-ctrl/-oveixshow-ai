@@ -2513,7 +2513,12 @@ def inspect_media_for_edit_planner(media_ids, user_id, chat_id):
 
 
 @mcp.tool()
-def analyze_edit_sources(media_ids: list[int], pace: str = "balanced", music_bpm: float = 0) -> dict:
+def analyze_edit_sources(
+    media_ids: list[int],
+    pace: str = "balanced",
+    music_bpm: float = 0,
+    protected_intervals_by_clip: list[list[dict]] | None = None,
+) -> dict:
     """Analyze owner-uploaded clips for scene changes and silence; no paid AI calls."""
     try:
         if not media_ids or len(media_ids) > 20 or any(
@@ -2550,6 +2555,16 @@ def analyze_edit_sources(media_ids: list[int], pace: str = "balanced", music_bpm
                or not str(row["content_type"] or "").startswith("video/")
                for row in ordered):
             return failure("owner_or_media_mismatch", "Every source must be a video uploaded by the configured Telegram owner.")
+        if protected_intervals_by_clip is not None and (
+            not isinstance(protected_intervals_by_clip, list)
+            or len(protected_intervals_by_clip) != len(ids)
+            or any(not isinstance(items, list) or len(items) > 200
+                   for items in protected_intervals_by_clip)
+        ):
+            return failure(
+                "invalid_protected_intervals",
+                "Provide one list of at most 200 timed protected intervals per source clip."
+            )
         analyses = []
         with tempfile.TemporaryDirectory(prefix="oveixshow-smart-analysis-") as workdir:
             for index, row in enumerate(ordered):
@@ -2558,8 +2573,13 @@ def analyze_edit_sources(media_ids: list[int], pace: str = "balanced", music_bpm
                 if not local_path.is_file() or local_path.stat().st_size <= 0:
                     return failure("download_failed", f"Could not download source clip #{row['id']}.")
                 analysis = analyze_clip(ffmpeg, str(local_path))
+                protected = (
+                    protected_intervals_by_clip[index]
+                    if protected_intervals_by_clip is not None else None
+                )
                 pacing = suggest_editorial_cuts(
-                    analysis, pace=pace, music_bpm=bpm, max_segments=50)
+                    analysis, pace=pace, music_bpm=bpm, max_segments=50,
+                    protected_intervals=protected)
                 for suggestion in pacing["segments"]:
                     suggestion["clip_index"] = index
                     suggestion["media_id"] = int(row["id"])

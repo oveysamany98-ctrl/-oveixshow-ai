@@ -2748,7 +2748,7 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                     cur.execute(
                         """INSERT INTO production_jobs (media_object_id, brief, notes)
                            VALUES (%s,%s,%s) RETURNING id""",
-                        (output_row["id"], "EDL-based silent video render",
+                        (output_row["id"], "EDL render with Parisa and logo-motion audio",
                          f"Source IDs: {','.join(str(value) for value in ids)}; segments: {rendered['segment_count']}; aspect: {edit_plan.get('target_aspect_ratio')}."))
                     job = cur.fetchone()
         return {"success": True, "output_media_id": output_row["id"],

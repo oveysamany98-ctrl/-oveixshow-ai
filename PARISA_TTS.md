@@ -29,7 +29,7 @@ Authoritative sources:
 
 The v2 ONNX model SHA-256 is ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2. The inspected upstream frontend commit is 188fd27c7df8a3672f06ccc172885916256b87e6. G2P encoder Git blob: 4552ee4941dd67ff3e4adb26e5c47787cd947b21 (3,459,754 bytes); decoder Git blob: 29d7ef2f6c8ca944d9ad655625e1d194a3b757a2 (5,305,604 bytes). These are Git blob IDs, not SHA-256 digests; worker provisioning must calculate and pin SHA-256 for both binaries. Upstream voice IDs are Parisa 0, Mana 2, Maya 3. Model weights are CC BY 4.0; commercial use is allowed with attribution. Product credits must include “Powered by tiny-ava (Mehdi Allahyari / OncillaAI)” and link to the model card. Upstream source code is Apache-2.0; the Persian G2P frontend model is MIT (verify exact asset revision when provisioning).
 
-Do not commit binary model assets. Do not download weights at Render startup or on every ephemeral GitHub Actions run. Provision and cache them on a persistent controlled worker. The adapter verifies the v2 model SHA-256 by default. The G2P ONNX assets must also be pinned and checksum-verified in the worker provisioning process.
+Do not commit binary model assets. Do not download weights at Render startup or on every media-worker invocation. The real CPU smoke workflow downloads from pinned upstream sources once per cache key, verifies checksums, and stores the binaries in the GitHub Actions cache (subject to GitHub cache eviction/retention). This is a CI model cache, not a permanently attached disk on Render. The adapter verifies the v2 model SHA-256 by default. The G2P ONNX assets must also be pinned and checksum-verified in the worker provisioning process.
 
 ## Install and run
 
@@ -37,7 +37,7 @@ Install only on the dedicated media worker:
 
     python -m pip install -r requirements-tts.txt
 
-Set PARISA_TTS_MODEL_DIR to a directory containing the four assets, then run:
+Set PARISA_TTS_MODEL_DIR to a directory containing the three binary assets, then run:
 
     python parisa_tts.py --text "سلام، من پریسا هستم و به اویکس‌شو خوش آمدید." --output /tmp/parisa.wav
 
@@ -51,7 +51,7 @@ Optional environment:
 ## Validation and release gates
 
 - Unit tests do not download model weights.
-- A real-model smoke test must run on the persistent worker with the three binary model assets and committed metadata; listen to the WAV and verify Persian pronunciation before approving the voice.
+- The PR's real CPU smoke workflow runs on a GitHub-hosted Linux runner using the three binary assets and committed metadata, verifies a non-silent 24 kHz mono WAV, and uploads the sample as a 7-day artifact. This validates CPU inference but is not yet a persistent always-on worker deployment; listen to the WAV and verify Persian pronunciation before approving the voice.
 - CPU speed figures published upstream are author-reported, not measurements from our worker.
 - This PR does not add Telegram queue integration, B2 registration, or automated MUX orchestration.
 - Do not merge or enable in Production until model smoke testing, pronunciation review, and persistent-worker asset provisioning are complete.

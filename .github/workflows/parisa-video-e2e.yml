@@ -107,3 +107,12 @@ jobs:
       - name: Generate Parisa narration and mux a real MP4
         run: python -u parisa_video_e2e_smoke.py
 
+
+
+      - name: Upload end-to-end WAV and MP4 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: parisa-tts-video-e2e-output
+          path: ${{ runner.temp }}/parisa-video-e2e/
+          if-no-files-found: error
+          retention-days: 7

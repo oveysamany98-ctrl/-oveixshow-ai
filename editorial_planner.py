@@ -29,6 +29,7 @@ def suggest_editorial_cuts(
     pace: str = "balanced",
     music_bpm: float | None = None,
     max_segments: int = 50,
+    protected_intervals: list[dict[str, float]] | None = None,
 ) -> dict[str, Any]:
     """Suggest a shot rhythm from scene boundaries and silence edges.
 
@@ -46,6 +47,33 @@ def suggest_editorial_cuts(
         raise EditorialPlanningError("Music BPM must be between 50 and 200.")
 
     profile = PACE_PROFILES[pace]
+    protected = []
+    if protected_intervals is not None:
+        if not isinstance(protected_intervals, list) or len(protected_intervals) > 200:
+            raise EditorialPlanningError("protected_intervals must contain at most 200 timed intervals.")
+        for interval in protected_intervals:
+            if not isinstance(interval, dict):
+                raise EditorialPlanningError("Each protected interval must be an object.")
+            try:
+                start = float(interval["start_seconds"])
+                end = float(interval["end_seconds"])
+            except (KeyError, TypeError, ValueError):
+                raise EditorialPlanningError("Protected intervals require numeric start_seconds and end_seconds.")
+            if not 0 <= start < end <= duration:
+                raise EditorialPlanningError("A protected interval is outside the source duration.")
+            protected.append((start, end))
+        protected.sort()
+        merged = []
+        for start, end in protected:
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+            else:
+                merged.append((start, end))
+        protected = merged
+
+    def inside_protected(point: float) -> bool:
+        return any(start + 0.03 < point < end - 0.03 for start, end in protected)
+
     scene_points = analysis.get("scene_change_candidates") or []
     silence = analysis.get("silence_intervals") or []
     candidates: list[tuple[float, str, float]] = []
@@ -60,6 +88,12 @@ def suggest_editorial_cuts(
             candidates.append((start, "silence_start", 0.7))
         if 0 < end < duration:
             candidates.append((end, "silence_end", 0.7))
+
+    for start, end in protected:
+        candidates.append((start, "speech_boundary_start", 0.9))
+        candidates.append((end, "speech_boundary_end", 0.9))
+
+    candidates = [item for item in candidates if not inside_protected(item[0])]
 
     beat_interval = 60.0 / float(music_bpm) if music_bpm is not None else None
     if beat_interval:
@@ -101,8 +135,28 @@ def suggest_editorial_cuts(
             )
             cut, reason, confidence = chosen
         else:
-            cut = min(duration, cursor + profile["shot_target"])
-            reason, confidence = "pacing_fallback_no_boundary", 0.35
+            target = min(duration, cursor + profile["shot_target"])
+            safe_edges = [
+                (edge, label) for start, end in protected
+                for edge, label in ((start, "speech_boundary_start"), (end, "speech_boundary_end"))
+                if profile["shot_min"] <= edge - cursor <= profile["shot_max"]
+            ]
+            if safe_edges:
+                cut, reason = min(safe_edges, key=lambda item: abs(item[0] - target))
+                confidence = 0.9
+            else:
+                cut = target
+                reason, confidence = "pacing_fallback_no_boundary", 0.35
+        if inside_protected(cut):
+            # A fallback must never split a protected spoken/action interval.
+            safe_edges = [
+                edge for start, end in protected for edge in (start, end)
+                if profile["shot_min"] <= edge - cursor <= profile["shot_max"]
+            ]
+            if not safe_edges:
+                break
+            cut = min(safe_edges, key=lambda edge: abs(edge - (cursor + profile["shot_target"])))
+            reason, confidence = "speech_boundary_fallback", 0.85
         if cut <= cursor or cut >= duration:
             break
         selected.append((cut, reason, confidence))
@@ -140,6 +194,7 @@ def suggest_editorial_cuts(
         "decision_notes": [
             "Shot boundaries are pacing suggestions, not semantic story edits.",
             "A supplied BPM is used only for gentle beat alignment; BPM is not detected here.",
+            "Protected transcript/action intervals are not cut internally; their edges are preferred when feasible.",
             "Review dialogue, action continuity, and emotional timing before rendering.",
         ],
     }

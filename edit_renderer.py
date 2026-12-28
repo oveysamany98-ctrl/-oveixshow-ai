@@ -18,7 +18,7 @@ def _safe_output_name(value: str) -> str:
 
 def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
                           start_seconds: float, end_seconds: float,
-                          aspect_ratio: str) -> list[str]:
+                          aspect_ratio: str, preserve_audio: bool = False) -> list[str]:
     """Build one bounded, single-input segment render command."""
     start, end = float(start_seconds), float(end_seconds)
     if aspect_ratio not in {"16:9", "9:16"}:
@@ -26,12 +26,20 @@ def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
     if start < 0 or end <= start or end - start > 1800:
         raise EditRenderError("Segment timing is outside allowed bounds.")
     width, height = (1280, 720) if aspect_ratio == "16:9" else (720, 1280)
+    duration = end - start
     command = [
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
         "-threads", "1", "-filter_threads", "1",
         "-ss", f"{start:.3f}", "-i", str(source_path),
-        "-t", f"{end - start:.3f}",
     ]
+    if not preserve_audio:
+        # Normalize ordinary footage to a silent stereo track so every
+        # segment has the same audio topology for concat.
+        command += [
+            "-f", "lavfi", "-t", f"{duration:.3f}",
+            "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+        ]
+    command += ["-t", f"{duration:.3f}"]
     if aspect_ratio == "9:16":
         # Preserve the complete source image as a foreground layer while a
         # blurred, cropped copy fills the portrait canvas. This avoids both
@@ -51,8 +59,15 @@ def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
                   f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p",
             "-map", "0:v:0",
         ]
+    if preserve_audio:
+        # Parisa's spoken intro and the approved logo motion are the only
+        # segments whose original audio is retained. Missing audio fails closed.
+        command += ["-map", "0:a:0"]
+    else:
+        command += ["-map", "1:a:0"]
     command += [
-        "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26",
+        "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000",
         "-threads", "1", "-pix_fmt", "yuv420p", "-r", "30",
         "-movflags", "+faststart", str(output_path),
     ]
@@ -63,7 +78,7 @@ def build_concat_command(ffmpeg: str, concat_list: str, output_path: str) -> lis
     return [
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
         "-threads", "1", "-f", "concat", "-safe", "0",
-        "-i", str(concat_list), "-map", "0:v:0", "-an",
+        "-i", str(concat_list), "-map", "0:v:0", "-map", "0:a:0",
         "-c", "copy", "-movflags", "+faststart", str(output_path),
     ]
 
@@ -161,7 +176,13 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
         if not source.is_file() or source.stat().st_size == 0:
             raise EditRenderError(f"Source for segment {index + 1} is missing or empty.")
         target = work / f"edit_segment_{index:03d}.mp4"
-        command = build_segment_command(ffmpeg, str(source), str(target), start, end, aspect)
+        preserve_audio = purpose in {
+            "parisa_on_screen_intro", "parisa_voice_intro", "brand_intro"
+        }
+        command = build_segment_command(
+            ffmpeg, str(source), str(target), start, end, aspect,
+            preserve_audio=preserve_audio,
+        )
         result = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
         if result.returncode != 0 or not target.is_file() or target.stat().st_size == 0:
             raise EditRenderError(f"FFmpeg failed on edit segment {index + 1}: {(result.stderr or '')[-800:]}")

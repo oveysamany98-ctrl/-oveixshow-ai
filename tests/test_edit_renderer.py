@@ -295,8 +295,8 @@ class EditRendererCommandTests(unittest.TestCase):
 
     def test_final_output_verification_rejects_corrupt_or_wrong_geometry_media(self):
         valid_diagnostic = (
-            "Duration: 00:00:04.00, start: 0.000000\\n"
-            "Stream #0:0: Video: h264, yuv420p, 720x1280\\n"
+            "Duration: 00:00:04.00, start: 0.000000\n"
+            "Stream #0:0: Video: h264, yuv420p, 720x1280\n"
             "Stream #0:1: Audio: aac, 48000 Hz"
         )
         with patch("edit_renderer.subprocess.run", return_value=type(

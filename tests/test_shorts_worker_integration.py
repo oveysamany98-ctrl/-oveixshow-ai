@@ -53,6 +53,8 @@ class ShortsWorkerIntegrationTests(unittest.TestCase):
         self.assertIn("for plan in plans:", source)
         self.assertIn("render_edit_video_from_media", source)
         self.assertIn('"target_aspect_ratio": "9:16"', source)
+        self.assertIn('"partial_output_media_ids"', source)
+        self.assertIn("except Exception as exc:", source)
 
     def test_database_constraint_and_enqueue_allowlist_include_shorts(self):
         self.assertIn("'render_shorts'", self.source)

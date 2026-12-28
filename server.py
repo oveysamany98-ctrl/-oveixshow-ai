@@ -3513,11 +3513,137 @@ async def telegram_webhook(request: Request):
             )
             await telegram_send(chat_id, message)
             return JSONResponse({"ok": True})
+        if command_name.startswith(("clip_intro_screen:", "clip_intro_voice:")):
+            try:
+                intro_media_id = int(command_name.split(":", 1)[1])
+            except (TypeError, ValueError):
+                await telegram_send(chat_id, "شناسه کلیپ معرفی معتبر نیست.")
+                return JSONResponse({"ok": True})
+            intro_mode = (
+                "parisa_on_screen_intro"
+                if command_name.startswith("clip_intro_screen:")
+                else "parisa_voice_intro"
+            )
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT c.id
+                           FROM telegram_clip_collections c
+                           JOIN telegram_clip_collection_items i ON i.collection_id=c.id
+                           JOIN media_objects m ON m.id=i.media_object_id
+                           WHERE c.user_id=%s AND c.chat_id=%s AND c.status='ready'
+                             AND m.id=%s AND m.user_id=%s AND m.chat_id=%s
+                             AND m.content_type LIKE 'video/%%'
+                           ORDER BY c.created_at DESC LIMIT 1""",
+                        (user_id, chat_id, intro_media_id, user_id, chat_id),
+                    )
+                    collection = cur.fetchone()
+                    if collection:
+                        cur.execute(
+                            """UPDATE telegram_clip_collections
+                               SET parisa_intro_media_id=%s, parisa_intro_mode=%s, updated_at=NOW()
+                               WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                            (intro_media_id, intro_mode, collection["id"], user_id, chat_id),
+                        )
+            if not collection:
+                await telegram_send(chat_id, "این کلیپ در مجموعه آمادهٔ فعلی پیدا نشد یا فایل ویدیویی نیست.")
+            else:
+                await telegram_send(
+                    chat_id,
+                    "✅ کلیپ معرفی پریسا ثبت شد. لوگوموشن فقط بعد از همین بخش قرار می‌گیرد.",
+                    reply_markup={"inline_keyboard": [
+                        [{"text": "🧠 تحلیل هوشمند تدوین", "callback_data": "clip_analyze"}],
+                        [{"text": "📋 نمایش مجموعه", "callback_data": "clip_show"}],
+                    ]},
+                )
+            return JSONResponse({"ok": True})
+        if command_name.startswith("clip_draft_show:"):
+            try:
+                draft_id = int(command_name.split(":", 1)[1])
+            except (TypeError, ValueError):
+                await telegram_send(chat_id, "شناسه طرح تدوین معتبر نیست.")
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, edit_plan, media_ids, status
+                           FROM telegram_edit_drafts
+                           WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                        (draft_id, user_id, chat_id),
+                    )
+                    draft = cur.fetchone()
+            if not draft:
+                await telegram_send(chat_id, "طرح تدوین پیدا نشد.")
+                return JSONResponse({"ok": True})
+            await telegram_send_long(
+                chat_id,
+                "طرح تدوین ذخیره‌شده:\n" + json.dumps(draft["edit_plan"], ensure_ascii=False, indent=2),
+            )
+            return JSONResponse({"ok": True})
+        if command_name.startswith("clip_draft_render:"):
+            try:
+                draft_id = int(command_name.split(":", 1)[1])
+            except (TypeError, ValueError):
+                await telegram_send(chat_id, "شناسه طرح تدوین معتبر نیست.")
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, media_ids, edit_plan, status
+                           FROM telegram_edit_drafts
+                           WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                        (draft_id, user_id, chat_id),
+                    )
+                    draft = cur.fetchone()
+            if not draft:
+                await telegram_send(chat_id, "طرح تدوین پیدا نشد.")
+                return JSONResponse({"ok": True})
+            plan = draft["edit_plan"]
+            purposes = [
+                item.get("purpose", "main_content")
+                for item in plan.get("segments", [])
+                if isinstance(item, dict)
+            ]
+            if not any(value in {"parisa_on_screen_intro", "parisa_voice_intro"} for value in purposes):
+                await telegram_send(
+                    chat_id,
+                    "برای ویدیوی بلند، اول یکی از کلیپ‌ها را به‌عنوان معرفی تصویری یا صدای معرفی پریسا مشخص کن؛ بدون مقدمهٔ پریسا لوگوموشن و رندر نهایی فعال نمی‌شود.",
+                )
+                return JSONResponse({"ok": True})
+            if "brand_intro" not in purposes:
+                await telegram_send(chat_id, "لوگوموشن در طرح ثبت نشده؛ دوباره تحلیل را اجرا کن.")
+                return JSONResponse({"ok": True})
+            queued = await asyncio.to_thread(
+                queue_edit_render,
+                [int(value) for value in draft["media_ids"]],
+                plan,
+                f"oveixshow_edit_draft_{draft_id}.mp4",
+            )
+            if not queued.get("success"):
+                await telegram_send(
+                    chat_id,
+                    "طرح هنوز وارد صف نشد: " + str(queued.get("message") or queued.get("error") or "خطای نامشخص")[:700],
+                )
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """UPDATE telegram_edit_drafts
+                           SET status='queued', task_id=%s, updated_at=NOW()
+                           WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                        (queued["task_id"], draft_id, user_id, chat_id),
+                    )
+            await telegram_send(
+                chat_id,
+                f"🎬 طرح تدوین وارد صف شد. شناسه پردازش: #{queued['task_id']}\nپس از رندر، نریشن اصلی و زیرنویس را در مرحلهٔ صداگذاری اضافه می‌کنیم.",
+            )
+            return JSONResponse({"ok": True})
         if command_name == "clip_analyze":
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        """SELECT id, status FROM telegram_clip_collections
+                        """SELECT id, status, parisa_intro_media_id, parisa_intro_mode
+                           FROM telegram_clip_collections
                            WHERE user_id=%s AND chat_id=%s
                            ORDER BY created_at DESC LIMIT 1""",
                         (user_id, chat_id),
@@ -3546,10 +3672,7 @@ async def telegram_webhook(request: Request):
                 await telegram_send(chat_id, "این مجموعه هنوز کلیپ قابل تحلیلی ندارد.")
                 return JSONResponse({"ok": True})
             if len(clip_rows) > 20:
-                await telegram_send(
-                    chat_id,
-                    "برای تحلیل هوشمند، هر بار حداکثر ۲۰ کلیپ را در یک مجموعه قرار بده.",
-                )
+                await telegram_send(chat_id, "برای تحلیل هوشمند، هر بار حداکثر ۲۰ کلیپ را در یک مجموعه قرار بده.")
                 return JSONResponse({"ok": True})
             if any(not str(item["content_type"] or "").startswith("video/") for item in clip_rows):
                 await telegram_send(chat_id, "همه فایل‌های مجموعه باید ویدیو باشند.")
@@ -3557,7 +3680,7 @@ async def telegram_webhook(request: Request):
             media_ids = [int(item["id"]) for item in clip_rows]
             await telegram_send(
                 chat_id,
-                "🧠 تحلیل کلیپ‌ها شروع شد. تغییر صحنه، سکوت، ریتم برش و زمان‌بندی را بررسی می‌کنم؛ این مرحله ویدیو را منتشر یا وارد صف تدوین نمی‌کند.",
+                "🧠 تحلیل کلیپ‌ها شروع شد. تغییر صحنه، سکوت، ریتم برش و زمان‌بندی را بررسی می‌کنم.",
             )
             analysis_result = await asyncio.to_thread(
                 analyze_edit_sources,
@@ -3576,25 +3699,86 @@ async def telegram_webhook(request: Request):
                 )
                 return JSONResponse({"ok": True})
             plan = analysis_result.get("edit_plan") or {}
+            intro_id = int(collection.get("parisa_intro_media_id") or 0)
+            intro_mode = collection.get("parisa_intro_mode") or ""
+            if intro_id and intro_mode in {"parisa_on_screen_intro", "parisa_voice_intro"}:
+                intro_index = media_ids.index(intro_id) if intro_id in media_ids else -1
+                if intro_index < 0:
+                    await telegram_send(chat_id, "کلیپ معرفی پریسا دیگر در مجموعه وجود ندارد؛ دوباره آن را انتخاب کن.")
+                    return JSONResponse({"ok": True})
+                intro_duration = float(analysis_result["clips"][intro_index]["duration_seconds"])
+                if not 1.0 <= intro_duration <= 30.0:
+                    await telegram_send(chat_id, "کلیپ معرفی پریسا باید بین ۱ تا ۳۰ ثانیه باشد؛ آن را کوتاه‌تر کن و دوباره بفرست.")
+                    return JSONResponse({"ok": True})
+                main_segments = [
+                    item for item in plan.get("segments", [])
+                    if int(item.get("clip_index", -1)) != intro_index
+                ]
+                plan["segments"] = [
+                    {
+                        "purpose": intro_mode,
+                        "clip_index": intro_index,
+                        "start_seconds": 0.0,
+                        "end_seconds": round(intro_duration, 3),
+                        "camera_motion": "none",
+                    },
+                    {
+                        "purpose": "brand_intro",
+                        "start_seconds": 0.0,
+                        "end_seconds": 8.04,
+                    },
+                    *main_segments,
+                ]
+                plan["contains_parisa_intro"] = True
+                plan["contains_brand_intro"] = True
+            else:
+                plan["contains_parisa_intro"] = False
+                plan["contains_brand_intro"] = False
+            plan["review_required"] = True
             segments = plan.get("segments") or []
             total_seconds = sum(
                 max(0.0, float(item.get("end_seconds", 0)) - float(item.get("start_seconds", 0)))
                 for item in segments
             )
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """INSERT INTO telegram_edit_drafts
+                           (user_id, chat_id, collection_id, media_ids, edit_plan)
+                           VALUES (%s,%s,%s,%s::jsonb,%s::jsonb)
+                           RETURNING id""",
+                        (
+                            user_id, chat_id, collection["id"],
+                            json.dumps(media_ids), json.dumps(plan, ensure_ascii=False),
+                        ),
+                    )
+                    draft_id = int(cur.fetchone()["id"])
             lines = [
-                "✅ تحلیل اولیه تمام شد.",
+                "✅ تحلیل اولیه تمام شد و طرح ذخیره شد.",
+                f"شناسه طرح: #{draft_id}",
                 f"تعداد کلیپ‌ها: {len(clip_rows)}",
                 f"تعداد برش‌های پیشنهادی: {len(segments)}",
                 f"مدت تدوین پیشنهادی: {total_seconds:.1f} ثانیه",
                 "نسبت تصویر: 16:9",
                 "",
-                "این طرح هنوز پیش‌نویس است؛ فهم معنایی داستان و تشخیص بهترین لحظه‌ها نیازمند بازبینی انسانی است. معرفی پریسا و لوگوموشن هم عمداً به آن اضافه نشده‌اند.",
+                "طرح هنوز نیازمند بازبینی است؛ تحلیل صحنه و سکوت به‌تنهایی فهم معنایی داستان نیست.",
             ]
+            if plan.get("contains_parisa_intro"):
+                lines.append("مقدمهٔ پریسا و لوگوموشن ۸٫۰۴ ثانیه‌ای در ابتدای طرح قرار گرفتند.")
+            else:
+                lines.append("برای فعال‌کردن رندر بلند، یکی از کلیپ‌ها را به‌عنوان معرفی تصویری یا صدای معرفی پریسا انتخاب کن.")
             await telegram_send_long(chat_id, "\n".join(lines))
-            await telegram_send_long(
+            await telegram_send(
                 chat_id,
-                "طرح EDL برای بررسی و استفاده در مرحله بعد:\n"
-                + json.dumps(plan, ensure_ascii=False, indent=2),
+                "عملیات بعدی طرح:",
+                reply_markup={"inline_keyboard": [
+                    [{"text": "📋 نمایش طرح تدوین", "callback_data": f"clip_draft_show:{draft_id}"}],
+                    *(
+                        [[{"text": "🎬 ثبت طرح در صف تدوین", "callback_data": f"clip_draft_render:{draft_id}"}]]
+                        if plan.get("contains_parisa_intro") else []
+                    ),
+                    [{"text": "🎞 بازگشت به مجموعه", "callback_data": "clip_show"}],
+                ]},
             )
             return JSONResponse({"ok": True})
         if command_name in {"clip_show", "clip_finish"} or command_name.startswith(("clip_up:", "clip_down:", "clip_remove:")):

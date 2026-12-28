@@ -13,9 +13,15 @@ class EditRendererCommandTests(unittest.TestCase):
         self.assertIn("-an", cmd)
         self.assertIn("5.500", cmd)
 
-    def test_portrait_segment_uses_short_resolution(self):
+    def test_portrait_segment_uses_short_resolution_without_black_bars_or_hard_crop(self):
         cmd = build_segment_command("ffmpeg", "in.mp4", "out.mp4", 0, 3, "9:16")
-        self.assertIn("720:1280", " ".join(cmd))
+        joined = " ".join(cmd)
+        self.assertIn("720:1280", joined)
+        self.assertIn("boxblur=12:6", joined)
+        self.assertIn("overlay=(W-w)/2:(H-h)/2", joined)
+        self.assertIn("force_original_aspect_ratio=decrease", joined)
+        self.assertIn("-filter_complex", cmd)
+        self.assertNotIn("-vf", cmd)
 
     def test_rejects_invalid_timing_and_ratio(self):
         with self.assertRaises(EditRenderError):

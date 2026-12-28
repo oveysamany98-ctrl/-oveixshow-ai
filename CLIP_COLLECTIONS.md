@@ -34,3 +34,8 @@ The private Telegram bot now has a button-first clip collection flow.
 - It uses FFmpeg scene/silence signals and timing-based dialogue protection; it does not understand narrative meaning or choose semantic highlights.
 - When a Parisa intro clip is selected, the draft builder inserts it first and places the approved logo-motion segment immediately after it. An optional, different 1–30 second outro clip is appended last. The renderer rejects a shared intro/outro source clip, a misplaced outro, or an outro in a Short. If no Parisa intro is selected, the logo is not inserted and long-form render remains unavailable.
 - The rough-cut action remains a simple concatenation fallback, not a finished publishable edit.
+
+
+## Marking visible Parisa scenes
+
+After a collection is ready, each clip has a **👩‍🎤 پریسا در این کلیپ دیده می‌شود** toggle. Mark clips that visibly show Parisa in the long-form body; the smart analyzer carries those tags into the EDL as `parisa_on_screen` segments. These segments are rendered without source audio and are included in the pre-render identity QC gate. Unmarked clips remain ordinary topic footage. This tag is separate from the dedicated Parisa intro and outro selections.

@@ -141,9 +141,9 @@ class TelegramWebhookSandboxTests(unittest.TestCase):
         update["message"]["chat"] = {"id": -100987, "type": "group"}
         response = self.post_update(update)
         self.assertEqual(response.status_code, 200)
-        self.connection.assert_not_called()
+        self.connection_mock.assert_not_called()
         self.assertEqual(self.sent, [])
-        self.telegram_call.assert_not_called()
+        self.telegram_call_mock.assert_not_called()
 
     def test_non_owner_private_update_is_denied_without_real_send(self):
         self.db.owner = {"user_id": 1001, "chat_id": 1001}
@@ -153,7 +153,7 @@ class TelegramWebhookSandboxTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(self.sent), 1)
         self.assertIn("دسترسی", self.sent[0][2])
-        self.telegram_call.assert_not_called()
+        self.telegram_call_mock.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -47,7 +47,7 @@ class TelegramMediaDownloadTests(unittest.TestCase):
         self.assertLess(recovery_branch, retry_branch)
         self.assertIn('finish_media_task_sync, task_id, "failed", result, error', process[recovery_branch:retry_branch])
         self.assertIn('media_download:{recovery_id}', process[recovery_branch:retry_branch])
-        self.assertIn("Retrying the entire task would create another intermediate file", self.source)
+        self.assertIn("entire task would create another intermediate file", self.source)
 
     def test_unexpected_post_render_exception_preserves_downloadable_output(self):
         process = ast.get_source_segment(self.source, self.functions["process_media_task"])

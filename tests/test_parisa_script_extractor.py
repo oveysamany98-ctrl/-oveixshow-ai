@@ -23,7 +23,7 @@ This English visual prompt must never be narrated.
 """
         spoken = extract_spoken_persian_script(package)
         intro, main = split_spoken_persian_script(spoken)
-        self.assertIn("پریسا هستم", intro)
+        self.assertIn("پَریسا هَستَم", intro)
         self.assertIn("متن اصلی گفتار", main)
         self.assertNotIn("storyboard", spoken.lower())
         self.assertNotIn("visual prompt", spoken.lower())

@@ -48,7 +48,7 @@ def parse_subtitle_timestamps(
         if not match:
             raise SubtitleTimingError(f"Malformed subtitle timing line at line {line_number}.")
         start = _timestamp_seconds(match.group(1))
-        end = _timestamp_seconds(match.group(6))
+        end = _timestamp_seconds(match.group(2))
         if not 0 <= start < end <= duration:
             raise SubtitleTimingError(f"Subtitle cue at line {line_number} is outside the source duration.")
         cues.append({"start_seconds": round(start, 3), "end_seconds": round(end, 3)})

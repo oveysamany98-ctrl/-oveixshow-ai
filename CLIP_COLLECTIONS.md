@@ -12,7 +12,7 @@ The private Telegram bot now has a button-first clip collection flow.
 6. Tap **🏁 پایان دریافت کلیپ‌ها** to mark the collection ready.
 7. In the ready collection, choose one dedicated short clip as **👩‍🎤 معرفی تصویری پریسا** or **🎧 صدای معرفی پریسا**. The selected clip must contain only that introduction (1–30 seconds).
 8. Tap **🧠 تحلیل هوشمند تدوین** to inspect scene changes, silence, and pacing. The bot saves a draft EDL. If a Parisa intro is selected, it inserts that intro followed immediately by the approved 8.04-second logo-motion segment.
-9. Review the saved plan. The render action is blocked until the approved logo-motion asset is configured in private B2. Once configured, the plan can be queued from Telegram; narration and subtitles are still a separate finishing stage.
+9. Upload the approved OVEIX SHOW logo-motion MP4 through the private Telegram upload link. Open **/media** and tap **🎞️ ثبت لوگوموشن** beside that file. The bot verifies 8.04-second duration and 16:9 aspect ratio, then registers it for this owner. Once registered, the saved plan can be queued from Telegram; narration and subtitles are still a separate finishing stage.
 10. Tap **🎬 ساخت مونتاژ اولیه** for the simple rough-cut fallback. The bot prevents duplicate queue submissions for the same collection.
 
 ## Storage and safety

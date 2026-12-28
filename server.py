@@ -4263,7 +4263,7 @@ def finish_media_task_sync(task_id, status, result=None, error=None, lease_token
                    SET status=%s, result=%s::jsonb, error=%s,
                        updated_at=NOW(),
                        finished_at=CASE WHEN %s IN ('completed','failed') THEN NOW() ELSE NULL END,
-                       locked_at=NULL
+                       locked_at=NULL,
                        lease_token=NULL
                    WHERE id=%s AND status='running' AND lease_token=%s::uuid""",
                 (
@@ -4693,7 +4693,7 @@ async def process_media_task(task):
                 # entire task would create another intermediate file; expose
                 # the existing render and let the owner retry mux separately.
                 recovery_id = int(result["intermediate_output_media_id"])
-                await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
+                await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error, lease_token)
                 await notify_media_task(
                     task["chat_id"],
                     f"ترکیب نریشن/زیرنویس درخواست #{task_id} ناموفق شد؛ نسخه تدوین‌شده حفظ شده است.\n"
@@ -4723,6 +4723,10 @@ async def process_media_task(task):
                 await notify_media_task(
                     task["chat_id"], failure_message, reply_markup=recovery_markup
                 )
+    except MediaTaskLeaseLost as exc:
+        # A reclaimed task belongs to another worker now. Do not overwrite its
+        # state, enqueue a retry, or send a misleading completion notification.
+        print(f"Media task #{task_id}: {exc}", flush=True)
     except Exception as exc:
         error = str(exc)[:1500]
         recovery_result = locals().get("result")

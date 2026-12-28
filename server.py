@@ -2302,8 +2302,11 @@ def register_brand_logo_motion(media_id: int, user_id: int, chat_id: int) -> dic
                     (media_id, user_id, chat_id),
                 )
                 media = cur.fetchone()
-        if not media or not str(media["content_type"] or "").startswith("video/"):
-            return failure("invalid_brand_asset", "Select a video uploaded by the configured Telegram owner.")
+        if not media or not (
+            str(media["content_type"] or "").lower() == "video/mp4"
+            or str(media["file_name"] or "").lower().endswith(".mp4")
+        ):
+            return failure("invalid_brand_asset", "Select an owner-uploaded MP4 logo-motion file.")
         storage, bucket = b2_storage_client()
         import imageio_ffmpeg
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()

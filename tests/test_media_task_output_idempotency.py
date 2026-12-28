@@ -93,6 +93,11 @@ class MediaTaskOutputIdempotencyTests(unittest.TestCase):
                         int(second_claim["result"]["output_media_id"]),
                         int(first["output_media_id"]),
                     )
+                    self.assertEqual(second_claim["result"]["checkpoint_stage"], stage)
+                    self.assertEqual(
+                        int(second_claim["result"]["checkpoint_outputs"][stage]["output_media_id"]),
+                        int(first["output_media_id"]),
+                    )
 
                     # The old lease cannot create or mutate a checkpoint after reclaim.
                     with self.assertRaises(server.MediaTaskLeaseLost):
@@ -104,7 +109,8 @@ class MediaTaskOutputIdempotencyTests(unittest.TestCase):
 
                     # Run the real task dispatcher and the real assemble/mux
                     # functions. Their early checkpoint lookup must avoid B2/FFmpeg.
-                    with patch.object(server, "notify_media_task", new=AsyncMock()):
+                    with patch.object(server, "notify_media_task", new=AsyncMock()), \\
+                         patch.object(server, "b2_storage_client", side_effect=AssertionError("checkpoint replay must not access B2")):
                         asyncio.run(server.process_media_task(second_claim))
 
                     with server.connect_db() as conn:

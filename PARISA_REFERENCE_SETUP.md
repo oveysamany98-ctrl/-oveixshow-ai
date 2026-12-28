@@ -17,3 +17,6 @@ embedding model, frame sampler, and render-worker gate are integrated and tested
 
 Never use a public URL or third-party face-recognition API for this reference. The current
 workflow keeps the image in the configured private B2 bucket.
+
+
+For visible Parisa identity QC, upload the official YuNet and SFace ONNX files as well. In `/media`, register each with its matching model button (**🧠 ثبت مدل YuNet** or **🧠 ثبت مدل SFace**). See [PARISA_LOCAL_FACE_QC.md](PARISA_LOCAL_FACE_QC.md) for model sources and worker dependency details.

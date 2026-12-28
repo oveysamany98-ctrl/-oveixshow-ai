@@ -66,3 +66,20 @@ If the second render fails after the first Short has been saved, the task record
 the partial output media IDs in its failure result and includes them in the
 owner notification for manual recovery. Shorts batch jobs are not automatically
 retried, avoiding duplicate first outputs.
+
+
+## Parisa and logo-motion placement rule
+
+The 8.04-second OVEIX SHOW logo motion is not a universal intro. It may
+appear only in a 16:9 long-form edit and only immediately after a dedicated
+Parisa introduction segment. The preceding segment must be explicitly marked
+as either `parisa_on_screen_intro` (Parisa is visibly on screen and speaks)
+or `parisa_voice_intro` (Parisa is not shown, but her spoken introduction is
+present). An ordinary clip, a silent intro, or an unmarked segment does not
+authorize the logo motion. Shorts and videos with neither Parisa on screen nor
+her spoken introduction must omit the logo motion entirely.
+
+This is a fail-closed placement check in the EDL renderer. Audio preservation
+and verification of the actual Parisa voice track are a separate muxing task;
+the marker alone must not be treated as proof that an audio file contains her
+voice.

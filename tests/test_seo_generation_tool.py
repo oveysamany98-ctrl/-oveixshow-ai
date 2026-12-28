@@ -42,12 +42,28 @@ class TelegramSeoWorkflowTests(unittest.TestCase):
   end=self.source.index('if command_name.startswith("script_storyboard:")',start)
   block=self.source[start:end]
   self.assertIn('callback_data": f"script_seo:{script_id}"',block)
-  self.assertIn("await generate_seo_package(int(raw_id))",block)
+  self.assertIn('callback_data": f"script_seo_refresh:{script_id}"',block)
+  self.assertIn("await generate_seo_package(script_id)",block)
   self.assertIn("یک درخواست Gemini مصرف می‌کند",block)
  def test_telegram_seo_output_is_review_only(self):
-  start=self.source.index('if command_name.startswith("script_seo:")')
+  start=self.source.index('if command_name.startswith(("script_seo:", "script_seo_refresh:")):')
   end=self.source.index('if command_name.startswith("script_storyboard:")',start)
   block=self.source[start:end]
   self.assertIn("thumbnail_prompt",block)
   self.assertIn("تصویر کاور ساخته نشده",block)
   self.assertIn("چیزی در یوتیوب منتشر نشده",block)
+ def test_opening_saved_seo_package_does_not_call_gemini_when_available(self):
+  start=self.source.index('if command_name.startswith(("script_seo:", "script_seo_refresh:")):')
+  end=self.source.index('if command_name.startswith("script_full:"):',start)
+  block=self.source[start:end]
+  self.assertIn("FROM seo_packages p",block)
+  self.assertIn("ORDER BY p.created_at DESC, p.id DESC",block)
+  self.assertIn("if not refresh_seo:",block)
+  self.assertIn("if result is None:",block)
+ def test_regeneration_is_explicit_and_accounted(self):
+  start=self.source.index('if command_name.startswith(("script_seo:", "script_seo_refresh:")):')
+  end=self.source.index('if command_name.startswith("script_full:"):',start)
+  block=self.source[start:end]
+  self.assertIn("script_seo_refresh:",block)
+  self.assertIn("درخواست Gemini مصرف می‌کند",block)
+  self.assertIn("await generate_seo_package(script_id)",block)

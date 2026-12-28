@@ -125,3 +125,6 @@ presets are rejected before FFmpeg runs.
 ### Dialogue-safe cut planning
 
 The deterministic editorial planner accepts optional `protected_intervals` (source-relative `start_seconds` / `end_seconds` pairs). These intervals can represent transcript-timed speech or important actions supplied by an upstream timing source. The planner avoids placing cuts inside protected intervals and prefers their edges when the selected pacing profile allows it. The smart-analysis MCP tool accepts one protected-interval list per source clip through `protected_intervals_by_clip`. This is timing-aware planning, not speech recognition or semantic understanding; callers must supply trustworthy intervals and review the edit.
+
+
+Subtitle cue integration: `analyze_edit_sources` optionally accepts `subtitle_cues_by_clip`, one list per source clip, with numeric `start_seconds` and `end_seconds` values. Nearby cues (up to a 0.30-second gap by default) are merged into protected speech blocks and passed to the editorial planner. This does not transcribe audio or infer meaning; it uses timestamps supplied by an upstream subtitle/transcription stage. Cue text is not required or stored by this timing helper.

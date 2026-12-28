@@ -32,8 +32,9 @@ guarantees. They must be calibrated against representative Parisa clips before p
 ## Important current limitation
 
 The optional local OpenCV YuNet + SFace provider and an in-memory video frame sampler now
-exist in `parisa_identity_provider.py`. They require the optional `requirements-face-qc.txt`
-and separately provisioned ONNX model files; no model weights are downloaded automatically.
+exist in `parisa_identity_provider.py`. The owner can upload the two official ONNX model
+files through Telegram `/upload` and register them from `/media`; their SHA-256 digests are
+verified before each use. The worker still requires the optional `requirements-face-qc.txt`.
 The provider is still not connected to the FFmpeg render worker. Registering the reference
 image and having a provider module do not mean generated videos are currently checked.
 Visible Parisa intro, body-scene, and outro clips in the EDL render worker now pass through

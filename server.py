@@ -351,6 +351,8 @@ CREATE TABLE IF NOT EXISTS telegram_clip_collection_items (
 );
 CREATE INDEX IF NOT EXISTS telegram_clip_collection_items_order_idx
     ON telegram_clip_collection_items (collection_id, position);
+ALTER TABLE telegram_clip_collection_items
+    ADD COLUMN IF NOT EXISTS parisa_on_screen BOOLEAN NOT NULL DEFAULT FALSE;
 
 ALTER TABLE media_upload_tokens
     ADD COLUMN IF NOT EXISTS collection_id BIGINT
@@ -4569,7 +4571,7 @@ async def telegram_webhook(request: Request):
                         )
                         return JSONResponse({"ok": True})
                     cur.execute(
-                        """SELECT m.id, m.file_name, m.content_type
+                        """SELECT m.id, m.file_name, m.content_type, i.parisa_on_screen
                            FROM telegram_clip_collection_items i
                            JOIN media_objects m ON m.id=i.media_object_id
                            WHERE i.collection_id=%s AND m.user_id=%s AND m.chat_id=%s
@@ -4654,6 +4656,9 @@ async def telegram_webhook(request: Request):
                         collection.get("parisa_outro_media_id"),
                     ) if value] or None
                 ),
+                parisa_visible_media_ids=[
+                    int(item["id"]) for item in clip_rows if item.get("parisa_on_screen")
+                ],
             )
             if not analysis_result.get("success"):
                 await telegram_send(
@@ -4800,6 +4805,19 @@ async def telegram_webhook(request: Request):
                                 cur.execute("UPDATE telegram_clip_collection_items SET position=-1 WHERE id=%s", (current["id"],))
                                 cur.execute("UPDATE telegram_clip_collection_items SET position=%s WHERE id=%s", (current["position"], neighbor["id"]))
                                 cur.execute("UPDATE telegram_clip_collection_items SET position=%s WHERE id=%s", (neighbor["position"], current["id"]))
+                    elif command_name.startswith("clip_parisa_visible:"):
+                        media_id = int(command_name.split(":", 1)[1])
+                        cur.execute(
+                            """UPDATE telegram_clip_collection_items
+                               SET parisa_on_screen=NOT parisa_on_screen
+                               WHERE collection_id=%s AND media_object_id=%s
+                               RETURNING parisa_on_screen""",
+                            (collection_id, media_id),
+                        )
+                        changed = cur.fetchone()
+                        if not changed:
+                            await telegram_send(chat_id, "این کلیپ در مجموعه فعلی پیدا نشد.")
+                            return JSONResponse({"ok": True})
                     elif command_name.startswith("clip_remove:"):
                         media_id = int(command_name.split(":", 1)[1])
                         cur.execute(
@@ -4818,7 +4836,7 @@ async def telegram_webhook(request: Request):
                             (collection_id,),
                         )
                     cur.execute(
-                        """SELECT m.id, m.file_name, i.position
+                        """SELECT m.id, m.file_name, i.position, i.parisa_on_screen
                            FROM telegram_clip_collection_items i
                            JOIN media_objects m ON m.id=i.media_object_id
                            WHERE i.collection_id=%s ORDER BY i.position""",
@@ -4843,13 +4861,18 @@ async def telegram_webhook(request: Request):
                 lines.append("برای ویدیوی بلند، یک کلیپ اختصاصی معرفی پریسا را انتخاب کن؛ لوگوموشن فقط بعد از آن قرار می‌گیرد.")
             rows = []
             for item in items:
-                lines.append(f"{item['position']}. {item['file_name']} (شناسه {item['id']})")
+                visible_note = " — حضور تصویری پریسا" if item.get("parisa_on_screen") else ""
+                lines.append(f"{item['position']}. {item['file_name']} (شناسه {item['id']}){visible_note}")
                 rows.append([
                     {"text": f"⬆️ {item['position']}", "callback_data": f"clip_up:{item['id']}"},
                     {"text": f"⬇️ {item['position']}", "callback_data": f"clip_down:{item['id']}"},
                     {"text": f"🗑 حذف {item['position']}", "callback_data": f"clip_remove:{item['id']}"},
                 ])
                 if collection["status"] == "ready":
+                    rows.append([{
+                        "text": "✖️ حذف برچسب پریسا" if item.get("parisa_on_screen") else "👩‍🎤 پریسا در این کلیپ دیده می‌شود",
+                        "callback_data": f"clip_parisa_visible:{item['id']}",
+                    }])
                     rows.append([
                         {"text": "👩‍🎤 معرفی تصویری پریسا", "callback_data": f"clip_intro_screen:{item['id']}"},
                         {"text": "🎧 معرفی صوتی + تصویر زمینه", "callback_data": f"clip_intro_voice:{item['id']}"} ,

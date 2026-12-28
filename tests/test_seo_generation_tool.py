@@ -23,6 +23,12 @@ class Tests(unittest.TestCase):
   self.assertIn("get_seo_package",self.functions)
   src=ast.get_source_segment(self.source,self.functions["get_seo_package"])
   self.assertIn("FROM seo_packages WHERE id=%s",src)
+ def test_manager_and_seo_docs_match_same_source_short_policy(self):
+  manager=(Path(__file__).resolve().parents[1]/"agents"/"manager.md").read_text(encoding="utf-8")
+  seo=(Path(__file__).resolve().parents[1]/"agents"/"seo_thumbnail.md").read_text(encoding="utf-8")
+  self.assertIn("both may come from one video or from different videos",manager)
+  self.assertIn("They may come from the same video or from different videos",seo)
+  self.assertNotIn("Each Short must come from a different",manager+seo)
  def test_schema_has_package_history(self):
   self.assertIn("CREATE TABLE IF NOT EXISTS seo_packages",self.source)
   self.assertIn("script_id BIGINT NOT NULL REFERENCES scripts(id)",self.source)

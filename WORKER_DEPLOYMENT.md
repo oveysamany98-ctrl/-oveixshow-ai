@@ -99,10 +99,7 @@ current free-tier eligibility, region capacity, idle-instance policy, and
 billing safeguards before relying on it. Do not create paid resources or
 upgrade an account as part of this setup.
 
-This worker currently performs the existing silent rough-cut assembly and
-narration/subtitle mux only. It is not yet the complete AI editing agent, and
-it does not generate the two Shorts, voiceover, music, styled captions,
-thumbnails, or final SEO package.
+This worker supports silent rough-cut assembly, EDL rendering, narration/subtitle mux, and (on the Parisa Draft branch) automatic tiny-ava v2 narration from the linked Persian script during long-form EDL rendering. It is not yet the complete AI editing agent, and it does not generate the two Shorts, licensed music, styled captions, thumbnails, or final SEO package.
 
 
 ## GitHub Actions one-task runner (no always-on VM)
@@ -171,7 +168,29 @@ for this workflow. Public standard Ubuntu runners currently provide 4 CPUs and
 does not make GitHub Actions a persistent server: each run is temporary, the
 schedule may be delayed, and each run handles only one task.
 
-This only moves the existing `assemble` and `mux` tasks off Render. It does
-not yet implement the complete AI video editor or the daily two-long/two-Short
-production pipeline. It is a low-cost worker pilot, not a guarantee that all
-future video sizes and durations will fit within one run.
+This moves the existing media tasks off Render and, in the Draft branch, adds cached CPU model assets for Parisa TTS. The worker's GitHub-hosted VM is ephemeral: the ONNX files are restored from an eviction-managed Actions cache or downloaded and checksum-verified on a cache miss. They are not stored on Render. The worker can now synthesize the linked script's intro and main narration, preserve the exact 8.04-second logo audio window, register the WAV in B2, and mux it into the rendered long-form MP4. This still does not implement the complete AI video editor or the daily two-long/two-Short pipeline.
+
+
+## Parisa TTS in the Draft worker
+
+The Draft branch's `.github/workflows/media-worker.yml` restores a cache keyed by
+the pinned tiny-ava v2 model and Persian G2P asset identities. On a cache miss,
+it downloads the three upstream ONNX files and verifies the tiny-ava SHA-256
+and both G2P Git blob IDs before installing `requirements-tts.txt`. Each
+one-task runner receives `PARISA_TTS_MODEL_DIR` plus the approved profile
+(`brand_v_override`, speed 0.96, pitch shift 0.02, pitch range 1.12).
+
+The cache is eviction-managed and the runner is temporary; this is not a
+permanent disk on Render. The workflow remains gated by
+`MEDIA_WORKER_ENABLED == 'true'` and the manual input for one-task runs.
+This Draft work does not change that variable, trigger a production task, or
+deploy either service.
+
+The Telegram long-form draft-render action now requires a linked saved script.
+It extracts only the spoken-script section, validates the intro/main split,
+generates both speech segments, pads the intro to its EDL clip duration, inserts
+the exact logo silence interval, uploads the composite WAV to owner-scoped B2
+media, then runs the existing MP4 narration/subtitle mux. If the TTS assets are
+not provisioned, the intro does not fit its video clip, or audio validation
+fails, the worker stops with an explicit error and preserves the intermediate
+video ID for recovery rather than claiming success.

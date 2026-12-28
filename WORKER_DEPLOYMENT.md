@@ -263,8 +263,8 @@ result checkpoint. The unique task/stage/index key is the idempotency boundary:
 repeated registration returns the same media and production-job IDs. If a worker
 dies after that transaction but before marking the task completed, stale recovery
 requeues the task; the next claim returns the saved result, and the actual
-assemble/mux function verifies the current lease and reads the committed stage
-checkpoint before doing any FFmpeg or B2 work. It then completes the task without
+worker dispatcher verifies the current lease and reads the committed stage
+checkpoint before calling the assemble/mux functions or doing any FFmpeg/B2 work. It then completes the task without
 rerendering or creating another media row/job. Each lease uses a distinct object
 key so a stale worker cannot overwrite the replacement worker's B2 object. A
 crash after B2 upload but before the Neon transaction can leave an unreferenced

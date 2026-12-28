@@ -91,7 +91,7 @@ This visual prompt must never be spoken.
             "-c:a", "aac", "-b:a", "192k", "-c:s", "mov_text",
             "-t", f"{video_duration:.3f}", "-movflags", "+faststart", str(output),
         ])
-        probe = run([ffmpeg, "-hide_banner", "-i", str(output), "-f", "null", "-"])
+        probe = run([ffmpeg, "-hide_banner", "-i", str(output), "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"])
         metadata = probe.stderr or ""
         if "Video:" not in metadata or "Audio:" not in metadata or "Subtitle:" not in metadata:
             raise RuntimeError("Final MP4 is missing a video, audio, or subtitle stream.")

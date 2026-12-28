@@ -504,6 +504,19 @@ CREATE TABLE IF NOT EXISTS media_audio_requirements (
 ALTER TABLE media_audio_requirements
     ADD COLUMN IF NOT EXISTS required_silence_intervals JSONB NOT NULL DEFAULT '[]'::jsonb;
 
+CREATE TABLE IF NOT EXISTS media_music_rights (
+    media_object_id BIGINT PRIMARY KEY REFERENCES media_objects(id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL, chat_id BIGINT NOT NULL,
+    license_type TEXT NOT NULL CHECK (license_type IN ('owner_created','commissioned','cc0','cc_by','commercial_license')),
+    evidence_reference TEXT NOT NULL, source_url TEXT,
+    monetized_youtube BOOLEAN NOT NULL DEFAULT FALSE,
+    territory TEXT NOT NULL, expires_on DATE, attribution_text TEXT NOT NULL DEFAULT '',
+    rights_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS media_music_rights_owner_idx
+    ON media_music_rights (user_id, chat_id, updated_at DESC);
+
 DO $migrate$
 BEGIN
     IF EXISTS (
@@ -2171,6 +2184,7 @@ def mux_narration_and_subtitles(
     output_name: str = "oveixshow_narrated.mp4",
     required_silence_seconds: float = 0.0,
     required_silence_intervals: list[dict] | None = None,
+    background_music_media_id: int = 0,
 ) -> dict:
     """Mix the full Parisa narration with the approved logo-motion source audio.
 
@@ -2182,12 +2196,13 @@ def mux_narration_and_subtitles(
         video_id = int(video_media_id)
         audio_id = int(narration_media_id)
         subtitle_id = int(subtitle_media_id or 0)
-        if video_id <= 0 or audio_id <= 0 or subtitle_id < 0:
+        music_id = int(background_music_media_id or 0)
+        if video_id <= 0 or audio_id <= 0 or subtitle_id < 0 or music_id < 0:
             return failure("invalid_media_ids", "Provide valid video and narration media IDs.")
         safe_name = Path(str(output_name)).name[:100]
         if not safe_name.lower().endswith(".mp4"):
             safe_name += ".mp4"
-        wanted = [video_id, audio_id] + ([subtitle_id] if subtitle_id else [])
+        wanted = [video_id, audio_id] + ([subtitle_id] if subtitle_id else []) + ([music_id] if music_id else [])
         ensure_schema_sync()
         with connect_db() as conn:
             with conn.cursor() as cur:
@@ -2205,6 +2220,26 @@ def mux_narration_and_subtitles(
             return failure("unsupported_video", "The selected source must be a video file.")
         if not str(narration["content_type"] or "").startswith("audio/"):
             return failure("unsupported_narration", "Narration must be an audio file.")
+        if music_id:
+            music = rows[music_id]
+            if not str(music["content_type"] or "").lower().startswith("audio/"):
+                return failure("unsupported_background_music", "Background music must be an audio file.")
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT license_type, evidence_reference, source_url, territory,
+                                  expires_on, attribution_text
+                           FROM media_music_rights
+                           WHERE media_object_id=%s AND user_id=%s AND chat_id=%s
+                             AND monetized_youtube=TRUE AND rights_confirmed=TRUE
+                             AND (expires_on IS NULL OR expires_on >= CURRENT_DATE)""",
+                        (music_id, music["user_id"], music["chat_id"]),
+                    )
+                    music_rights = cur.fetchone()
+            if not music_rights:
+                return failure("music_rights_not_verified", "Background music was rejected because current monetized-YouTube rights are not registered.")
+        else:
+            music_rights = None
         subtitle_suffix = ".srt"
         if subtitle_id:
             subtitle = rows[subtitle_id]
@@ -2284,12 +2319,15 @@ def mux_narration_and_subtitles(
             video_path = work / "source_video.mp4"
             audio_path = work / "narration_audio"
             subtitle_path = work / f"captions{subtitle_suffix}" if subtitle_id else None
+            music_path = work / "background_music" if music_id else None
             output_path = work / "narrated_output.mp4"
             storage.download_file(bucket, video["object_key"], str(video_path))
             storage.download_file(bucket, narration["object_key"], str(audio_path))
             if subtitle_id:
                 storage.download_file(bucket, rows[subtitle_id]["object_key"], str(subtitle_path))
-            for path in [video_path, audio_path] + ([subtitle_path] if subtitle_path else []):
+            if music_id:
+                storage.download_file(bucket, music["object_key"], str(music_path))
+            for path in [video_path, audio_path] + ([subtitle_path] if subtitle_path else []) + ([music_path] if music_path else []):
                 if not path.exists() or path.stat().st_size == 0:
                     return failure("download_failed", "A selected source file could not be downloaded.")
             def duration_seconds(path):
@@ -2357,6 +2395,9 @@ def mux_narration_and_subtitles(
             command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path), "-i", str(audio_path)]
             if subtitle_path:
                 command.extend(["-i", str(subtitle_path)])
+            music_input_index = 2 + (1 if subtitle_path else 0)
+            if music_path:
+                command.extend(["-stream_loop", "-1", "-i", str(music_path)])
                 from subtitle_burnin import build_persian_subtitle_filter
                 try:
                     caption_filter = build_persian_subtitle_filter(
@@ -2367,10 +2408,14 @@ def mux_narration_and_subtitles(
                 command.extend(["-vf", caption_filter])
             command.extend(["-map", "0:v:0"])
             video_has_audio = bool(re.search(r"Stream #\d+:\d+.*Audio:", video_metadata))
-            if video_has_audio:
-                # Keep the rendered logo-motion audio under Parisa's narration.
-                # Ordinary footage carries normalized silence, so this mix is
-                # safe across the complete long-form timeline.
+            if music_path:
+                from background_music import build_ducked_music_filter
+                command.extend([
+                    "-filter_complex",
+                    build_ducked_music_filter(music_input_index, include_brand_audio=video_has_audio),
+                    "-map", "[mixed]",
+                ])
+            elif video_has_audio:
                 command.extend([
                     "-filter_complex",
                     "[0:a:0]volume=0.35[brand];[1:a:0]volume=1.0[voice];"
@@ -2415,7 +2460,7 @@ def mux_narration_and_subtitles(
                         (
                             output_row["id"],
                             "Narrated MP4 with burned-in and selectable Persian subtitles" if subtitle_id else "Narrated MP4",
-                            f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; no background music added.",
+                            f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; background music ID: {music_id or 'disabled'}; rights: {music_rights['license_type'] if music_rights else 'not used'}.",
                         ),
                     )
                     job = cur.fetchone()
@@ -2852,11 +2897,70 @@ def register_brand_logo_motion(media_id: int, user_id: int, chat_id: int) -> dic
 
 
 @mcp.tool()
+def register_background_music_rights(
+    media_object_id: int, license_type: str, evidence_reference: str,
+    monetized_youtube: bool, territory: str, rights_confirmed: bool,
+    source_url: str = "", expires_on: str = "", attribution_text: str = "",
+) -> dict:
+    """Register owner-attested commercial YouTube music rights for an uploaded audio asset."""
+    try:
+        from background_music import validate_music_rights
+        rights = validate_music_rights(
+            license_type=license_type, evidence_reference=evidence_reference,
+            source_url=source_url, monetized_youtube=monetized_youtube,
+            territory=territory, expires_on=expires_on,
+            attribution_text=attribution_text, rights_confirmed=rights_confirmed,
+        )
+        media_id = int(media_object_id)
+        if media_id <= 0:
+            return failure("invalid_media_id", "Provide a positive audio media ID.")
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                cur.execute("SELECT id,user_id,chat_id,content_type FROM media_objects WHERE id=%s", (media_id,))
+                media = cur.fetchone()
+                if not owner or not media:
+                    return failure("media_not_found", "The audio file or configured Telegram owner was not found.")
+                if (int(media["user_id"]) != int(owner["user_id"]) or int(media["chat_id"]) != int(owner["chat_id"])
+                        or not str(media["content_type"] or "").lower().startswith("audio/")):
+                    return failure("invalid_music_asset", "Music must be an audio file uploaded by the configured Telegram owner.")
+                cur.execute(
+                    """INSERT INTO media_music_rights
+                       (media_object_id,user_id,chat_id,license_type,evidence_reference,source_url,
+                        monetized_youtube,territory,expires_on,attribution_text,rights_confirmed)
+                       VALUES (%s,%s,%s,%s,%s,%s,TRUE,%s,%s,%s,TRUE)
+                       ON CONFLICT (media_object_id) DO UPDATE SET
+                         user_id=EXCLUDED.user_id, chat_id=EXCLUDED.chat_id,
+                         license_type=EXCLUDED.license_type, evidence_reference=EXCLUDED.evidence_reference,
+                         source_url=EXCLUDED.source_url, monetized_youtube=TRUE, territory=EXCLUDED.territory,
+                         expires_on=EXCLUDED.expires_on, attribution_text=EXCLUDED.attribution_text,
+                         rights_confirmed=TRUE, updated_at=NOW()
+                       RETURNING media_object_id""",
+                    (media_id, owner["user_id"], owner["chat_id"], rights["license_type"],
+                     rights["evidence_reference"], rights["source_url"] or None, rights["territory"],
+                     rights["expires_on"], rights["attribution_text"]),
+                )
+                saved = cur.fetchone()
+        return {"success": True, "media_object_id": int(saved["media_object_id"]),
+                "license_type": rights["license_type"], "monetized_youtube": True,
+                "territory": rights["territory"], "expires_on": rights["expires_on"],
+                "attribution_required": rights["license_type"] == "cc_by",
+                "note": "Owner-attested rights metadata saved; retain the original license/evidence for audit."}
+    except (TypeError, ValueError) as exc:
+        return failure("invalid_music_rights", str(exc)[:350])
+    except Exception as exc:
+        return failure("music_rights_registration_failed", "Could not register the music rights.", detail=str(exc)[:250])
+
+
+@mcp.tool()
 def queue_edit_render(media_ids: list[int], edit_plan: dict,
                       output_name: str = "oveixshow_edited.mp4",
                       narration_media_id: int = 0,
                       subtitle_media_id: int = 0,
-                      narration_text: str = "") -> dict:
+                      narration_text: str = "",
+                      background_music_media_id: int = 0) -> dict:
     """Queue an EDL render for clips belonging to the configured Telegram owner."""
     try:
         if any(isinstance(value, bool) for value in media_ids):
@@ -2864,8 +2968,9 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
         ids = [int(value) for value in media_ids]
         narration_id = int(narration_media_id or 0)
         subtitle_id = int(subtitle_media_id or 0)
+        music_id = int(background_music_media_id or 0)
         narration_text = str(narration_text or "").strip()
-        if narration_id < 0 or subtitle_id < 0 or (subtitle_id and not (narration_id or narration_text)):
+        if narration_id < 0 or subtitle_id < 0 or music_id < 0 or (subtitle_id and not (narration_id or narration_text)):
             return failure("invalid_audio_options", "A subtitle track requires a narration audio file or Parisa narration text; media IDs must be non-negative.")
         if narration_id and narration_text:
             return failure("ambiguous_narration", "Provide either an uploaded narration file or Parisa narration text, not both.")
@@ -2908,7 +3013,7 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
                 owner = cur.fetchone()
                 if owner is None:
                     return failure("owner_not_configured", "Telegram owner is not configured.")
-                requested_ids = ids + ([narration_id] if narration_id else []) + ([subtitle_id] if subtitle_id else [])
+                requested_ids = ids + ([narration_id] if narration_id else []) + ([subtitle_id] if subtitle_id else []) + ([music_id] if music_id else [])
                 cur.execute("SELECT id, user_id, chat_id, content_type, file_name FROM media_objects WHERE id = ANY(%s)", (requested_ids,))
                 rows = {int(row["id"]): row for row in cur.fetchall()}
                 brand_motion_media_id = 0
@@ -2938,6 +3043,23 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
             narration = rows[narration_id]
             if narration["user_id"] != owner["user_id"] or narration["chat_id"] != owner["chat_id"] or not str(narration["content_type"] or "").startswith("audio/"):
                 return failure("invalid_narration", "Narration must be an audio file belonging to the configured Telegram owner.")
+        if music_id:
+            music = rows[music_id]
+            if (music["user_id"] != owner["user_id"] or music["chat_id"] != owner["chat_id"]
+                    or not str(music["content_type"] or "").lower().startswith("audio/")):
+                return failure("invalid_background_music", "Background music must be an owner-uploaded audio file.")
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT 1 FROM media_music_rights
+                           WHERE media_object_id=%s AND user_id=%s AND chat_id=%s
+                             AND monetized_youtube=TRUE AND rights_confirmed=TRUE
+                             AND (expires_on IS NULL OR expires_on >= CURRENT_DATE)""",
+                        (music_id, owner["user_id"], owner["chat_id"]),
+                    )
+                    approved_rights = cur.fetchone()
+            if not approved_rights:
+                return failure("music_rights_not_verified", "Music is disabled until valid monetized-YouTube rights and evidence are registered.")
         if subtitle_id:
             subtitle = rows[subtitle_id]
             subtitle_type = str(subtitle["content_type"] or "").lower()
@@ -2954,6 +3076,7 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
                 "media_ids": ids, "edit_plan": edit_plan, "output_name": safe_name,
                 "narration_media_id": narration_id, "subtitle_media_id": subtitle_id,
                 "narration_text": narration_text,
+                "background_music_media_id": music_id,
                 "brand_motion_media_id": brand_motion_media_id,
                 "required_silence_seconds": required_silence_seconds,
                 "required_silence_intervals": required_silence_intervals,
@@ -4148,6 +4271,7 @@ async def process_media_task(task):
                     mux_narration_and_subtitles, intermediate_id, narration_id, subtitle_id,
                     final_name, payload.get("required_silence_seconds", 0),
                     payload.get("required_silence_intervals", []),
+                    payload.get("background_music_media_id", 0),
                 )
                 if muxed.get("success"):
                     result = {

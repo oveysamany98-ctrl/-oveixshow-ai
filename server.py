@@ -2328,6 +2328,15 @@ def persist_media_task_output_sync(
                 "recovery_stage": "output_registered",
                 "checkpoint_stage": str(stage),
             }
+            current_result = task_row_result = None
+            cur.execute("SELECT result FROM media_processing_tasks WHERE id=%s", (int(task_id),))
+            task_result_row = cur.fetchone()
+            current_result = (task_result_row or {}).get("result") or {}
+            if isinstance(current_result, str):
+                current_result = json.loads(current_result)
+            checkpoint_outputs = dict(current_result.get("checkpoint_outputs") or {})
+            checkpoint_outputs[str(stage)] = result
+            result["checkpoint_outputs"] = checkpoint_outputs
             cur.execute(
                 """UPDATE media_processing_tasks
                    SET result=COALESCE(result,'{}'::jsonb) || %s::jsonb,
@@ -2537,7 +2546,7 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
                 detail = (completed.stderr or "FFmpeg concatenation failed.")[-1200:]
                 return failure("assembly_failed", "FFmpeg could not concatenate the normalized clips.", detail=detail)
             print(f"Assembly: FFmpeg completed; output size={output_path.stat().st_size} bytes. Uploading to B2.", flush=True)
-            object_key = (f"outputs/tasks/{int(task_id)}/{str(lease_token)}.mp4" if task_id is not None
+            object_key = (f"outputs/tasks/{int(task_id)}/assemble-0.mp4" if task_id is not None
                           else "outputs/" + uuid.uuid4().hex + ".mp4")
             storage.upload_file(
                 str(output_path), bucket, object_key,
@@ -2900,7 +2909,7 @@ def mux_narration_and_subtitles(
                 return failure("final_media_quality_failed", "The encoded MP4 did not pass final media quality control.", detail=str(exc)[:500])
             except subprocess.TimeoutExpired:
                 return failure("final_media_qc_timeout", "Final MP4 quality validation exceeded the 10-minute limit.")
-            object_key = (f"outputs/tasks/{int(task_id)}/{str(lease_token)}.mp4" if task_id is not None
+            object_key = (f"outputs/tasks/{int(task_id)}/mux-0.mp4" if task_id is not None
                           else "outputs/" + uuid.uuid4().hex + ".mp4")
             storage.upload_file(str(output_path), bucket, object_key, ExtraArgs={"ContentType": "video/mp4"})
             file_size = output_path.stat().st_size

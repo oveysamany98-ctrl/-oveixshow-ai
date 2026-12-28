@@ -4444,6 +4444,7 @@ async def telegram_webhook(request: Request):
     # Never process commands or send private production data in groups/channels.
     if chat.get("type") != "private":
         return JSONResponse({"ok": True})
+    stage = "owner_lookup"
     try:
         ensure_schema_sync()
         with connect_db() as conn:
@@ -4455,9 +4456,11 @@ async def telegram_webhook(request: Request):
                     cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton = TRUE")
                     owner = cur.fetchone()
         if not telegram_owner_chat_allowed(chat.get("type"), user_id, chat_id, owner):
+            stage = "owner_denied_reply"
             await telegram_send(chat_id, "این ربات خصوصی است و دسترسی شما تأیید نشده است.")
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/start") or (message.get("text") or "") == "menu_home":
+            stage = "send_main_menu"
             await telegram_send_menu(chat_id, "سلام! 👋\nبه مرکز فرماندهی Oveixshow خوش آمدی.\nاز دکمه‌های شیشه‌ای زیر برای مدیریت تولید محتوا استفاده کن.")
             return JSONResponse({"ok": True})
         if (message.get("text") or "").startswith("/upload"):
@@ -6252,7 +6255,14 @@ async def telegram_webhook(request: Request):
             await telegram_send(chat_id, "فایل دریافت شد و به‌صورت پایدار در فضای ابری پروژه ثبت شد. ✅")
             return JSONResponse({"ok": True})
         await telegram_send(chat_id, "پیامت رسید. برای ارسال ویدیو، فایل را بفرست.")
-    except Exception:
+    except Exception as exc:
+        # Log only the processing stage and exception class. Never log Telegram
+        # request URLs, tokens, chat IDs, user IDs, or message contents.
+        logging.error(
+            "Telegram webhook processing failed at stage=%s error_type=%s",
+            stage,
+            type(exc).__name__,
+        )
         return JSONResponse({"ok": True})
     return JSONResponse({"ok": True})
 

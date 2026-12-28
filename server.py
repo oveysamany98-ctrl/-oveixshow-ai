@@ -1747,7 +1747,7 @@ async def media_upload_page(request: Request):
 <style>body{font-family:sans-serif;max-width:560px;margin:40px auto;padding:18px;background:#111;color:#eee}
 main{background:#222;padding:22px;border-radius:16px}input,button{width:100%;padding:14px;margin:12px 0;box-sizing:border-box}
 button{background:#e5b52b;border:0;border-radius:9px;font-weight:bold}progress{width:100%}small{color:#bbb}</style>
-<main><h2>ارسال فایل به Oveixshow 🎬</h2><p>ویدیو، فایل نریشن یا زیرنویس SRT/WebVTT را از گوشی انتخاب کن.</p>
+<main><h2>ارسال فایل به Oveixshow 🎬</h2><p>ویدیو، نریشن، زیرنویس SRT/WebVTT، عکس مرجع پریسا یا مدل ONNX را از گوشی انتخاب کن.</p>
 <input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/*,audio/*,.jpg,.jpeg,.png,.webp,.onnx,.srt,.vtt,.mp4,.mov,.mkv,.mp3,.wav,.m4a,.aac">
 <button id="send">شروع آپلود</button><progress id="progress" value="0" max="100"></progress><p id="status">حداکثر حجم هر فایل: ۲ گیگابایت.</p>
 <small>لینک یک‌بارمصرف است و پس از ۳۰ دقیقه منقضی می‌شود.</small></main>

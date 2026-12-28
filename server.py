@@ -2230,6 +2230,17 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
             return failure("invalid_media_ids", "Provide 1 to 40 valid media IDs.")
         if not isinstance(segments, list) or not segments or len(segments) > 100 or aspect not in {"16:9", "9:16"}:
             return failure("invalid_edit_plan", "Provide 1–100 segments and target aspect ratio 16:9 or 9:16.")
+        try:
+            from edit_renderer import EditRenderError, validate_edit_plan_structure
+            validate_edit_plan_structure(edit_plan, len(ids))
+        except EditRenderError as exc:
+            return failure("invalid_edit_plan", str(exc)[:400])
+        if any(isinstance(item, dict) and item.get("purpose") == "brand_intro"
+               for item in segments) and not (os.environ.get("BRAND_LOGO_MOTION_OBJECT_KEY") or "").strip():
+            return failure(
+                "brand_asset_not_configured",
+                "The approved logo-motion asset is not yet configured in private B2 storage."
+            )
         safe_name = Path(str(output_name or "oveixshow_edited.mp4")).name[:100]
         if not safe_name.lower().endswith(".mp4"):
             safe_name += ".mp4"

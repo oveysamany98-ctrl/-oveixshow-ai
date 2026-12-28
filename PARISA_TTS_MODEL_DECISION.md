@@ -72,3 +72,17 @@ The implementation is Persian-only at this stage. Although tiny-ava v2 supports 
 ## Real CPU smoke result
 
 Latest GitHub Actions run: https://github.com/oveysamany98-ctrl/-oveixshow-ai/actions/runs/52336977681 (completed successfully; prior successful run: https://github.com/oveysamany98-ctrl/-oveixshow-ai/actions/runs/52336770832). The three upstream files were downloaded and verified: tiny-ava v2 ONNX 36,034,045 bytes (SHA-256 pinned), G2P encoder 3,459,754 bytes (Git blob ID pinned), G2P decoder 5,305,604 bytes (Git blob ID pinned). Output WAV: 24,000 Hz mono PCM-16, 7.88 s, 378,284 bytes; peak 0.668, RMS 0.051. The second run restored all three model binaries from cache (download step skipped). The generated audio is available as the `parisa-tiny-ava-v2-real-cpu-smoke` workflow artifact for seven days. Technical checks passed; subjective audio quality remains unapproved.
+
+
+## Owner selection and next Draft-only work — 2026-12-28
+
+The channel owner has listened to the comparison and selected **the first sample: tiny-ava v2 (Parisa voice ID 0)** as the sole model to continue developing in this Draft PR. Ava-82M is no longer the active development candidate; Cilla Lite remains excluded under its default non-commercial licence. This selection is not a claim that the voice has passed final naturalness or pronunciation approval.
+
+A new manual/PR CI workflow, `.github/workflows/parisa-tts-delivery-presets.yml`, generates three WAV auditions from the exact same Persian passage using tiny-ava v2 only:
+- warm: speed 0.96, pitch shift 0.02, pitch range 1.12
+- energetic: speed 1.04, pitch shift 0.06, pitch range 1.22
+- calm: speed 0.92, pitch shift -0.02, pitch range 0.92
+
+It verifies the pinned model assets and 24 kHz mono WAV integrity, then uploads WAVs and a technical report as a 14-day Actions artifact. These parameter presets are exploratory listening variants, not proven emotional labels or an automatic quality score. Human review remains required for naturalness, Persian pronunciation, prosody and suitability as Parisa's stable voice.
+
+This work remains on `feature/parisa-persian-tts` / PR #13. No merge, Production deploy, production queue activation, or permanent-worker asset provisioning is authorized by this selection.

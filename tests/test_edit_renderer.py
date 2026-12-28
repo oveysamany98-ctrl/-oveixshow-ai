@@ -33,6 +33,7 @@ class EditRendererCommandTests(unittest.TestCase):
             source = Path(work) / "source.mp4"
             source.write_bytes(b"source")
             plan = {"target_aspect_ratio": "16:9", "segments": [
+                {"clip_index": 0, "start_seconds": 0, "end_seconds": 2},
                 {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04}
             ]}
             with self.assertRaises(EditRenderError):
@@ -40,6 +41,7 @@ class EditRendererCommandTests(unittest.TestCase):
             logo = Path(work) / "logo.mp4"
             logo.write_bytes(b"logo")
             bad_plan = {"target_aspect_ratio": "16:9", "segments": [
+                {"clip_index": 0, "start_seconds": 0, "end_seconds": 2},
                 {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 9.0}
             ]}
             with self.assertRaises(EditRenderError):

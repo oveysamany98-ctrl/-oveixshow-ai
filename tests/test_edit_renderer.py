@@ -2,10 +2,48 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from edit_renderer import EditRenderError, build_concat_command, build_segment_command, render_edit_plan
+from edit_renderer import (
+    EditRenderError,
+    build_concat_command,
+    build_segment_command,
+    render_edit_plan,
+    validate_edit_plan_structure,
+)
 
 
 class EditRendererCommandTests(unittest.TestCase):
+    def test_preflight_accepts_valid_main_content_plan(self):
+        validate_edit_plan_structure({
+            "target_aspect_ratio": "16:9",
+            "segments": [{"clip_index": 0, "start_seconds": 0, "end_seconds": 3}],
+        }, 1)
+
+    def test_preflight_rejects_non_finite_timing_and_unknown_purpose(self):
+        for segment in (
+            {"clip_index": 0, "start_seconds": float("nan"), "end_seconds": 3},
+            {"clip_index": 0, "start_seconds": 0, "end_seconds": float("inf")},
+            {"clip_index": 0, "start_seconds": 0, "end_seconds": 3, "purpose": "unapproved"},
+        ):
+            with self.subTest(segment=segment):
+                with self.assertRaises(EditRenderError):
+                    validate_edit_plan_structure({
+                        "target_aspect_ratio": "16:9", "segments": [segment]
+                    }, 1)
+
+    def test_preflight_requires_parisa_intro_before_brand_motion(self):
+        valid = {"target_aspect_ratio": "16:9", "segments": [
+            {"purpose": "parisa_voice_intro", "clip_index": 0, "start_seconds": 0, "end_seconds": 2},
+            {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
+            {"clip_index": 0, "start_seconds": 2, "end_seconds": 5},
+        ]}
+        validate_edit_plan_structure(valid, 1)
+        invalid = {"target_aspect_ratio": "16:9", "segments": [
+            {"clip_index": 0, "start_seconds": 0, "end_seconds": 2},
+            {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
+        ]}
+        with self.assertRaisesRegex(EditRenderError, "immediately preceding Parisa"):
+            validate_edit_plan_structure(invalid, 1)
+
     def test_landscape_segment_is_bounded_and_normalized(self):
         cmd = build_segment_command("ffmpeg", "/tmp/in.mp4", "/tmp/out.mp4", 2, 7.5, "16:9")
         joined = " ".join(cmd)

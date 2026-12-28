@@ -2831,8 +2831,11 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
             return failure("ambiguous_narration", "Provide either an uploaded narration file or Parisa narration text, not both.")
         if narration_text:
             try:
+                from parisa_script_extractor import split_spoken_persian_script
                 from parisa_tts import validate_persian_text
-                narration_text = validate_persian_text(narration_text)
+                intro_text, main_text = split_spoken_persian_script(narration_text)
+                validate_persian_text(intro_text)
+                validate_persian_text(main_text)
             except (ImportError, ValueError) as exc:
                 return failure("invalid_parisa_narration_text", str(exc)[:400])
         segments = edit_plan.get("segments") if isinstance(edit_plan, dict) else None
@@ -3913,46 +3916,74 @@ async def notify_media_task(chat_id, message, reply_markup=None):
 
 
 def generate_and_register_parisa_narration(
-    narration_text: str, user_id: int, chat_id: int,
+    narration_text: str, edit_plan: dict, user_id: int, chat_id: int,
     output_name: str = "oveixshow_parisa_narration.wav",
 ) -> dict:
-    """Generate the approved Parisa voice locally and register its WAV in private B2 media."""
+    """Compose intro + exact logo silence + main narration, then register the WAV in B2."""
     try:
-        from parisa_tts import generate_parisa_narration, validate_persian_text
-        text = validate_persian_text(narration_text)
+        from parisa_tts import generate_parisa_narration, validate_persian_text, SAMPLE_RATE
+        from parisa_script_extractor import split_spoken_persian_script
+        intro_text, main_text = split_spoken_persian_script(narration_text)
+        validate_persian_text(intro_text)
+        validate_persian_text(main_text)
         if not (os.environ.get("PARISA_TTS_MODEL_DIR") or "").strip():
             return failure(
                 "parisa_tts_assets_not_provisioned",
                 "The dedicated media worker has no persistent PARISA_TTS_MODEL_DIR. "
-                "Provision the pinned tiny-ava v2 and Persian G2P assets on that worker before enabling automatic narration.",
+                "The pinned tiny-ava v2 and Persian G2P assets must be available to the worker before automatic narration can run.",
             )
+        intro_segment = next(
+            (item for item in (edit_plan or {}).get("segments", [])
+             if isinstance(item, dict) and item.get("purpose") in {"parisa_on_screen_intro", "parisa_voice_intro"}),
+            None,
+        )
+        if not intro_segment:
+            return failure("parisa_intro_missing", "The EDL must begin with a dedicated Parisa intro before logo motion.")
+        intro_duration = float(intro_segment["end_seconds"]) - float(intro_segment["start_seconds"])
+        from edit_plan_builder import BRAND_INTRO_DURATION_SECONDS
+        if not 1.0 <= intro_duration <= 30.0:
+            return failure("parisa_intro_duration_invalid", "The Parisa intro duration is outside the supported range.")
         ensure_schema_sync()
         with connect_db() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE"
-                )
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
                 owner = cur.fetchone()
-        if (
-            not owner
-            or int(owner["user_id"]) != int(user_id)
-            or int(owner["chat_id"]) != int(chat_id)
-        ):
+        if not owner or int(owner["user_id"]) != int(user_id) or int(owner["chat_id"]) != int(chat_id):
             return failure("owner_mismatch", "Parisa narration is restricted to the configured private Telegram owner.")
         safe_name = Path(str(output_name or "oveixshow_parisa_narration.wav")).name[:100]
         if not safe_name.lower().endswith(".wav"):
             safe_name = Path(safe_name).stem + ".wav"
+        import numpy as np
+        import soundfile as sf
         with tempfile.TemporaryDirectory(prefix="oveixshow-parisa-tts-") as workdir:
-            wav_path = Path(workdir) / safe_name
-            generated = generate_parisa_narration(text, wav_path)
-            if not wav_path.is_file() or wav_path.stat().st_size < 1024:
-                return failure("parisa_tts_output_invalid", "Parisa TTS did not produce a valid WAV file.")
+            work = Path(workdir)
+            intro_path, main_path, wav_path = work / "intro.wav", work / "main.wav", work / safe_name
+            intro_meta = generate_parisa_narration(intro_text, intro_path)
+            main_meta = generate_parisa_narration(main_text, main_path)
+            intro_audio, intro_rate = sf.read(str(intro_path), dtype="float32")
+            main_audio, main_rate = sf.read(str(main_path), dtype="float32")
+            if intro_rate != SAMPLE_RATE or main_rate != SAMPLE_RATE or intro_audio.ndim != 1 or main_audio.ndim != 1:
+                return failure("parisa_tts_audio_format_invalid", "Parisa intro/main WAVs must be 24 kHz mono.")
+            target_samples = round(intro_duration * SAMPLE_RATE)
+            if len(intro_audio) > target_samples + round(0.20 * SAMPLE_RATE):
+                return failure(
+                    "parisa_intro_speech_too_long",
+                    "The generated spoken intro is longer than the selected Parisa intro clip. Shorten the spoken intro or use a longer intro clip.",
+                    spoken_intro_seconds=round(len(intro_audio) / SAMPLE_RATE, 3),
+                    intro_clip_seconds=round(intro_duration, 3),
+                )
+            intro_audio = intro_audio[:target_samples]
+            if len(intro_audio) < target_samples:
+                intro_audio = np.pad(intro_audio, (0, target_samples - len(intro_audio)))
+            logo_silence = np.zeros(round(BRAND_INTRO_DURATION_SECONDS * SAMPLE_RATE), dtype=np.float32)
+            combined = np.concatenate((intro_audio, logo_silence, main_audio)).astype(np.float32, copy=False)
+            sf.write(str(wav_path), combined, SAMPLE_RATE, subtype="PCM_16")
+            info = sf.info(str(wav_path))
+            if info.samplerate != SAMPLE_RATE or info.channels != 1 or info.duration <= BRAND_INTRO_DURATION_SECONDS:
+                return failure("parisa_tts_composite_invalid", "The composed Parisa narration WAV failed format or duration validation.")
             storage, bucket = b2_storage_client()
             object_key = "outputs/" + uuid.uuid4().hex + ".wav"
-            storage.upload_file(
-                str(wav_path), bucket, object_key,
-                ExtraArgs={"ContentType": "audio/wav"},
-            )
+            storage.upload_file(str(wav_path), bucket, object_key, ExtraArgs={"ContentType": "audio/wav"})
             file_size = wav_path.stat().st_size
         with connect_db() as conn:
             with conn.cursor() as cur:
@@ -3966,26 +3997,23 @@ def generate_and_register_parisa_narration(
                 cur.execute(
                     """INSERT INTO production_jobs (media_object_id, brief, notes)
                        VALUES (%s,%s,%s) RETURNING id""",
-                    (
-                        audio_row["id"], "Parisa Persian narration WAV",
-                        "Generated by tiny-ava v2 / Parisa speaker 0 using the approved brand_v_override profile.",
-                    ),
+                    (audio_row["id"], "Parisa Persian narration WAV",
+                     "tiny-ava v2 / Parisa speaker 0; approved brand_v_override profile; intro padded to EDL duration; exact 8.04-second silence reserved for logo motion."),
                 )
                 job = cur.fetchone()
         return {
-            "success": True,
-            "narration_media_id": int(audio_row["id"]),
-            "production_job_id": int(job["id"]),
-            "file_name": safe_name,
-            "file_size": file_size,
-            "duration_seconds": generated.get("duration_seconds"),
-            "sample_rate": generated.get("sample_rate"),
-            "speaker_id": generated.get("speaker_id"),
-            "voice": generated.get("voice"),
-            "normalization_mode": generated.get("normalization_mode"),
-            "engine": generated.get("engine"),
-            "model_license": generated.get("model_license"),
-            "attribution": generated.get("attribution"),
+            "success": True, "narration_media_id": int(audio_row["id"]),
+            "production_job_id": int(job["id"]), "file_name": safe_name,
+            "file_size": file_size, "duration_seconds": round(info.duration, 3),
+            "intro_duration_seconds": round(intro_duration, 3),
+            "logo_silence_seconds": BRAND_INTRO_DURATION_SECONDS,
+            "main_narration_seconds": round(len(main_audio) / SAMPLE_RATE, 3),
+            "sample_rate": SAMPLE_RATE, "speaker_id": 0, "voice": "parisa",
+            "normalization_mode": os.environ.get("PARISA_TTS_NORMALIZATION", "brand_v_override"),
+            "engine": "tiny-ava-v2-onnxruntime-cpu", "model_license": "CC BY 4.0",
+            "attribution": "Powered by tiny-ava (Mehdi Allahyari / OncillaAI)",
+            "intro_engine_seconds": intro_meta.get("total_seconds"),
+            "main_engine_seconds": main_meta.get("total_seconds"),
         }
     except Exception as exc:
         return failure("parisa_tts_generation_failed", "Could not generate or register Parisa narration.", detail=str(exc)[:400])
@@ -4039,7 +4067,8 @@ async def process_media_task(task):
                 intermediate_id = result.get("output_media_id")
                 narration_meta = await asyncio.to_thread(
                     generate_and_register_parisa_narration,
-                    payload["narration_text"], task["user_id"], task["chat_id"],
+                    payload["narration_text"], payload["edit_plan"],
+                    task["user_id"], task["chat_id"],
                     Path(str(payload.get("output_name", "oveixshow_edited.mp4"))).stem[:80] + "_parisa.wav",
                 )
                 if narration_meta.get("success"):

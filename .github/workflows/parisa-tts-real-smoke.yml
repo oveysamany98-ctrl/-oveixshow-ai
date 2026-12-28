@@ -71,7 +71,7 @@ jobs:
               if name == "tiny-ava-v2.onnx":
                   actual = hashlib.sha256(raw).hexdigest()
               else:
-                  actual = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\\0" + raw).hexdigest()
+                  actual = hashlib.sha1(b"blob " + str(len(raw)).encode() + bytes([0]) + raw).hexdigest()
               if actual != digest:
                   raise SystemExit(f"Checksum mismatch for {name}: {actual}")
               print(f"Verified {name}: {len(raw):,} bytes")

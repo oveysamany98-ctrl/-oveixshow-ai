@@ -1,7 +1,8 @@
 # Daily Shorts Planner
 
 The daily policy is exactly two Shorts, sourced only from long-form videos
-produced for that same day. `shorts_planner.py` provides deterministic
+produced for that same day. Both Shorts may come from the same long-form video
+or from different same-day long-form videos; two distinct source videos are not required. `shorts_planner.py` provides deterministic
 candidate validation and ranking:
 
 - accepts candidate moments with source media ID, start/end time, score (0–100),

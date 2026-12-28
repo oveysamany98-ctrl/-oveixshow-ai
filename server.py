@@ -2398,6 +2398,7 @@ def mux_narration_and_subtitles(
             music_input_index = 2 + (1 if subtitle_path else 0)
             if music_path:
                 command.extend(["-stream_loop", "-1", "-i", str(music_path)])
+            if subtitle_path:
                 from subtitle_burnin import build_persian_subtitle_filter
                 try:
                     caption_filter = build_persian_subtitle_filter(
@@ -2419,11 +2420,12 @@ def mux_narration_and_subtitles(
                 command.extend([
                     "-filter_complex",
                     "[0:a:0]volume=0.35[brand];[1:a:0]volume=1.0[voice];"
-                    "[brand][voice]amix=inputs=2:duration=first:dropout_transition=0[mixed]",
+                    "[brand][voice]amix=inputs=2:duration=first:dropout_transition=0,"
+                    "alimiter=limit=0.95[mixed]",
                     "-map", "[mixed]",
                 ])
             else:
-                command.extend(["-map", "1:a:0"])
+                command.extend(["-map", "1:a:0", "-af", "alimiter=limit=0.95"])
             if subtitle_path:
                 command.extend(["-map", "2:0"])
             if subtitle_path:
@@ -2442,6 +2444,47 @@ def mux_narration_and_subtitles(
                 return failure("mux_timeout", "Narration and subtitle processing exceeded the 10-minute limit.")
             if completed.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
                 return failure("mux_failed", "FFmpeg could not combine narration and subtitles.", detail=(completed.stderr or "")[-1200:])
+
+            # Final quality gate: inspect the actual encoded MP4 and fully decode
+            # its video/audio streams before the artifact is uploaded to storage.
+            ffprobe = shutil.which("ffprobe")
+            if not ffprobe:
+                return failure("final_media_qc_unavailable", "ffprobe is required for final MP4 quality validation.")
+            probe_result = subprocess.run(
+                [ffprobe, "-v", "error", "-show_format", "-show_streams", "-of", "json", str(output_path)],
+                capture_output=True, text=True, timeout=60, check=False,
+            )
+            if probe_result.returncode != 0:
+                return failure("final_media_probe_failed", "ffprobe could not inspect the encoded MP4.", detail=(probe_result.stderr or "")[-800:])
+            try:
+                from media_quality_control import (
+                    MediaQualityError, validate_audio_levels,
+                    validate_black_frame_diagnostics, validate_probe_report,
+                )
+                probe_report = json.loads(probe_result.stdout or "{}")
+                media_qc = validate_probe_report(
+                    probe_report, expected_width=video_width, expected_height=video_height,
+                    subtitles_required=bool(subtitle_path), expected_duration=video_duration,
+                )
+                decode_result = subprocess.run(
+                    [ffmpeg, "-hide_banner", "-i", str(output_path),
+                     "-map", "0:v:0", "-map", "0:a:0",
+                     "-vf", "blackdetect=d=1:pix_th=0.10",
+                     "-af", "volumedetect", "-f", "null", "-"],
+                    capture_output=True, text=True, timeout=600, check=False,
+                )
+                if decode_result.returncode != 0:
+                    raise MediaQualityError("The final MP4 failed full video/audio decode.")
+                audio_qc = validate_audio_levels(decode_result.stderr or "")
+                visual_qc = validate_black_frame_diagnostics(
+                    decode_result.stderr or "", media_qc["duration_seconds"],
+                )
+                media_qc.update({"audio_levels": audio_qc, "visual_black_frame_check": visual_qc,
+                                 "full_decode": "passed"})
+            except (MediaQualityError, ValueError, TypeError, json.JSONDecodeError) as exc:
+                return failure("final_media_quality_failed", "The encoded MP4 did not pass final media quality control.", detail=str(exc)[:500])
+            except subprocess.TimeoutExpired:
+                return failure("final_media_qc_timeout", "Final MP4 quality validation exceeded the 10-minute limit.")
             object_key = "outputs/" + uuid.uuid4().hex + ".mp4"
             storage.upload_file(str(output_path), bucket, object_key, ExtraArgs={"ContentType": "video/mp4"})
             file_size = output_path.stat().st_size
@@ -2478,7 +2521,8 @@ def mux_narration_and_subtitles(
             "audio": "parisa_narration_plus_logo_motion_audio",
             "subtitles": "burned_in_and_selectable_mp4_track" if subtitle_id else "none",
             "subtitle_style": "Noto Sans Arabic; centered RTL; white text with dark outline; mobile-safe sizing" if subtitle_id else "none",
-            "background_music": "not_added",
+            "background_music": "mixed_and_ducked" if music_id else "disabled",
+            "final_media_quality_control": media_qc,
             "status": "received",
             "note": "Parisa's complete spoken script comes from the narration track; only logo-motion source audio is mixed from the video. Keep the narration silent over the logo interval. Persian captions are burned into the picture and retained as a selectable MP4 text track. Review synchronization and playback.",
         }

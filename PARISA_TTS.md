@@ -26,7 +26,7 @@ Authoritative sources:
 - Upstream frontend: https://github.com/mallahyari/tiny-ava/blob/main/demo/worker.js
 - Upstream project: https://github.com/mallahyari/tiny-ava
 
-The v2 ONNX model SHA-256 is ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2. Upstream voice IDs are Parisa 0, Mana 2, Maya 3. Model weights are CC BY 4.0; commercial use is allowed with attribution. Product credits must include “Powered by tiny-ava (Mehdi Allahyari / OncillaAI)” and link to the model card. Upstream source code is Apache-2.0; the Persian G2P frontend model is MIT (verify exact asset revision when provisioning).
+The v2 ONNX model SHA-256 is ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2. The inspected upstream frontend commit is 188fd27c7df8a3672f06ccc172885916256b87e6. G2P encoder Git blob: 4552ee4941dd67ff3e4adb26e5c47787cd947b21 (3,459,754 bytes); decoder Git blob: 29d7ef2f6c8ca944d9ad655625e1d194a3b757a2 (5,305,604 bytes). These are Git blob IDs, not SHA-256 digests; worker provisioning must calculate and pin SHA-256 for both binaries. Upstream voice IDs are Parisa 0, Mana 2, Maya 3. Model weights are CC BY 4.0; commercial use is allowed with attribution. Product credits must include “Powered by tiny-ava (Mehdi Allahyari / OncillaAI)” and link to the model card. Upstream source code is Apache-2.0; the Persian G2P frontend model is MIT (verify exact asset revision when provisioning).
 
 Do not commit binary model assets. Do not download weights at Render startup or on every ephemeral GitHub Actions run. Provision and cache them on a persistent controlled worker. The adapter verifies the v2 model SHA-256 by default. The G2P ONNX assets must also be pinned and checksum-verified in the worker provisioning process.
 

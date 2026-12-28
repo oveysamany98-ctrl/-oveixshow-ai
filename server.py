@@ -1437,6 +1437,7 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
         return failure("missing_key", "GEMINI_API_KEY is not configured on the server.")
     try:
         storage, bucket = b2_storage_client()
+        await asyncio.to_thread(storage.head_bucket, Bucket=bucket)
     except Exception as exc:
         return failure("storage_not_configured", "Private B2 thumbnail storage is not ready; no image request was sent.", detail=type(exc).__name__)
     ratio = "16:9" if target == "long_video" else "9:16"

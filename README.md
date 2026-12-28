@@ -49,10 +49,13 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 ## Remaining work
 
 - Automatic semantic highlight detection from video/audio and full story-continuity understanding; current cut planning is based on FFmpeg signals and supplied subtitle timing.
-- Automated narration generation and stable Parisa voice-provider/voice-ID configuration.
-- Licensed background-music selection/mixing. Music remains omitted unless monetized YouTube synchronization rights are verified.
-- Full finishing pipeline that combines EDL render, narration, burned-in/selectable subtitles, and approved licensed music into a quality-checked master.
-- Automated SEO and thumbnail generation.
+- Semantic highlight detection from video/audio and full story-continuity understanding; current cut planning still relies on FFmpeg signals, supplied subtitle timing, and owner-reviewed candidates.
+- Automated SEO package and thumbnail generation.
+- YouTube upload, scheduling, and analytics integration.
+- A human-reviewed real-footage branded render and voice-naturalness approval; CI uses synthetic footage and cannot replace owner review.
+- Production worker cutover and first real queue task remain gated behind explicit owner authorization. No production worker is activated by this Draft branch.
+
+The Draft branch now includes CPU-based tiny-ava v2 Parisa narration, Persian subtitle generation/burn-in plus a selectable MP4 subtitle track, final media QC, optional rights-gated music, and task-level recovery for assemble/mux. Background music remains off unless an owner-verified monetized-YouTube synchronization record is selected.
 - YouTube upload, scheduling, and analytics integration.
 - Owner upload of the approved logo-motion file to B2 and the first end-to-end branded render test on the deployed service.
 
@@ -103,7 +106,7 @@ All music must pass the documented rights-evidence gate in [MUSIC_LICENSE_POLICY
 
 - Media assembly requests are persisted in `media_processing_tasks` and claimed using PostgreSQL row locking (`SKIP LOCKED`). `/queue` lists recent task status. Failed tasks receive one retry; a worker heartbeat refreshes the task lease.
 - The default deployment still runs one in-process worker on Render. The feature branch adds `worker.py` for a separate Linux worker process and `DISABLE_MEDIA_WORKER=1` to disable the embedded Render worker after a separate worker has passed its test. See [WORKER_DEPLOYMENT.md](WORKER_DEPLOYMENT.md). Do not disable the Render worker until the external worker is running and verified.
-- Queue delivery is at-least-once: a restart after output creation but before task completion can cause a duplicate output on retry. Check `/queue` and `/media` before manually retrying. The current assembly operations are still rough-cut/mux tools, not the complete AI editor or publish-ready pipeline.
+- Queue processing uses bounded retries, lease fencing, and stage-specific output checkpoints. Assemble/mux outputs are registered atomically with their task checkpoints; after a crash following checkpoint commit, recovery reuses the saved output instead of rerendering it. A B2 upload that occurs before its Neon checkpoint can still leave an unreferenced attempt object, handled separately by the age-gated orphan inventory. This is not a distributed exactly-once transaction across B2 and Neon. Check `/queue` and `/media` before manually retrying. The current system is not yet the complete AI editor or an automated publishing pipeline.
 
 
 ## Topic selection modes
@@ -124,7 +127,7 @@ Telegram clip collections can now be marked ready and submitted once to the exis
 The YouTube Data API v3 client and first Telegram discovery workflow are in youtube_discovery.py and server.py. Telegram supports regional popular-video browsing, keyword search, selecting a result as an inspiration source, saving selected video/channel references in PostgreSQL, and listing saved sources. Send `ویدیو: <link>` or `کانال: <link>` to save a direct reference. Configure YOUTUBE_API_KEY as a Render secret to enable live requests. User-uploaded clip grouping, detailed creator-style analysis, reaction scripting, and final AI editing remain follow-up work; see YOUTUBE_DISCOVERY.md. The client does not download or reuse other creators' footage.
 
 
-The recurring virtual host's mandatory identity, voice, studio, natural-motion and visual quality rules are defined in `agents/virtual_host_continuity.md` and enforced by both the researcher and video producer agent instructions. The saved reference image is named «یوتیوبر مجازی». A concrete persistent voice provider/ID still needs configuration before voice identity can be technically guaranteed.
+The recurring virtual host's mandatory identity, voice, studio, natural-motion and visual quality rules are defined in `agents/virtual_host_continuity.md` and enforced by both the researcher and video producer agent instructions. The saved reference image is named «یوتیوبر مجازی». The Draft TTS adapter uses tiny-ava v2 Parisa speaker ID 0 with the selected `brand_v_override` pronunciation profile; this does not establish human approval of voice naturalness or guarantee visual identity outside the configured face-QC gate.
 
 
 ## Parisa identity quality control

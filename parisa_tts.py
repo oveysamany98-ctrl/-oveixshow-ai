@@ -44,7 +44,7 @@ def normalize_text(text:str)->str:
         raise ValueError(f"Unsupported PARISA_TTS_NORMALIZATION: {mode}")
     s=unicodedata.normalize("NFC",text)
     s="".join(CHAR_MAP.get(c,c) for c in s)
-    if mode in {"brand_split","brand_v_override"}:
+    if mode in {"brand_split","brand_v_override","human_diacritics"}:
         s=re.sub(r"اویکس[\u200c\s-]*شو","اویکس شو",s)
     elif mode=="vowel_hints":
         s=re.sub(r"اویکس[\u200c\s-]*شو","اویِکس شو",s)
@@ -126,7 +126,7 @@ def repr1_to_words(repr1:str,source_words:list[str]|None=None):
     for word_index,raw in enumerate(repr1.strip().split()):
         # Exact owner-approved pronunciation for the channel brand.
         # "اویکس" is spoken /oːveɪks/: long o + V + "ay" + k + s.
-        if os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override").strip().lower()=="brand_v_override" and source_words and word_index<len(source_words):
+        if os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override").strip().lower() in {"brand_v_override","human_diacritics"} and source_words and word_index<len(source_words):
             source=re.sub(r"[\u064b-\u065f\u0670]","",source_words[word_index]).strip("،,.;:!?؟")
             # Owner-approved lexical pronunciations; keep the brand's /v/ fixed.
             lexicon={

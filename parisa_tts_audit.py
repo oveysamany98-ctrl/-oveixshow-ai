@@ -55,8 +55,8 @@ def main():
       "note":"WER/CER are approximate ASR-based pronunciation/intelligibility proxies, not human evaluation, naturalness, prosody, MOS, or voice-identity scores.",
       "samples":[]
     }
-    for name in ["warm","energetic","calm"]:
-        path=root/f"parisa-{name}.wav"
+    for path in sorted(root.glob("parisa-*.wav")):
+        name=path.stem.removeprefix("parisa-")
         segments, info=model.transcribe(str(path),language="fa",beam_size=5,vad_filter=False,condition_on_previous_text=False)
         transcript=" ".join(s.text.strip() for s in segments).strip()
         report["samples"].append({"preset":name,"file":path.name,"asr_transcript":transcript,**metrics(REFERENCE,transcript)})

@@ -49,6 +49,15 @@ class TelegramMediaDownloadTests(unittest.TestCase):
         self.assertIn('media_download:{recovery_id}', process[recovery_branch:retry_branch])
         self.assertIn("Retrying the entire task would create another intermediate file", process)
 
+    def test_unexpected_post_render_exception_preserves_downloadable_output(self):
+        process = ast.get_source_segment(self.source, self.functions["process_media_task"])
+        exception_branch = process[process.rfind("    except Exception as exc:"):]
+        self.assertIn('locals().get("result")', exception_branch)
+        self.assertIn('recovery_result.get("output_media_id")', exception_branch)
+        self.assertIn('finish_media_task_sync, task_id, "failed"', exception_branch)
+        self.assertIn('media_download:{int(recovery_id)}', exception_branch)
+        self.assertIn("Never rerender that persisted file", exception_branch)
+
     def test_notification_helper_accepts_inline_markup(self):
         source = ast.get_source_segment(self.source, self.functions["notify_media_task"])
         self.assertIn("reply_markup=None", source)

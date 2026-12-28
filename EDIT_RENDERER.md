@@ -110,3 +110,13 @@ argument is only used when a measured BPM is available; zero leaves beat
 alignment disabled. Suggestions remain advisory until checked against the
 storyboard, transcript, dialogue, and continuity. No paid AI service or new
 runtime package is required for this stage.
+
+## Per-shot digital camera movement
+
+EDL segments may opt into `camera_motion` values `none`, `slow_push_in`,
+or `slow_pull_out`. The renderer applies a subtle, capped 4.5% digital move
+at the output resolution. The pacing suggester assigns restrained push-ins
+for selected balanced/energetic shots and leaves calm shots static. Parisa
+opening segments and the brand logo motion are deliberately excluded from
+these extra moves to preserve identity and the approved brand asset. Unknown
+presets are rejected before FFmpeg runs.

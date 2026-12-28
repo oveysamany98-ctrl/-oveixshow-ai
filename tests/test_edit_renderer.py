@@ -28,6 +28,23 @@ class EditRendererCommandTests(unittest.TestCase):
         self.assertIn("copy", cmd)
         self.assertIn("-an", cmd)
 
+    def test_brand_intro_requires_approved_asset_and_exact_duration(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "source.mp4"
+            source.write_bytes(b"source")
+            plan = {"target_aspect_ratio": "16:9", "segments": [
+                {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04}
+            ]}
+            with self.assertRaises(EditRenderError):
+                render_edit_plan("ffmpeg", [str(source)], [12], plan, work)
+            logo = Path(work) / "logo.mp4"
+            logo.write_bytes(b"logo")
+            bad_plan = {"target_aspect_ratio": "16:9", "segments": [
+                {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 9.0}
+            ]}
+            with self.assertRaises(EditRenderError):
+                render_edit_plan("ffmpeg", [str(source)], [12], bad_plan, work, brand_intro_path=str(logo))
+
     def test_renderer_rejects_unknown_clip_before_ffmpeg(self):
         with tempfile.TemporaryDirectory() as work:
             with self.assertRaises(EditRenderError):
@@ -45,6 +62,25 @@ class EditRendererCommandTests(unittest.TestCase):
                     "target_aspect_ratio": "16:9",
                     "segments": [{"clip_index": 0, "start_seconds": 1, "end_seconds": 5}]
                 }, work)
+
+    def test_renderer_renders_brand_intro_as_separate_asset(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "source.mp4"
+            logo = Path(work) / "logo.mp4"
+            source.write_bytes(b"source")
+            logo.write_bytes(b"logo")
+            plan = {"target_aspect_ratio": "16:9", "segments": [
+                {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
+                {"clip_index": 0, "start_seconds": 1, "end_seconds": 3},
+            ]}
+            def fake_run(command, **kwargs):
+                Path(command[-1]).write_bytes(b"rendered")
+                return type("Result", (), {"returncode": 0, "stderr": ""})()
+            with patch("edit_renderer.subprocess.run", side_effect=fake_run):
+                result = render_edit_plan("ffmpeg", [str(source)], [12], plan, work, brand_intro_path=str(logo))
+            self.assertEqual(result["segment_count"], 2)
+            self.assertEqual(result["duration_seconds"], 10.04)
+            self.assertEqual(result["source_clip_count"], 1)
 
     def test_renderer_builds_output_for_valid_plan(self):
         with tempfile.TemporaryDirectory() as work:

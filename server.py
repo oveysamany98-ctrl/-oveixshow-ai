@@ -3197,6 +3197,17 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                         (output_row["id"], "EDL render with Parisa and logo-motion audio",
                          f"Source IDs: {','.join(str(value) for value in ids)}; segments: {rendered['segment_count']}; aspect: {edit_plan.get('target_aspect_ratio')}."))
                     job = cur.fetchone()
+                    from audio_validation import required_opening_silence_seconds
+                    required_silence = required_opening_silence_seconds(edit_plan)
+                    cur.execute(
+                        """INSERT INTO media_audio_requirements
+                           (media_object_id, required_opening_silence_seconds)
+                           VALUES (%s,%s)
+                           ON CONFLICT (media_object_id)
+                           DO UPDATE SET required_opening_silence_seconds=EXCLUDED.required_opening_silence_seconds,
+                                         created_at=NOW()""",
+                        (output_row["id"], required_silence),
+                    )
         return {"success": True, "output_media_id": output_row["id"],
                 "production_job_id": job["id"], "file_name": safe_name,
                 "file_size": file_size, "source_media_ids_in_order": ids,

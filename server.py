@@ -2044,11 +2044,11 @@ def mux_narration_and_subtitles(
     subtitle_media_id: int = 0,
     output_name: str = "oveixshow_narrated.mp4",
 ) -> dict:
-    """Add a narration track and optional selectable SRT subtitles to an assembled MP4.
+    """Mix full-timeline narration with preserved Parisa-intro/logo audio and optional SRT.
 
-    This does not add background music. Subtitle text remains a selectable MP4 track;
-    it is not burned into the picture. Use only narration and subtitle files belonging
-    to the same media owner as the source video.
+    The narration file must contain silence during the Parisa intro and logo-motion
+    interval to avoid repeating her spoken introduction. Ordinary footage audio is
+    intentionally silent. Subtitles remain selectable, not burned into the picture.
     """
     try:
         video_id = int(video_media_id)

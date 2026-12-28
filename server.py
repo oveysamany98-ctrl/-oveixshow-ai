@@ -1435,6 +1435,10 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
     api_key, _ = get_settings()
     if not api_key:
         return failure("missing_key", "GEMINI_API_KEY is not configured on the server.")
+    try:
+        storage, bucket = b2_storage_client()
+    except Exception as exc:
+        return failure("storage_not_configured", "Private B2 thumbnail storage is not ready; no image request was sent.", detail=type(exc).__name__)
     ratio = "16:9" if target == "long_video" else "9:16"
     with connect_db() as conn:
         with conn.cursor() as cur:
@@ -1480,9 +1484,7 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
 
     object_key = f"outputs/thumbnails/{package_id}/{target}/{uuid.uuid4().hex}.png"
     file_name = f"oveixshow-thumbnail-{package_id}-{target}.png"
-    storage = None
     try:
-        storage, bucket = b2_storage_client()
         await asyncio.to_thread(
             storage.put_object,
             Bucket=bucket,

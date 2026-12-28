@@ -299,6 +299,16 @@ CREATE TABLE IF NOT EXISTS youtube_source_analyses (
 CREATE INDEX IF NOT EXISTS youtube_source_analyses_owner_idx
     ON youtube_source_analyses (user_id, chat_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS telegram_update_receipts (
+    update_id BIGINT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('processing','completed')),
+    lease_token UUID NOT NULL,
+    locked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS telegram_update_receipts_status_idx
+    ON telegram_update_receipts (status, locked_at);
+
 CREATE TABLE IF NOT EXISTS telegram_owner (
     singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
     user_id BIGINT NOT NULL,
@@ -4808,7 +4818,112 @@ async def stop_media_worker():
 
 
 
+
+def claim_telegram_update_sync(update_id):
+    """Claim a Telegram update once; reclaim only abandoned processing leases."""
+    lease_token = str(uuid.uuid4())
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO telegram_update_receipts
+                       (update_id, status, lease_token, locked_at)
+                   VALUES (%s, 'processing', %s::uuid, NOW())
+                   ON CONFLICT (update_id) DO NOTHING
+                   RETURNING update_id""",
+                (int(update_id), lease_token),
+            )
+            if cur.fetchone():
+                return {"state": "claimed", "lease_token": lease_token}
+            cur.execute(
+                """UPDATE telegram_update_receipts
+                   SET lease_token=%s::uuid, locked_at=NOW()
+                   WHERE update_id=%s AND status='processing'
+                     AND locked_at < NOW() - INTERVAL '30 minutes'
+                   RETURNING update_id""",
+                (lease_token, int(update_id)),
+            )
+            if cur.fetchone():
+                return {"state": "claimed", "lease_token": lease_token}
+            cur.execute(
+                "SELECT status FROM telegram_update_receipts WHERE update_id=%s",
+                (int(update_id),),
+            )
+            row = cur.fetchone()
+            return {"state": "completed" if row and row["status"] == "completed" else "busy"}
+
+
+def complete_telegram_update_sync(update_id, lease_token):
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE telegram_update_receipts
+                   SET status='completed', completed_at=NOW(), locked_at=NOW()
+                   WHERE update_id=%s AND status='processing'
+                     AND lease_token=%s::uuid""",
+                (int(update_id), str(lease_token)),
+            )
+            return cur.rowcount == 1
+
+
+def release_telegram_update_sync(update_id, lease_token):
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """DELETE FROM telegram_update_receipts
+                   WHERE update_id=%s AND status='processing'
+                     AND lease_token=%s::uuid""",
+                (int(update_id), str(lease_token)),
+            )
+            return cur.rowcount == 1
+
+
 async def telegram_webhook(request: Request):
+    # Telegram retries use the same update_id. Persist a fenced receipt so
+    # completed updates cannot enqueue the same work twice.
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    supplied = request.headers.get("x-telegram-bot-api-secret-token", "")
+    if not token or not hmac.compare_digest(supplied, telegram_secret(token)):
+        return JSONResponse({"ok": False}, status_code=401)
+    try:
+        update = await request.json()
+        update_id = update.get("update_id")
+        update_id = int(update_id) if update_id is not None else None
+    except Exception:
+        return JSONResponse({"ok": False}, status_code=400)
+    if update_id is None:
+        return await telegram_webhook_impl(request)
+    try:
+        await asyncio.to_thread(ensure_schema_sync)
+        claim = await asyncio.to_thread(claim_telegram_update_sync, update_id)
+    except Exception:
+        logging.exception("Could not claim Telegram update; requesting Telegram retry.")
+        return JSONResponse({"ok": False}, status_code=503)
+    if claim["state"] == "completed":
+        return JSONResponse({"ok": True, "duplicate": True})
+    if claim["state"] != "claimed":
+        return JSONResponse({"ok": False, "retry": True}, status_code=503)
+    lease_token = claim["lease_token"]
+    try:
+        response = await telegram_webhook_impl(request)
+        if 200 <= response.status_code < 300:
+            completed = await asyncio.to_thread(
+                complete_telegram_update_sync, update_id, lease_token
+            )
+            if not completed:
+                logging.error("Telegram update %s lost its receipt lease before completion.", update_id)
+                return JSONResponse({"ok": False}, status_code=503)
+        else:
+            await asyncio.to_thread(release_telegram_update_sync, update_id, lease_token)
+        return response
+    except Exception:
+        try:
+            await asyncio.to_thread(release_telegram_update_sync, update_id, lease_token)
+        except Exception:
+            logging.exception("Could not release failed Telegram update receipt.")
+        raise
+
+
+async def telegram_webhook_impl(request: Request):
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
     if not token:
         return JSONResponse({"ok": False}, status_code=503)

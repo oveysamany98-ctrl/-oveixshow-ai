@@ -15,11 +15,12 @@ The current adapter intentionally rejects Latin-script words instead of silently
 
 ## Model assets
 
-Provision these four files in a persistent directory outside Git:
+Provision these three binary files in a persistent directory outside Git:
 - tiny-ava-v2.onnx — upstream v2 ONNX model (34.4 MB).
-- tiny-ava-v2.json — upstream v2 metadata and symbol table.
 - g2p_encoder.onnx — Persian G2P encoder.
 - g2p_decoder.onnx — Persian G2P decoder.
+
+The pinned metadata and exact 84-symbol token table are committed as tiny-ava-v2.json in this repository; the adapter loads that file automatically unless PARISA_TTS_MANIFEST overrides it.
 
 Authoritative sources:
 - Model card: https://huggingface.co/mehdi-hf/tiny-ava
@@ -50,7 +51,7 @@ Optional environment:
 ## Validation and release gates
 
 - Unit tests do not download model weights.
-- A real-model smoke test must run on the persistent worker with all four model assets; listen to the WAV and verify Persian pronunciation before approving the voice.
+- A real-model smoke test must run on the persistent worker with the three binary model assets and committed metadata; listen to the WAV and verify Persian pronunciation before approving the voice.
 - CPU speed figures published upstream are author-reported, not measurements from our worker.
 - This PR does not add Telegram queue integration, B2 registration, or automated MUX orchestration.
 - Do not merge or enable in Production until model smoke testing, pronunciation review, and persistent-worker asset provisioning are complete.

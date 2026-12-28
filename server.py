@@ -3953,34 +3953,17 @@ def generate_and_register_parisa_narration(
         safe_name = Path(str(output_name or "oveixshow_parisa_narration.wav")).name[:100]
         if not safe_name.lower().endswith(".wav"):
             safe_name = Path(safe_name).stem + ".wav"
-        import numpy as np
-        import soundfile as sf
+        from parisa_video_pipeline import compose_parisa_narration
         with tempfile.TemporaryDirectory(prefix="oveixshow-parisa-tts-") as workdir:
             work = Path(workdir)
             intro_path, main_path, wav_path = work / "intro.wav", work / "main.wav", work / safe_name
             intro_meta = generate_parisa_narration(intro_text, intro_path)
             main_meta = generate_parisa_narration(main_text, main_path)
-            intro_audio, intro_rate = sf.read(str(intro_path), dtype="float32")
-            main_audio, main_rate = sf.read(str(main_path), dtype="float32")
-            if intro_rate != SAMPLE_RATE or main_rate != SAMPLE_RATE or intro_audio.ndim != 1 or main_audio.ndim != 1:
-                return failure("parisa_tts_audio_format_invalid", "Parisa intro/main WAVs must be 24 kHz mono.")
-            target_samples = round(intro_duration * SAMPLE_RATE)
-            if len(intro_audio) > target_samples + round(0.20 * SAMPLE_RATE):
-                return failure(
-                    "parisa_intro_speech_too_long",
-                    "The generated spoken intro is longer than the selected Parisa intro clip. Shorten the spoken intro or use a longer intro clip.",
-                    spoken_intro_seconds=round(len(intro_audio) / SAMPLE_RATE, 3),
-                    intro_clip_seconds=round(intro_duration, 3),
-                )
-            intro_audio = intro_audio[:target_samples]
-            if len(intro_audio) < target_samples:
-                intro_audio = np.pad(intro_audio, (0, target_samples - len(intro_audio)))
-            logo_silence = np.zeros(round(BRAND_INTRO_DURATION_SECONDS * SAMPLE_RATE), dtype=np.float32)
-            combined = np.concatenate((intro_audio, logo_silence, main_audio)).astype(np.float32, copy=False)
-            sf.write(str(wav_path), combined, SAMPLE_RATE, subtype="PCM_16")
-            info = sf.info(str(wav_path))
-            if info.samplerate != SAMPLE_RATE or info.channels != 1 or info.duration <= BRAND_INTRO_DURATION_SECONDS:
-                return failure("parisa_tts_composite_invalid", "The composed Parisa narration WAV failed format or duration validation.")
+            composite_meta = compose_parisa_narration(
+                intro_path, main_path, intro_duration, wav_path,
+                logo_duration_seconds=BRAND_INTRO_DURATION_SECONDS,
+                sample_rate=SAMPLE_RATE,
+            )
             storage, bucket = b2_storage_client()
             object_key = "outputs/" + uuid.uuid4().hex + ".wav"
             storage.upload_file(str(wav_path), bucket, object_key, ExtraArgs={"ContentType": "audio/wav"})
@@ -4004,10 +3987,10 @@ def generate_and_register_parisa_narration(
         return {
             "success": True, "narration_media_id": int(audio_row["id"]),
             "production_job_id": int(job["id"]), "file_name": safe_name,
-            "file_size": file_size, "duration_seconds": round(info.duration, 3),
+            "file_size": file_size, "duration_seconds": composite_meta["duration_seconds"],
             "intro_duration_seconds": round(intro_duration, 3),
-            "logo_silence_seconds": BRAND_INTRO_DURATION_SECONDS,
-            "main_narration_seconds": round(len(main_audio) / SAMPLE_RATE, 3),
+            "logo_silence_seconds": composite_meta["logo_silence_seconds"],
+            "main_narration_seconds": composite_meta["main_narration_seconds"],
             "sample_rate": SAMPLE_RATE, "speaker_id": 0, "voice": "parisa",
             "normalization_mode": os.environ.get("PARISA_TTS_NORMALIZATION", "brand_v_override"),
             "engine": "tiny-ava-v2-onnxruntime-cpu", "model_license": "CC BY 4.0",

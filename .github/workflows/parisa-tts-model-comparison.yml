@@ -92,20 +92,6 @@ jobs:
           python -m pip install -r requirements-tts-compare.txt
           python -m pip install "https://huggingface.co/xmanii/Ava-82M/resolve/24160e4/ava_tts-0.2.0-py3-none-any.whl"
 
-      - name: Download Ava-82M pinned model snapshot
-        run: |
-          python - <<'PY'
-          import os
-          from huggingface_hub import snapshot_download
-          path = snapshot_download(
-              repo_id="xmanii/Ava-82M",
-              revision="24160e4",
-              local_dir=os.environ["PARISA_AVA_MODEL_DIR"],
-              ignore_patterns=["samples/*", "*.md"],
-          )
-          print("Ava model snapshot:", path)
-          PY
-
       - name: Optional Cilla Lite commercial-license gate
         if: github.event_name == 'workflow_dispatch' && inputs.enable_cilla_commercial
         env:
@@ -143,7 +129,7 @@ jobs:
           python parisa_tts_compare.py \
             --output-dir "${{ runner.temp }}/parisa-tts-comparison" \
             --tiny-model-dir "$PARISA_TTS_MODEL_DIR" \
-            --ava-model-dir "$PARISA_AVA_MODEL_DIR" \
+            --ava-model-id "xmanii/Ava-82M" \
             --asr-cache-dir "$HF_HOME/whisper" \
             "\${ARGS[@]}"
 

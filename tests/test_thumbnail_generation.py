@@ -59,6 +59,24 @@ class ThumbnailGenerationWorkflowTests(unittest.TestCase):
         self.assertIn("CREATE TABLE IF NOT EXISTS seo_thumbnail_assets", self.source)
         self.assertIn("UNIQUE (seo_package_id, target)", self.source)
         self.assertIn("REFERENCES media_objects(id)", self.source)
+        self.assertLess(
+            self.source.index("CREATE TABLE IF NOT EXISTS media_objects"),
+            self.source.index("CREATE TABLE IF NOT EXISTS seo_thumbnail_assets"),
+        )
+        self.assertLess(
+            self.source.index("CREATE TABLE IF NOT EXISTS seo_packages"),
+            self.source.index("CREATE TABLE IF NOT EXISTS seo_thumbnail_assets"),
+        )
+
+    def test_concurrent_thumbnail_requests_are_locked_and_stale_locks_expire(self):
+        source = ast.get_source_segment(
+            self.source, self.functions["generate_thumbnail_image_for_owner"]
+        )
+        self.assertIn("seo_thumbnail_generation_locks", source)
+        self.assertIn("ON CONFLICT (seo_package_id, target) DO NOTHING", source)
+        self.assertIn("thumbnail_in_progress", source)
+        self.assertIn("INTERVAL '15 minutes'", source)
+        self.assertIn("release_thumbnail_generation_lock_sync", source)
 
 
 if __name__ == "__main__":

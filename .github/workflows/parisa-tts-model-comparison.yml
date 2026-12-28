@@ -106,6 +106,8 @@ jobs:
           hf auth login --token "$HF_TOKEN"
           mkdir -p "${{ runner.temp }}/cilla-lite" "${{ runner.temp }}/parisa-tts-comparison"
           hf download mehdi-hf/cilla-lite --exclude "model.safetensors" --local-dir "${{ runner.temp }}/cilla-lite"
+          # Fetch gated weights before timing so synthesis RTF excludes network transfer.
+          hf download mehdi-hf/cilla-lite model.safetensors
           python - <<'PY'
           import pathlib, subprocess, time
           root=pathlib.Path("${{ runner.temp }}/cilla-lite")

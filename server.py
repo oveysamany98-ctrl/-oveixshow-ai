@@ -3491,6 +3491,90 @@ async def telegram_webhook(request: Request):
             )
             await telegram_send(chat_id, message)
             return JSONResponse({"ok": True})
+        if command_name == "clip_analyze":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, status FROM telegram_clip_collections
+                           WHERE user_id=%s AND chat_id=%s
+                           ORDER BY created_at DESC LIMIT 1""",
+                        (user_id, chat_id),
+                    )
+                    collection = cur.fetchone()
+                    if not collection or collection["status"] != "ready":
+                        await telegram_send(
+                            chat_id,
+                            "برای تحلیل هوشمند، اول مجموعه کلیپ‌ها را با دکمه «پایان دریافت» آماده کن.",
+                            reply_markup={"inline_keyboard": [
+                                [{"text": "🎞 نمایش مجموعه کلیپ‌ها", "callback_data": "clip_show"}],
+                                [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+                            ]},
+                        )
+                        return JSONResponse({"ok": True})
+                    cur.execute(
+                        """SELECT m.id, m.file_name, m.content_type
+                           FROM telegram_clip_collection_items i
+                           JOIN media_objects m ON m.id=i.media_object_id
+                           WHERE i.collection_id=%s AND m.user_id=%s AND m.chat_id=%s
+                           ORDER BY i.position""",
+                        (collection["id"], user_id, chat_id),
+                    )
+                    clip_rows = cur.fetchall()
+            if not clip_rows:
+                await telegram_send(chat_id, "این مجموعه هنوز کلیپ قابل تحلیلی ندارد.")
+                return JSONResponse({"ok": True})
+            if len(clip_rows) > 20:
+                await telegram_send(
+                    chat_id,
+                    "برای تحلیل هوشمند، هر بار حداکثر ۲۰ کلیپ را در یک مجموعه قرار بده.",
+                )
+                return JSONResponse({"ok": True})
+            if any(not str(item["content_type"] or "").startswith("video/") for item in clip_rows):
+                await telegram_send(chat_id, "همه فایل‌های مجموعه باید ویدیو باشند.")
+                return JSONResponse({"ok": True})
+            media_ids = [int(item["id"]) for item in clip_rows]
+            await telegram_send(
+                chat_id,
+                "🧠 تحلیل کلیپ‌ها شروع شد. تغییر صحنه، سکوت، ریتم برش و زمان‌بندی را بررسی می‌کنم؛ این مرحله ویدیو را منتشر یا وارد صف تدوین نمی‌کند.",
+            )
+            analysis_result = await asyncio.to_thread(
+                analyze_edit_sources,
+                media_ids,
+                pace="balanced",
+                target_aspect_ratio="16:9",
+            )
+            if not analysis_result.get("success"):
+                await telegram_send(
+                    chat_id,
+                    "تحلیل کامل نشد: " + str(
+                        analysis_result.get("message")
+                        or analysis_result.get("error")
+                        or "خطای نامشخص"
+                    )[:700],
+                )
+                return JSONResponse({"ok": True})
+            plan = analysis_result.get("edit_plan") or {}
+            segments = plan.get("segments") or []
+            total_seconds = sum(
+                max(0.0, float(item.get("end_seconds", 0)) - float(item.get("start_seconds", 0)))
+                for item in segments
+            )
+            lines = [
+                "✅ تحلیل اولیه تمام شد.",
+                f"تعداد کلیپ‌ها: {len(clip_rows)}",
+                f"تعداد برش‌های پیشنهادی: {len(segments)}",
+                f"مدت تدوین پیشنهادی: {total_seconds:.1f} ثانیه",
+                "نسبت تصویر: 16:9",
+                "",
+                "این طرح هنوز پیش‌نویس است؛ فهم معنایی داستان و تشخیص بهترین لحظه‌ها نیازمند بازبینی انسانی است. معرفی پریسا و لوگوموشن هم عمداً به آن اضافه نشده‌اند.",
+            ]
+            await telegram_send_long(chat_id, "\n".join(lines))
+            await telegram_send_long(
+                chat_id,
+                "طرح EDL برای بررسی و استفاده در مرحله بعد:\n"
+                + json.dumps(plan, ensure_ascii=False, indent=2),
+            )
+            return JSONResponse({"ok": True})
         if command_name in {"clip_show", "clip_finish"} or command_name.startswith(("clip_up:", "clip_down:", "clip_remove:")):
             with connect_db() as conn:
                 with conn.cursor() as cur:
@@ -3568,6 +3652,7 @@ async def telegram_webhook(request: Request):
             ])
             if command_name == "clip_finish" or collection["status"] == "ready":
                 rows.append([{"text": "🎬 ساخت مونتاژ اولیه", "callback_data": "clip_rough_cut"}])
+                rows.append([{"text": "🧠 تحلیل هوشمند تدوین", "callback_data": "clip_analyze"}])
             rows.append([{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}])
             await telegram_send(chat_id, "\\n".join(lines), reply_markup={"inline_keyboard": rows})
             return JSONResponse({"ok": True})

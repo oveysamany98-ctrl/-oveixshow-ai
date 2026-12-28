@@ -419,9 +419,11 @@ CREATE TABLE IF NOT EXISTS media_processing_tasks (
     started_at TIMESTAMPTZ,
     finished_at TIMESTAMPTZ,
     locked_at TIMESTAMPTZ,
-    lease_token UUID
+    lease_token UUID,
+    available_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE media_processing_tasks ADD COLUMN IF NOT EXISTS lease_token UUID;
+ALTER TABLE media_processing_tasks ADD COLUMN IF NOT EXISTS available_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 CREATE INDEX IF NOT EXISTS media_processing_tasks_queue_idx
     ON media_processing_tasks (status, created_at)
     WHERE status IN ('queued','running');
@@ -4240,6 +4242,7 @@ def claim_media_task_sync():
                        SELECT id FROM media_processing_tasks
                        WHERE status = 'queued'
                          AND attempts < max_attempts
+                         AND available_at <= NOW()
                        ORDER BY created_at
                        FOR UPDATE SKIP LOCKED
                        LIMIT 1
@@ -4280,6 +4283,12 @@ def finish_media_task_sync(task_id, status, result=None, error=None, lease_token
                    SET status=%s, result=%s::jsonb, error=%s,
                        updated_at=NOW(),
                        finished_at=CASE WHEN %s IN ('completed','failed') THEN NOW() ELSE NULL END,
+                       available_at=CASE
+                           WHEN %s='queued' THEN NOW() + (
+                               LEAST(POWER(2, GREATEST(attempts - 1, 0)), 16) * INTERVAL '30 seconds'
+                           )
+                           ELSE available_at
+                       END,
                        locked_at=NULL,
                        lease_token=NULL
                    WHERE id=%s AND status='running' AND lease_token=%s::uuid""",
@@ -4287,6 +4296,7 @@ def finish_media_task_sync(task_id, status, result=None, error=None, lease_token
                     status,
                     json.dumps(result, ensure_ascii=False) if result is not None else None,
                     str(error)[:1500] if error else None,
+                    status,
                     status,
                     int(task_id),
                     str(lease_token or ""),
@@ -4330,6 +4340,11 @@ def recover_stale_media_tasks_sync():
                        finished_at = CASE
                            WHEN result ? 'intermediate_output_media_id' OR attempts >= max_attempts THEN NOW()
                            ELSE NULL
+                       END,
+                       available_at = CASE
+                           WHEN result ? 'intermediate_output_media_id' OR attempts >= max_attempts
+                               THEN available_at
+                           ELSE NOW() + INTERVAL '30 seconds'
                        END,
                        locked_at = NULL,
                        lease_token = NULL

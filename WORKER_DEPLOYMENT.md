@@ -198,3 +198,32 @@ media, then runs the existing MP4 narration/subtitle mux. If the TTS assets are
 not provisioned, the intro does not fit its video clip, or audio validation
 fails, the worker stops with an explicit error and preserves the intermediate
 video ID for recovery rather than claiming success.
+
+
+## B2 orphan-object reconciliation (Draft)
+
+The standalone worker includes a bounded reconciliation pass for app-owned
+objects under only the `incoming/` and `outputs/` prefixes.
+
+- It compares B2 objects against every `media_objects.object_key` and every
+  non-expired upload token key in Neon.
+- Only objects older than seven days are candidates. Registered objects,
+  currently valid upload keys, recent objects, and all other bucket prefixes
+  are protected.
+- The scan must finish completely within its configured object cap before
+  deletion is permitted. An incomplete listing or scan-limit overflow is
+  fail-closed and deletes nothing.
+- Enable periodic scanning with
+  `MEDIA_B2_ORPHAN_SCAN_ENABLED=true`. It runs once at worker startup and then
+  every 24 hours by default; the interval can be raised with
+  `MEDIA_B2_ORPHAN_SCAN_INTERVAL_SECONDS` (minimum one hour).
+- Scanning is dry-run by default. Actual deletion requires the separate,
+  explicit `MEDIA_B2_ORPHAN_CLEANUP_ENABLED=true` flag. Each pass deletes at
+  most 100 verified candidates; additional candidates remain for a later pass.
+- Do not enable cleanup until reviewing dry-run candidate counts and confirming
+  the B2 bucket contains only the application's expected data under those
+  prefixes. No cleanup flags are enabled by this Draft change.
+
+The reconciliation function is covered by mocked tests for registered and
+active-upload protection, minimum age, prefix allowlisting, explicit deletion
+opt-in, bounded deletion, and fail-closed behavior on incomplete listings.

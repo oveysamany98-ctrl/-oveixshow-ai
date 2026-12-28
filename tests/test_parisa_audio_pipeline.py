@@ -105,6 +105,16 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("narration_text=narration_text", source)
         self.assertIn("PARISA_MAIN_BEGIN", source)
 
+    def test_worker_muxes_generated_persian_srt_when_no_manual_subtitle_is_supplied(self):
+        helper = ast.get_source_segment(SERVER, function_node("generate_and_register_parisa_narration"))
+        self.assertIn("build_parisa_srt", helper)
+        self.assertIn('"application/x-subrip"', helper)
+        self.assertIn('"subtitle_media_id"', helper)
+        worker = ast.get_source_segment(SERVER, function_node("process_media_task"))
+        self.assertIn('narration_meta["subtitle_media_id"]', worker)
+        self.assertIn('if not subtitle_id', worker)
+        self.assertIn("mux_narration_and_subtitles", worker)
+
     def test_shorts_do_not_insert_brand_intro(self):
         planner = (ROOT / "shorts_planner.py").read_text(encoding="utf-8")
         self.assertIn('"target_aspect_ratio": "9:16"', planner)

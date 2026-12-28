@@ -1,7 +1,8 @@
 # Parisa identity quality gate
 
-The scoring core in `parisa_identity.py` compares normalized face embeddings supplied by
-a future local face-analysis adapter. It is not itself a face detector or embedding model.
+The scoring core in `parisa_identity.py` compares normalized face embeddings. The optional
+local provider in `parisa_identity_provider.py` supplies those embeddings using OpenCV YuNet
+face detection and SFace recognition, sampling video frames in memory.
 
 ## Reference-image registration
 
@@ -31,18 +32,17 @@ guarantees. They must be calibrated against representative Parisa clips before p
 
 ## Important current limitation
 
-The optional local OpenCV YuNet + SFace provider and an in-memory video frame sampler now
-exist in `parisa_identity_provider.py`. The owner can upload the two official ONNX model
-files through Telegram `/upload` and register them from `/media`; their SHA-256 digests are
-verified before each use. The worker still requires the optional `requirements-face-qc.txt`.
-The provider is still not connected to the FFmpeg render worker. Registering the reference
-image and having a provider module do not mean generated videos are currently checked.
-Visible Parisa intro, body-scene, and outro clips in the EDL render worker now pass through
-this provider before FFmpeg rendering. Mark body clips with the per-clip Parisa toggle in a
-ready Telegram collection. The worker blocks those renders if the reference is missing, the
-provider/models are unavailable, or any sampled visible clip fails. Voice-only intros do not
-need face QC. The model files still must be provisioned and the threshold calibrated on
-approved Parisa samples before the gate can pass real footage.
+The optional local OpenCV YuNet + SFace provider and an in-memory video frame sampler are
+implemented in `parisa_identity_provider.py`. The owner can upload the two official ONNX
+model files through Telegram `/upload` and register them from `/media`; their SHA-256 digests
+are verified before each use. The scheduled GitHub Actions media worker installs
+`requirements-face-qc.txt` alongside the main requirements. Visible Parisa intro, body-scene,
+and outro clips in the EDL render worker pass through this provider before FFmpeg rendering.
+Mark body clips with the per-clip Parisa toggle in a ready Telegram collection. The worker
+blocks those renders if the reference is missing, the provider/models are unavailable, or
+any sampled visible clip fails. Voice-only intros do not need face QC. The model files still
+must be provisioned and the threshold calibrated on approved Parisa samples before the gate
+can pass real footage.
 
 ## Privacy and deployment
 

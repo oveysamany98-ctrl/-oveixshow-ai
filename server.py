@@ -2960,6 +2960,7 @@ def analyze_edit_sources(
     subtitle_media_ids_by_clip: list[int | None] | None = None,
     storyboard_text: str | None = None,
     storyboard_excluded_media_ids: list[int] | None = None,
+    parisa_visible_media_ids: list[int] | None = None,
     target_aspect_ratio: str = "16:9",
 ) -> dict:
     """Analyze clips and return a ready-to-review EDL; no paid AI calls."""
@@ -2998,6 +2999,15 @@ def analyze_edit_sources(
                 storyboard_timeline = parse_storyboard_timeline(storyboard_text)
             except ValueError as exc:
                 return failure("invalid_storyboard_timeline", "Storyboard headings or timecodes are invalid.", detail=str(exc)[:300])
+        if parisa_visible_media_ids is not None and (
+            not isinstance(parisa_visible_media_ids, list)
+            or any(isinstance(value, bool) or not isinstance(value, int) or value <= 0
+                   for value in parisa_visible_media_ids)
+            or len(set(parisa_visible_media_ids)) != len(parisa_visible_media_ids)
+            or any(value not in ids for value in parisa_visible_media_ids)
+        ):
+            return failure("invalid_parisa_visible_media_ids", "Visible Parisa IDs must be unique source media IDs.")
+        visible_parisa_ids = set(parisa_visible_media_ids or [])
         if storyboard_excluded_media_ids is not None and (
             not isinstance(storyboard_excluded_media_ids, list)
             or any(isinstance(value, bool) or not isinstance(value, int) or value <= 0
@@ -3196,7 +3206,10 @@ def analyze_edit_sources(
                         "clip_index": index,
                         "start_seconds": suggestion["start_seconds"],
                         "end_seconds": suggestion["end_seconds"],
-                        "purpose": "main_content",
+                        "purpose": (
+                            "parisa_on_screen"
+                            if int(row["id"]) in visible_parisa_ids else "main_content"
+                        ),
                         "camera_motion": suggestion.get("camera_motion", "none"),
                         "cut_reason": suggestion.get("outgoing_cut_reason", "pacing"),
                         "confidence": suggestion.get("confidence", 0.0),
@@ -4766,7 +4779,7 @@ async def telegram_webhook(request: Request):
                 ]},
             )
             return JSONResponse({"ok": True})
-        if command_name in {"clip_show", "clip_finish"} or command_name.startswith(("clip_up:", "clip_down:", "clip_remove:")):
+        if command_name in {"clip_show", "clip_finish"} or command_name.startswith(("clip_up:", "clip_down:", "clip_remove:", "clip_parisa_visible:")):
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(

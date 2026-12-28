@@ -4,23 +4,25 @@ from __future__ import annotations
 import re
 
 
-_TIMESTAMP_TOKEN = r"(?:(\d{1,}):)?([0-5]?\d):([0-5]?\d)[,.](\d{1,3})"
+_TIMESTAMP_TOKEN = r"(?:\d{1,}:)?[0-5]?\d:[0-5]?\d[,.]\d{1,3}"
 _TIMESTAMP_LINE = re.compile(
     rf"^\s*({_TIMESTAMP_TOKEN})\s*-->\s*({_TIMESTAMP_TOKEN})(?:\s+.*)?$"
 )
 
 
 def _timestamp_seconds(token: str) -> float:
-    match = re.fullmatch(_TIMESTAMP_TOKEN, token.strip())
-    if not match:
+    if not re.fullmatch(_TIMESTAMP_TOKEN, token.strip()):
         raise SubtitleTimingError("Unsupported subtitle timestamp format.")
-    hours, minutes, seconds, millis = match.groups()
-    return (
-        int(hours or 0) * 3600
-        + int(minutes) * 60
-        + int(seconds)
-        + int(millis.ljust(3, "0")) / 1000
-    )
+    clock, millis = re.split(r"[,.]", token.strip(), maxsplit=1)
+    parts = [int(part) for part in clock.split(":")]
+    if len(parts) == 2:
+        minutes, seconds = parts
+        hours = 0
+    elif len(parts) == 3:
+        hours, minutes, seconds = parts
+    else:
+        raise SubtitleTimingError("Unsupported subtitle timestamp format.")
+    return hours * 3600 + minutes * 60 + seconds + int(millis.ljust(3, "0")) / 1000
 
 
 def parse_subtitle_timestamps(

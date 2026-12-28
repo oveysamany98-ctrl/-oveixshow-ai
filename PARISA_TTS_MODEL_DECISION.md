@@ -132,3 +132,16 @@ All five 24 kHz mono WAV files passed technical validation and were audited with
 In this individual run, warm-higher-pitch had the lowest CER and tied warm-faster for lowest WER. However, the previous warm run scored materially better than the repeated warm baseline here. This variation means a single ASR pass is not stable enough to lock a permanent profile. Do not infer naturalness from these metrics.
 
 Next step: repeat warm baseline, warm-faster, and warm-higher-pitch multiple times using identical text and settings, then compare score distributions and acoustic consistency. Human listening is still required before permanent voice approval. No production default was changed; no merge, deployment, or production worker activation occurred.
+
+## Human-audition candidate selected — 2026-12-28
+
+The owner selected the third pronunciation experiment, `brand_v_override`, as the next sample for human listening evaluation only.
+
+- Source workflow run (latest branch commit): https://github.com/oveysamany98-ctrl/-oveixshow-ai/actions/runs/52351018371
+- Pull-request workflow confirmation: https://github.com/oveysamany98-ctrl/-oveixshow-ai/actions/runs/52351028352
+- Artifact: `parisa-persian-g2p-normalization-comparison` (artifact ID `18074100671`)
+- Selected WAV: `parisa-brand_v_override.wav`
+- G2P brand pronunciation passed to the model: `oː v eɪ k s`
+- This is a provisional audition candidate, not approval of the final Parisa voice, not approval of a permanent delivery profile, and not authorization to activate production TTS.
+
+The owner explicitly requested that the final voice remain unapproved until human listening evaluation is completed.

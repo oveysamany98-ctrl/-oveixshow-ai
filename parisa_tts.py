@@ -145,7 +145,9 @@ def _asset(root:Path,name:str,env:str|None=None)->Path:
     return p
 
 def _load_manifest(root:Path)->dict:
-    data=json.loads(_asset(root,"tiny-ava-v2.json","PARISA_TTS_MANIFEST").read_text(encoding="utf-8"))
+    manifest_path=Path(os.environ.get("PARISA_TTS_MANIFEST","")).expanduser() if os.environ.get("PARISA_TTS_MANIFEST","").strip() else root/"tiny-ava-v2.json"
+    if not manifest_path.is_file(): manifest_path=Path(__file__).with_name("tiny-ava-v2.json")
+    data=json.loads(manifest_path.read_text(encoding="utf-8"))
     if data.get("sample_rate")!=SAMPLE_RATE or data.get("symbols")!=SYMBOLS or "parisa" not in data.get("voices",[]):
         raise RuntimeError("tiny-ava v2 manifest/symbol table mismatch.")
     return data

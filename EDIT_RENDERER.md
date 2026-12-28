@@ -42,11 +42,14 @@ Example EDL shape, with the approved brand opening before the main footage:
 }
 ```
 
-When an EDL includes that segment, configure `BRAND_LOGO_MOTION_OBJECT_KEY`
-with the exact object key of the approved MP4 in the private B2 bucket. The
-worker downloads it only for that render, probes its duration, and rejects it
-unless it is within 0.10 seconds of 8.04 seconds. The asset itself is not
-uploaded or configured automatically by this code change.
+When an EDL includes that segment, upload the approved MP4 through the
+owner-only Telegram media intake, then choose **🎞️ ثبت لوگوموشن** from the
+`/media` inline list. Registration verifies the file belongs to the configured
+owner, checks that it is an MP4 with 16:9 aspect ratio and a duration within
+0.10 seconds of 8.04 seconds, and stores an owner-scoped reference in the
+`brand_assets` table. The worker downloads that registered asset only for
+renders whose EDL contains a Parisa intro followed by `brand_intro`. No
+Render secret or environment-variable change is required.
 
 The feature branch also exposes `plan_and_queue_edit(...)`, which inspects the
 owner's private clips, verifies their durations, asks the optional Claude planner

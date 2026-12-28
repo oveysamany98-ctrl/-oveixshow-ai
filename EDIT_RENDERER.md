@@ -152,5 +152,6 @@ the required opening silence from the Parisa-intro and brand-intro durations.
 Before muxing, the worker runs FFmpeg `silencedetect` at -35 dB and requires
 the first silence interval to begin at the start of the narration and cover the
 entire opening. If speech overlaps Parisa's introduction or the logo motion,
-the mux is rejected with `narration_intro_not_silent`. Generic `/mux` requests
-without an EDL retain the default no-opening-silence requirement.
+the mux is rejected with `narration_intro_not_silent`. The requirement is stored against the rendered video, so a later manual
+`/mux` retry cannot bypass it. Generic videos that were not produced by a
+branded EDL retain the default no-opening-silence requirement.

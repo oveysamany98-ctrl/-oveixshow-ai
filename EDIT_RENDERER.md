@@ -34,8 +34,9 @@ Example EDL shape, with the approved brand opening before the main footage:
 {
   "target_aspect_ratio": "16:9",
   "segments": [
+    {"clip_index": 0, "start_seconds": 0.0, "end_seconds": 6.0},
     {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
-    {"clip_index": 0, "start_seconds": 2.0, "end_seconds": 8.5},
+    {"clip_index": 0, "start_seconds": 6.0, "end_seconds": 8.5},
     {"clip_index": 1, "start_seconds": 4.0, "end_seconds": 11.0}
   ]
 }

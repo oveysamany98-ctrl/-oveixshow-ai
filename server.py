@@ -4778,6 +4778,14 @@ async def process_media_task(task):
     heartbeat_task = asyncio.create_task(media_task_heartbeat(task_id, lease_token))
     print(f"Media task #{task_id} started: type={task_type}, attempt={task.get('attempts')}.", flush=True)
     try:
+        if task_type in {"assemble", "mux"} and not (
+            saved_checkpoint.get("success") and saved_checkpoint.get("output_media_id")
+        ):
+            ledger_row = await asyncio.to_thread(
+                get_media_task_output_sync, task_id, lease_token, task_type, 0
+            )
+            if ledger_row:
+                saved_checkpoint = media_task_output_result(ledger_row, task_type)
         if saved_checkpoint.get("success") and saved_checkpoint.get("output_media_id"):
             # The output row, production job and this checkpoint committed in one
             # Postgres transaction. A retry after a worker crash resumes here.
@@ -4789,7 +4797,7 @@ async def process_media_task(task):
                 payload.get("output_name", "oveixshow_rough_cut.mp4"),
                 payload.get("width", 1280),
                 payload.get("height", 720),
-                task_id=task_id, lease_token=lease_token,
+                task_id=task_id, lease_token=lease_token, stage="assemble",
             )
         elif task_type == "mux":
             result = await asyncio.to_thread(
@@ -4798,7 +4806,7 @@ async def process_media_task(task):
                 payload["narration_media_id"],
                 payload.get("subtitle_media_id", 0),
                 payload.get("output_name", "oveixshow_narrated.mp4"),
-                task_id=task_id, lease_token=lease_token,
+                task_id=task_id, lease_token=lease_token, stage="mux",
             )
         elif task_type == "render_edit":
             identity_qc = await asyncio.to_thread(

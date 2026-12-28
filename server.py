@@ -2755,6 +2755,7 @@ def analyze_edit_sources(
     subtitle_text_by_clip: list[str] | None = None,
     subtitle_media_ids_by_clip: list[int | None] | None = None,
     storyboard_text: str | None = None,
+    storyboard_excluded_media_ids: list[int] | None = None,
     target_aspect_ratio: str = "16:9",
 ) -> dict:
     """Analyze clips and return a ready-to-review EDL; no paid AI calls."""
@@ -2791,6 +2792,14 @@ def analyze_edit_sources(
                 storyboard_timeline = parse_storyboard_timeline(storyboard_text)
             except ValueError as exc:
                 return failure("invalid_storyboard_timeline", "Storyboard headings or timecodes are invalid.", detail=str(exc)[:300])
+        if storyboard_excluded_media_ids is not None and (
+            not isinstance(storyboard_excluded_media_ids, list)
+            or any(isinstance(value, bool) or not isinstance(value, int) or value <= 0
+                   for value in storyboard_excluded_media_ids)
+            or len(set(storyboard_excluded_media_ids)) != len(storyboard_excluded_media_ids)
+            or any(value not in ids for value in storyboard_excluded_media_ids)
+        ):
+            return failure("invalid_storyboard_exclusions", "Excluded storyboard media IDs must be unique source IDs.")
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -2802,16 +2811,25 @@ def analyze_edit_sources(
         ordered = [rows[value] for value in ids]
         if storyboard_timeline is not None:
             from storyboard_timeline import align_storyboard_clips
+            scene_rows = [
+                row for row in ordered
+                if int(row["id"]) not in set(storyboard_excluded_media_ids or [])
+            ]
             storyboard_alignment = align_storyboard_clips(
                 storyboard_timeline,
                 [
                     {"media_id": int(row["id"]), "file_name": str(row["file_name"] or "")}
-                    for row in ordered
+                    for row in scene_rows
                 ],
             )
             if storyboard_alignment["auto_ordered"]:
                 original_indices = {media_id: index for index, media_id in enumerate(ids)}
-                ids = list(storyboard_alignment["ordered_media_ids"])
+                ordered_excluded = [
+                    media_id for media_id in ids
+                    if media_id in set(storyboard_excluded_media_ids or [])
+                ]
+                ids = ordered_excluded + list(storyboard_alignment["ordered_media_ids"])
+                storyboard_alignment["ordered_media_ids"] = ids
                 ordered = [rows[value] for value in ids]
                 for field_name in (
                     "protected_intervals_by_clip",
@@ -3003,6 +3021,7 @@ def analyze_edit_sources(
             "music_bpm": bpm,
             "paid_ai_used": False,
             "clip_count": len(analyses),
+            "source_media_ids": ids,
             "clips": analyses,
             "edit_plan": {
                 "target_aspect_ratio": target_aspect_ratio,
@@ -4336,6 +4355,10 @@ async def telegram_webhook(request: Request):
                     matched_subtitles if subtitle_matches else None
                 ),
                 storyboard_text=storyboard_text_for_analysis,
+                storyboard_excluded_media_ids=(
+                    [int(collection["parisa_intro_media_id"])]
+                    if collection.get("parisa_intro_media_id") else None
+                ),
             )
             if not analysis_result.get("success"):
                 await telegram_send(
@@ -4347,6 +4370,7 @@ async def telegram_webhook(request: Request):
                     )[:700],
                 )
                 return JSONResponse({"ok": True})
+            media_ids = list(analysis_result.get("source_media_ids") or media_ids)
             plan = analysis_result.get("edit_plan") or {}
             intro_id = int(collection.get("parisa_intro_media_id") or 0)
             intro_mode = collection.get("parisa_intro_mode") or ""

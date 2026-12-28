@@ -230,6 +230,8 @@ CREATE INDEX IF NOT EXISTS gemini_request_log_date_idx
 
 CREATE TABLE IF NOT EXISTS script_runs (
     id UUID PRIMARY KEY,
+    user_id BIGINT,
+    chat_id BIGINT,
     usage_date DATE NOT NULL,
     topic TEXT NOT NULL,
     model TEXT NOT NULL,
@@ -239,6 +241,10 @@ CREATE TABLE IF NOT EXISTS script_runs (
     finished_at TIMESTAMPTZ
 );
 
+ALTER TABLE script_runs ADD COLUMN IF NOT EXISTS user_id BIGINT;
+ALTER TABLE script_runs ADD COLUMN IF NOT EXISTS chat_id BIGINT;
+CREATE INDEX IF NOT EXISTS script_runs_owner_idx
+    ON script_runs (user_id, chat_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS script_runs_date_idx
     ON script_runs (usage_date, created_at DESC);
 
@@ -617,10 +623,14 @@ async def reserve_script_run(topic, model):
 
             await cur.execute(
                 """
-                INSERT INTO script_runs (id, usage_date, topic, model, status)
-                VALUES (%s, %s, %s, %s, 'running')
+                INSERT INTO script_runs (id, user_id, chat_id, usage_date, topic, model, status)
+                SELECT %s, owner.user_id, owner.chat_id, %s, %s, %s, 'running'
+                FROM (SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE) AS owner
+                UNION ALL
+                SELECT %s, NULL, NULL, %s, %s, %s, 'running'
+                WHERE NOT EXISTS (SELECT 1 FROM telegram_owner WHERE singleton=TRUE)
                 """,
-                (run_id, day, topic, model),
+                (run_id, day, topic, model, run_id, day, topic, model),
             )
 
     return run_id, None
@@ -4241,7 +4251,11 @@ async def telegram_webhook(request: Request):
         if command_name == "clip_storyboard_menu":
             with connect_db() as conn:
                 with conn.cursor() as cur:
-                    cur.execute("SELECT id, topic FROM scripts ORDER BY created_at DESC LIMIT 10")
+                    cur.execute("SELECT s.id, s.topic FROM scripts s
+                           JOIN script_runs sr ON sr.id=s.run_id
+                           JOIN telegram_owner owner ON owner.singleton=TRUE
+                           WHERE sr.user_id=owner.user_id AND sr.chat_id=owner.chat_id
+                           ORDER BY s.created_at DESC LIMIT 10")
                     available_scripts = cur.fetchall()
             buttons = [
                 [{"text": f"📚 #{row['id']} — {str(row['topic'])[:32]}",
@@ -4264,7 +4278,13 @@ async def telegram_webhook(request: Request):
                 return JSONResponse({"ok": True})
             with connect_db() as conn:
                 with conn.cursor() as cur:
-                    cur.execute("SELECT script_text FROM scripts WHERE id=%s", (selected_script_id,))
+                    cur.execute(
+                        """SELECT s.script_text FROM scripts s
+                           JOIN script_runs sr ON sr.id=s.run_id
+                           JOIN telegram_owner owner ON owner.singleton=TRUE
+                           WHERE s.id=%s AND sr.user_id=owner.user_id AND sr.chat_id=owner.chat_id""",
+                        (selected_script_id,),
+                    )
                     selected_script = cur.fetchone()
                     cur.execute(
                         """SELECT id FROM telegram_clip_collections
@@ -4413,7 +4433,13 @@ async def telegram_webhook(request: Request):
             if selected_storyboard_id:
                 with connect_db() as conn:
                     with conn.cursor() as cur:
-                        cur.execute("SELECT script_text FROM scripts WHERE id=%s", (selected_storyboard_id,))
+                        cur.execute(
+                            """SELECT s.script_text FROM scripts s
+                               JOIN script_runs sr ON sr.id=s.run_id
+                               JOIN telegram_owner owner ON owner.singleton=TRUE
+                               WHERE s.id=%s AND sr.user_id=owner.user_id AND sr.chat_id=owner.chat_id""",
+                            (selected_storyboard_id,),
+                        )
                         storyboard_script = cur.fetchone()
                 if not storyboard_script:
                     await telegram_send(chat_id, "استوری‌بورد انتخاب‌شده دیگر در دسترس نیست؛ دوباره انتخابش کن.")

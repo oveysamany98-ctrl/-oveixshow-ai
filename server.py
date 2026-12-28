@@ -3981,7 +3981,7 @@ def generate_and_register_parisa_narration(
                     """INSERT INTO production_jobs (media_object_id, brief, notes)
                        VALUES (%s,%s,%s) RETURNING id""",
                     (audio_row["id"], "Parisa Persian narration WAV",
-                     "tiny-ava v2 / Parisa speaker 0; approved brand_v_override profile; intro padded to EDL duration; exact 8.04-second silence reserved for logo motion."),
+                     "tiny-ava v2 / Parisa speaker 0; approved brand_v_override profile; intro padded to EDL duration; exact 8.04-second silence reserved for logo motion. Attribution: Powered by tiny-ava (Mehdi Allahyari / OncillaAI) — https://huggingface.co/mehdi-hf/tiny-ava."),
                 )
                 job = cur.fetchone()
         return {

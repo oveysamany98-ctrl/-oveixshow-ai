@@ -7074,7 +7074,10 @@ async def telegram_webhook_impl(request: Request):
                 for row in saved_scripts:
                     script_id = int(row["id"])
                     buttons.append([
-                        {"text": f"🔎 سئو و کاور اسکریپت #{script_id}", "callback_data": f"script_seo:{script_id}"},
+                        {"text": f"📦 بستهٔ سئو #{script_id}", "callback_data": f"script_seo:{script_id}"},
+                        {"text": f"🔄 ساخت مجدد #{script_id}", "callback_data": f"script_seo_refresh:{script_id}"},
+                    ])
+                    buttons.append([
                         {"text": f"📖 متن #{script_id}", "callback_data": f"script_full:{script_id}"},
                     ])
                 await telegram_send(
@@ -7083,21 +7086,61 @@ async def telegram_webhook_impl(request: Request):
                     reply_markup={"inline_keyboard": buttons + [[{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}]]},
                 )
             return JSONResponse({"ok": True})
-        if command_name.startswith("script_seo:"):
-            raw_id = command_name.split(":", 1)[1]
+        if command_name.startswith(("script_seo:", "script_seo_refresh:")):
+            refresh_seo = command_name.startswith("script_seo_refresh:")
+            prefix = "script_seo_refresh:" if refresh_seo else "script_seo:"
+            raw_id = command_name[len(prefix):]
             if not raw_id.isdigit() or int(raw_id) <= 0:
                 await telegram_send(chat_id, "شناسهٔ اسکریپت معتبر نیست.")
                 return JSONResponse({"ok": True})
-            await telegram_send(chat_id, "در حال ساخت بستهٔ سئو و ایدهٔ کاور از روی اسکریپت ذخیره‌شده... این درخواست یک سهمیهٔ Gemini مصرف می‌کند.")
-            result = await generate_seo_package(int(raw_id))
+            script_id = int(raw_id)
+            result = None
+            saved_package = None
+            if not refresh_seo:
+                # Re-open the saved package without spending another Gemini request.
+                with connect_db() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """SELECT p.id AS seo_package_id, p.script_id, p.package, s.topic
+                               FROM seo_packages p
+                               JOIN scripts s ON s.id=p.script_id
+                               WHERE p.script_id=%s
+                               ORDER BY p.created_at DESC, p.id DESC
+                               LIMIT 1""",
+                            (script_id,),
+                        )
+                        saved_package = cur.fetchone()
+                if saved_package:
+                    result = {
+                        "success": True,
+                        "seo_package_id": saved_package["seo_package_id"],
+                        "script_id": saved_package["script_id"],
+                        "topic": saved_package["topic"],
+                        "package": saved_package["package"],
+                    }
+            if result is None:
+                action_text = (
+                    "در حال ساخت نسخهٔ تازهٔ بستهٔ سئو... این کار یک درخواست Gemini مصرف می‌کند."
+                    if refresh_seo
+                    else "بستهٔ سئویی برای این اسکریپت پیدا نشد؛ در حال ساخت اولین بسته با یک درخواست Gemini..."
+                )
+                await telegram_send(chat_id, action_text)
+                result = await generate_seo_package(script_id)
             if not result.get("success"):
-                await telegram_send(chat_id, "ساخت بستهٔ سئو انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")[:700])
+                await telegram_send(chat_id, "دریافت یا ساخت بستهٔ سئو انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")[:700])
                 return JSONResponse({"ok": True})
             package = result.get("package") or {}
+            if isinstance(package, str):
+                try:
+                    package = json.loads(package)
+                except (TypeError, ValueError):
+                    await telegram_send(chat_id, "بستهٔ ذخیره‌شده قابل‌خواندن نیست؛ برای ساخت نسخهٔ تازه از دکمهٔ «ساخت مجدد» استفاده کن.")
+                    return JSONResponse({"ok": True})
             long_pack = package.get("long_video") or {}
             titles = long_pack.get("title_options") or []
+            state_label = "نسخهٔ تازه ذخیره شد" if refresh_seo or not saved_package else "بستهٔ ذخیره‌شده (بدون درخواست Gemini)"
             lines = [
-                f"📦 بستهٔ سئو ذخیره شد — شناسه #{result.get('seo_package_id')}",
+                f"📦 {state_label} — شناسه #{result.get('seo_package_id')}",
                 f"اسکریپت #{result.get('script_id')} — {result.get('topic','')}",
                 "",
                 "🎯 عنوان‌های پیشنهادی:",
@@ -7113,7 +7156,7 @@ async def telegram_webhook_impl(request: Request):
                 "",
                 "🖼 ایدهٔ کاور: " + str(long_pack.get("thumbnail_concept") or "—"),
                 "",
-                "⚠️ این خروجی نیازمند بازبینی انسانی است؛ تصویر کاور ساخته نشده و چیزی در یوتیوب منتشر نشده است.",
+                "⚠️ خروجی نیازمند بازبینی انسانی است؛ تصویر کاور ساخته نشده و چیزی در یوتیوب منتشر نشده است.",
             ]
             await telegram_send_long(chat_id, "\n".join(lines))
             if long_pack.get("thumbnail_prompt"):

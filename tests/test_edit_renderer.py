@@ -18,6 +18,29 @@ class EditRendererCommandTests(unittest.TestCase):
             "segments": [{"clip_index": 0, "start_seconds": 0, "end_seconds": 3}],
         }, 1)
 
+    def test_preflight_accepts_daily_short_highlight_plan(self):
+        validate_edit_plan_structure({
+            "target_aspect_ratio": "9:16",
+            "segments": [{
+                "clip_index": 0,
+                "start_seconds": 12.5,
+                "end_seconds": 32.5,
+                "purpose": "short_highlight",
+            }],
+        }, 1)
+
+    def test_short_highlight_is_rejected_for_landscape_long_form(self):
+        with self.assertRaisesRegex(EditRenderError, "only in 9:16"):
+            validate_edit_plan_structure({
+                "target_aspect_ratio": "16:9",
+                "segments": [{
+                    "clip_index": 0,
+                    "start_seconds": 0,
+                    "end_seconds": 20,
+                    "purpose": "short_highlight",
+                }],
+            }, 1)
+
     def test_preflight_rejects_non_finite_timing_and_unknown_purpose(self):
         for segment in (
             {"clip_index": 0, "start_seconds": float("nan"), "end_seconds": 3},

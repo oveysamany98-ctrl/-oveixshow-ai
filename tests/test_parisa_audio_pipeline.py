@@ -57,6 +57,11 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         source = ast.get_source_segment(SERVER, function_node("process_media_task"))
         self.assertIn("silence during the intro/logo interval", source)
 
+    def test_phone_upload_accepts_webvtt_subtitles(self):
+        self.assertIn(".vtt", SERVER)
+        self.assertIn("SRT/WebVTT", SERVER)
+        self.assertIn("شناسه_SRT_یا_VTT", SERVER)
+
     def test_shorts_do_not_insert_brand_intro(self):
         planner = (ROOT / "shorts_planner.py").read_text(encoding="utf-8")
         self.assertIn('"target_aspect_ratio": "9:16"', planner)

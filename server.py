@@ -3589,7 +3589,7 @@ async def telegram_webhook(request: Request):
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        """SELECT id, media_ids, edit_plan, status
+                        """SELECT id, collection_id, media_ids, edit_plan, status
                            FROM telegram_edit_drafts
                            WHERE id=%s AND user_id=%s AND chat_id=%s""",
                         (draft_id, user_id, chat_id),
@@ -3602,6 +3602,34 @@ async def telegram_webhook(request: Request):
                 await telegram_send(chat_id, "این طرح قبلاً وارد مرحلهٔ پردازش شده یا دیگر قابل ارسال نیست.")
                 return JSONResponse({"ok": True})
             plan = draft["edit_plan"]
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT c.status, c.parisa_intro_media_id,
+                                  ARRAY(
+                                      SELECT i.media_object_id
+                                      FROM telegram_clip_collection_items i
+                                      WHERE i.collection_id=c.id
+                                      ORDER BY i.position
+                                  ) AS current_media_ids
+                           FROM telegram_clip_collections c
+                           WHERE c.id=%s AND c.user_id=%s AND c.chat_id=%s""",
+                        (draft["collection_id"], user_id, chat_id),
+                    )
+                    current_collection = cur.fetchone()
+            if (
+                not current_collection
+                or current_collection["status"] != "ready"
+                or [int(value) for value in (current_collection["current_media_ids"] or [])]
+                   != [int(value) for value in draft["media_ids"]]
+                or int(current_collection["parisa_intro_media_id"] or 0)
+                   != int(plan.get("parisa_intro_media_id") or 0)
+            ):
+                await telegram_send(
+                    chat_id,
+                    "این طرح با مجموعهٔ فعلی هماهنگ نیست؛ کلیپ‌ها یا معرفی پریسا تغییر کرده‌اند. دوباره تحلیل هوشمند را اجرا کن.",
+                )
+                return JSONResponse({"ok": True})
             purposes = [
                 item.get("purpose", "main_content")
                 for item in plan.get("segments", [])
@@ -3755,6 +3783,7 @@ async def telegram_webhook(request: Request):
                 ]
                 plan["contains_parisa_intro"] = True
                 plan["contains_brand_intro"] = True
+                plan["parisa_intro_media_id"] = intro_id
             else:
                 plan["contains_parisa_intro"] = False
                 plan["contains_brand_intro"] = False

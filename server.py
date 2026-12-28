@@ -7201,6 +7201,7 @@ async def telegram_webhook_impl(request: Request):
                     await telegram_send(chat_id, "بستهٔ ذخیره‌شده قابل‌خواندن نیست؛ برای ساخت نسخهٔ تازه از دکمهٔ «ساخت مجدد» استفاده کن.")
                     return JSONResponse({"ok": True})
             long_pack = package.get("long_video") or {}
+            short_pack = package.get("short") or {}
             titles = long_pack.get("title_options") or []
             state_label = "نسخهٔ تازه ذخیره شد" if refresh_seo or not saved_package else "بستهٔ ذخیره‌شده (بدون درخواست Gemini)"
             lines = [
@@ -7219,12 +7220,26 @@ async def telegram_webhook_impl(request: Request):
                 "🔑 کلمات کلیدی: " + "، ".join(long_pack.get("keywords") or []),
                 "",
                 "🖼 ایدهٔ کاور: " + str(long_pack.get("thumbnail_concept") or "—"),
+            ]
+            if short_pack:
+                lines.extend([
+                    "",
+                    "🎬 بستهٔ شورتِ ذخیره‌شده:",
+                    *[f"{index}. {title}" for index, title in enumerate(short_pack.get("title_options") or [], 1)],
+                    "⭐ عنوان منتخب شورت: " + str(short_pack.get("recommended_title") or "—"),
+                    "📝 توضیحات شورت: " + str(short_pack.get("description") or "—"),
+                    "🏷 هشتگ‌های شورت: " + " ".join(short_pack.get("hashtags") or []),
+                    "🖼 ایدهٔ کاور شورت: " + str(short_pack.get("thumbnail_concept") or "—"),
+                ])
+            lines.extend([
                 "",
                 "⚠️ خروجی نیازمند بازبینی انسانی است؛ تصویر کاور ساخته نشده و چیزی در یوتیوب منتشر نشده است.",
-            ]
+            ])
             await telegram_send_long(chat_id, "\n".join(lines))
             if long_pack.get("thumbnail_prompt"):
                 await telegram_send_long(chat_id, "پرامپت انگلیسی آمادهٔ کپی برای ساخت کاور 16:9:\n" + str(long_pack["thumbnail_prompt"]))
+            if short_pack.get("thumbnail_prompt"):
+                await telegram_send_long(chat_id, "پرامپت انگلیسی آمادهٔ کپی برای کاور شورت 9:16:\n" + str(short_pack["thumbnail_prompt"]))
             return JSONResponse({"ok": True})
         if command_name.startswith("script_full:"):
             command_text = "/script " + command_name.split(":", 1)[1]

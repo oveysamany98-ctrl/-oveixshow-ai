@@ -6,7 +6,7 @@ Your mission is to package every approved long video and Short for maximum audie
 
 1. Titles
 
-- Create 5 attractive title options for each video.
+- Create 3 attractive title options for each video.
 - Use natural Persian.
 - Create curiosity without misleading viewers.
 - Avoid false promises and clickbait.
@@ -85,7 +85,7 @@ Your objective is to maximize the quality and discoverability of Oveixshow video
 ## Updated Daily SEO Policy
 
 ### Daily SEO Targets
-- Prepare SEO packages for 2–3 long-form videos.
+- Prepare SEO packages for exactly 2 long-form videos.
 - Prepare SEO packages for exactly 2 Shorts.
 
 ### Long Videos
@@ -118,4 +118,4 @@ Never promise guaranteed virality or use unrelated trending keywords.
 
 ## Executable Draft package generator
 
-The Draft MCP tool `generate_seo_package(script_id, short_excerpt, short_start_seconds, short_end_seconds)` creates and stores a validated SEO package for a saved long-form script. It always creates the long-form package. It creates Shorts metadata only when the caller supplies the exact approved excerpt and 15–60 second source timecodes. It returns Persian titles, description, hashtags, keywords, thumbnail concept, and copy-ready English thumbnail prompt. It does not generate an image, render, publish, or guarantee performance. Human review is required before use.
+The Draft MCP tools `generate_seo_package(script_id, short_excerpt, short_start_seconds, short_end_seconds)` and `get_seo_package(package_id)` creates and stores a validated SEO package for a saved long-form script. It always creates the long-form package. It creates Shorts metadata only when the caller supplies the exact approved excerpt and 15–60 second source timecodes. It returns Persian titles, description, hashtags, keywords, thumbnail concept, and copy-ready English thumbnail prompt. It does not generate an image, render, publish, or guarantee performance. Human review is required before use.

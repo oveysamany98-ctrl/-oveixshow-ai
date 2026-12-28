@@ -3535,7 +3535,7 @@ async def process_media_task(task):
                     }
                 failure_message = f"پردازش درخواست #{task_id} ناموفق شد: {error[:600]}"
                 if recovery_id is not None:
-                    failure_message += "\\nنسخه تدوین‌شده حفظ شده و می‌توانی آن را دریافت کنی؛ ترکیب نریشن/زیرنویس ناموفق بود."
+                    failure_message += "\nنسخه تدوین‌شده حفظ شده و می‌توانی آن را دریافت کنی؛ ترکیب نریشن/زیرنویس ناموفق بود."
                 await notify_media_task(
                     task["chat_id"], failure_message, reply_markup=recovery_markup
                 )

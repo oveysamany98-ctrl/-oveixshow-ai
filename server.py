@@ -3524,7 +3524,21 @@ async def process_media_task(task):
                 await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد؛ یک بار دیگر در صف قرار گرفت.")
             else:
                 await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
-                await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد: {error[:700]}")
+                recovery_id = result.get("intermediate_output_media_id") if isinstance(result, dict) else None
+                recovery_markup = None
+                if recovery_id is not None:
+                    recovery_markup = {
+                        "inline_keyboard": [[{
+                            "text": "⬇️ دریافت نسخه تدوین‌شده (بدون نریشن)",
+                            "callback_data": f"media_download:{int(recovery_id)}",
+                        }]]
+                    }
+                failure_message = f"پردازش درخواست #{task_id} ناموفق شد: {error[:600]}"
+                if recovery_id is not None:
+                    failure_message += "\\nنسخه تدوین‌شده حفظ شده و می‌توانی آن را دریافت کنی؛ ترکیب نریشن/زیرنویس ناموفق بود."
+                await notify_media_task(
+                    task["chat_id"], failure_message, reply_markup=recovery_markup
+                )
     except Exception as exc:
         error = str(exc)[:1500]
         if int(task["attempts"]) < int(task["max_attempts"]):

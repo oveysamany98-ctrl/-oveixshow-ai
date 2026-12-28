@@ -2327,14 +2327,17 @@ def register_brand_logo_motion(media_id: int, user_id: int, chat_id: int) -> dic
             hours, minutes, seconds = duration_match.groups()
             duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
             width, height = int(dimensions_match.group(1)), int(dimensions_match.group(2))
-            if abs(duration - 8.04) > 0.10:
+            try:
+                from brand_asset_validation import validate_logo_motion_metadata
+                validate_logo_motion_metadata(duration, width, height)
+            except ValueError as exc:
                 return failure(
-                    "brand_asset_duration_mismatch",
-                    "The approved logo-motion must be 8.04 seconds long.",
+                    "brand_asset_metadata_mismatch",
+                    str(exc),
                     measured_duration_seconds=round(duration, 6),
+                    measured_width=width,
+                    measured_height=height,
                 )
-            if width <= 0 or height <= 0 or abs(width / height - 16 / 9) > 0.02:
-                return failure("brand_asset_aspect_mismatch", "The approved logo-motion must be landscape 16:9.")
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -3105,15 +3108,22 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                     [ffmpeg, "-hide_banner", "-i", brand_intro_path],
                     capture_output=True, text=True, timeout=60, check=False)
                 brand_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", brand_probe.stderr or "")
-                if not brand_match:
-                    return failure("brand_asset_probe_failed", "The approved logo-motion duration could not be verified.")
+                brand_dimensions = re.search(r"(\d{2,5})x(\d{2,5})", brand_probe.stderr or "")
+                if not brand_match or not brand_dimensions:
+                    return failure("brand_asset_probe_failed", "The approved logo-motion duration and dimensions could not be verified.")
                 bh, bm, bs = brand_match.groups()
                 brand_duration = int(bh) * 3600 + int(bm) * 60 + float(bs)
-                if abs(brand_duration - 8.04) > 0.10:
+                brand_width, brand_height = int(brand_dimensions.group(1)), int(brand_dimensions.group(2))
+                try:
+                    from brand_asset_validation import validate_logo_motion_metadata
+                    validate_logo_motion_metadata(brand_duration, brand_width, brand_height)
+                except ValueError as exc:
                     return failure(
-                        "brand_asset_duration_mismatch",
-                        "The configured logo-motion file does not match the approved 8.04-second duration.",
+                        "brand_asset_metadata_mismatch",
+                        str(exc),
                         measured_duration_seconds=round(brand_duration, 6),
+                        measured_width=brand_width,
+                        measured_height=brand_height,
                     )
             try:
                 rendered = render_edit_plan(

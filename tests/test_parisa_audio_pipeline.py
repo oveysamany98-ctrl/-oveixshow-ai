@@ -40,6 +40,19 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("amix=inputs=2:duration=first", source)
         self.assertIn("narration_plus_parisa_intro_and_logo_audio", source)
 
+    def test_mux_accepts_srt_and_webvtt_and_validates_timestamps(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn('subtitle_name.endswith(".vtt")', source)
+        self.assertIn('subtitle_type in {"text/vtt", "application/vtt"}', source)
+        self.assertIn('subtitle_path = work / f"captions{subtitle_suffix}"', source)
+        self.assertIn("parse_subtitle_timestamps", source)
+        self.assertIn("invalid_subtitle_timing", source)
+
+    def test_mux_is_scoped_to_configured_telegram_owner(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn('FROM telegram_owner WHERE singleton=TRUE', source)
+        self.assertIn("configured_owner", source)
+
     def test_narration_must_be_silent_during_intro_to_avoid_double_voice(self):
         source = ast.get_source_segment(SERVER, function_node("process_media_task"))
         self.assertIn("silence during the intro/logo interval", source)

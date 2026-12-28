@@ -24,9 +24,9 @@ Cilla is generated only on a manual run when the owner already holds the commerc
 
 ## Metrics and pronunciation review
 
-The report includes duration, sample rate, channels, PCM subtype, peak, RMS, model-load time, synthesis time and real-time factor. tiny-ava includes Persian G2P phoneme chunks. Ava's public API does not expose the final phoneme sequence, so no phoneme transcript is invented.
+The report includes duration, sample rate, channels, PCM subtype, peak, RMS, model-load time, synthesis time and real-time factor. It also uses Whisper tiny multilingual on CPU to produce a rough Persian back-transcription and WER/CER proxy. tiny-ava includes Persian G2P phoneme chunks. Ava's public API does not expose the final phoneme sequence, so no phoneme transcript is invented. The Ava package is pinned to its published 0.2.0 wheel; the resolved model repository revision is recorded in the report because its public loader resolves the repository model ID.
 
-No automatic ASR/WER or MOS score is claimed. Technical WAV checks are not measures of naturalness. Human listening must compare word accuracy, ezafe, natural pauses, stress, pitch variation and conversational warmth. No model is approved as Parisa's permanent voice by a passing CI run.
+ASR WER/CER is only a rough intelligibility/pronunciation proxy and can itself make recognition errors. No MOS or human-naturalness score is claimed. Technical WAV checks are not measures of naturalness. Human listening must compare word accuracy, ezafe, natural pauses, stress, pitch variation and conversational warmth. No model is approved as Parisa's permanent voice by a passing CI run.
 
 ## Safety
 

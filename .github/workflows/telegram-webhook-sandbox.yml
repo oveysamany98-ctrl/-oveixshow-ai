@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "server.py"
+      - "worker.py"
       - "tests/test_telegram_webhook_sandbox.py"
       - "tests/test_telegram_worker_integration.py"
       - "tests/test_media_upload_recovery.py"
       - "tests/test_media_task_recovery.py"
+      - "tests/test_media_b2_orphan_cleanup.py"
       - "tests/test_media_b2_orphan_cleanup.py"
       - ".github/workflows/telegram-webhook-sandbox.yml"
 

@@ -7082,7 +7082,7 @@ async def telegram_webhook_impl(request: Request):
                     ])
                 await telegram_send(
                     chat_id,
-                    "آخرین اسکریپت‌های ذخیره‌شده:\n" + "\n".join(lines) + "\n\nبرای ساخت بستهٔ سئو و پرامپت کاور، دکمهٔ مربوط به اسکریپت را بزن. این کار یک درخواست Gemini مصرف می‌کند و خروجی فقط برای بازبینی ذخیره می‌شود.",
+                    "آخرین اسکریپت‌های ذخیره‌شده:\n" + "\n".join(lines) + "\n\nبرای مشاهدهٔ بستهٔ سئوی قبلی، دکمهٔ «بستهٔ سئو» را بزن؛ اگر بسته‌ای نباشد، همان‌جا ساخته می‌شود. دکمهٔ «ساخت مجدد» یک درخواست Gemini مصرف می‌کند.",
                     reply_markup={"inline_keyboard": buttons + [[{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}]]},
                 )
             return JSONResponse({"ok": True})

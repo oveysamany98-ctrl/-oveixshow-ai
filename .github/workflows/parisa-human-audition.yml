@@ -1,0 +1,137 @@
+name: Parisa Human Audition — Warm Baseline
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/parisa-human-audition.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parisa-human-audition
+  cancel-in-progress: false
+
+jobs:
+  audition:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.number == 13 && github.event.pull_request.head.ref == 'feature/parisa-persian-tts')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PARISA_TTS_MODEL_DIR: ${{ github.workspace }}/.cache/parisa-tts-assets
+      PARISA_TTS_THREADS: "2"
+      HF_HOME: ${{ github.workspace }}/.cache/huggingface
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-tts.txt
+      - name: Restore pinned tiny-ava v2 and Persian G2P assets
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/parisa-tts-assets
+          key: parisa-tiny-ava-v2-${{ runner.os }}-ee49d4f51882cd7a-4552ee4941dd67ff-29d7ef2f6c8ca944
+      - name: Download and verify pinned model assets
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$PARISA_TTS_MODEL_DIR"
+          curl --fail --location --retry 3 "https://huggingface.co/mehdi-hf/tiny-ava/resolve/main/onnx/tiny-ava-v2.onnx" -o "$PARISA_TTS_MODEL_DIR/tiny-ava-v2.onnx"
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets/g2p/g2p_encoder.onnx" -o "$PARISA_TTS_MODEL_DIR/g2p_encoder.onnx"
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets/g2p/g2p_decoder.onnx" -o "$PARISA_TTS_MODEL_DIR/g2p_decoder.onnx"
+          python - <<'PY'
+          import hashlib, os, pathlib
+          root=pathlib.Path(os.environ["PARISA_TTS_MODEL_DIR"])
+          expected={
+            "tiny-ava-v2.onnx":("sha256","ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2"),
+            "g2p_encoder.onnx":("git-sha1","4552ee4941dd67ff3e4adb26e5c47787cd947b21"),
+            "g2p_decoder.onnx":("git-sha1","29d7ef2f6c8ca944d9ad655625e1d194a3b757a2"),
+          }
+          for name,(kind,digest) in expected.items():
+            raw=(root/name).read_bytes()
+            actual=hashlib.sha256(raw).hexdigest() if kind=="sha256" else hashlib.sha1(b"blob "+str(len(raw)).encode()+bytes([0])+raw).hexdigest()
+            if actual!=digest: raise SystemExit(f"Checksum mismatch: {name}")
+            print(f"Verified {name}: {len(raw):,} bytes")
+          PY
+      - name: Install CPU-only TTS and ASR dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-tts.txt
+          python -m pip install "faster-whisper>=1.2,<2" "av>=12,<19" soundfile numpy
+      - name: Synthesize four distinct Persian scripts with the selected warm baseline
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/parisa-human-audition"
+          mkdir -p "$OUT"
+          python - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"parisa-human-audition"
+          samples=[
+            {"id":"01-warm-intro","label":"معرفی صمیمی","text":"سلام بچه‌ها، خوش اومدین به اویکس‌شو! من پریسا هستم. امروز قراره با هم یه ماجرای جالب رو دنبال کنیم؛ پس راحت بشینین و تا آخرش کنارم بمونین."},
+            {"id":"02-trend-energy","label":"روایت پرانرژی ترند","text":"صبر کنین، چون چیزی که الان می‌خواین ببینین واقعاً غیرمنتظره‌ست! اولش همه‌چی عادی به نظر می‌رسه، اما چند ثانیه بعد اتفاقی می‌افته که هیچ‌کس انتظارشو نداره!"},
+            {"id":"03-calm-explainer","label":"توضیح آرام و جدی","text":"قبل از اینکه نتیجه‌گیری کنیم، بهتره چند نکته رو با دقت بررسی کنیم. گاهی جزئیاتی که در نگاه اول ساده به نظر می‌رسن، می‌تونن تصویر کاملاً متفاوتی از ماجرا نشون بدن."},
+            {"id":"04-friendly-outro","label":"جمع‌بندی و تعامل","text":"حالا نوبت شماست! به نظرتون کدوم بخش این ماجرا جالب‌تر بود؟ نظرتون رو برامون بنویسین و اگه از این مدل ویدیوها خوشتون میاد، اویکس‌شو رو دنبال کنین. تا ویدیوی بعدی، مراقب خودتون باشین!"}
+          ]
+          (root/"scripts.json").write_text(json.dumps(samples,ensure_ascii=False,indent=2),encoding="utf-8")
+          env=os.environ.copy()
+          env.update({"PARISA_TTS_SPEED":"0.96","PARISA_TTS_PITCH_SHIFT":"0.02","PARISA_TTS_PITCH_RANGE":"1.12"})
+          for sample in samples:
+            out=root/(sample["id"]+".wav")
+            subprocess.run([sys.executable,"parisa_tts.py","--text",sample["text"],"--output",str(out),"--model-dir",env["PARISA_TTS_MODEL_DIR"]],check=True,env=env)
+            print("Generated",out.name)
+          PY
+      - name: Validate audio and create per-text Persian ASR audit
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re, unicodedata
+          import numpy as np, soundfile as sf
+          from faster_whisper import WhisperModel
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"parisa-human-audition"
+          samples=json.loads((root/"scripts.json").read_text(encoding="utf-8"))
+          model=WhisperModel("small",device="cpu",compute_type="int8",download_root=str(pathlib.Path(os.environ["HF_HOME"])/"whisper-small"),cpu_threads=2,num_workers=1)
+          def norm(s):
+            s=unicodedata.normalize("NFC",s or "").replace("ي","ی").replace("ك","ک").replace("\u200c"," ")
+            s=re.sub(r"[^\w\u0600-\u06ff ]"," ",s)
+            return re.sub(r"\s+"," ",s).strip().split()
+          def distance(a,b):
+            prev=list(range(len(b)+1))
+            for i,x in enumerate(a,1):
+              cur=[i]
+              for j,y in enumerate(b,1): cur.append(min(cur[-1]+1,prev[j]+1,prev[j-1]+(x!=y)))
+              prev=cur
+            return prev[-1]
+          report={"preset":"warm-baseline","parameters":{"speed":0.96,"pitch_shift":0.02,"pitch_range":1.12},"sample_rate_hz":24000,"voice_id":0,"samples":[],"warning":"WER/CER are ASR proxies only; they do not score naturalness, emotion, prosody, or human preference."}
+          for s in samples:
+            path=root/(s["id"]+".wav")
+            info=sf.info(path); audio,sr=sf.read(path,dtype="float32")
+            assert sr==24000 and info.channels==1 and audio.ndim==1 and len(audio)>12000 and np.isfinite(audio).all()
+            peak=float(np.max(np.abs(audio))); rms=float(np.sqrt(np.mean(audio*audio)))
+            assert 0.005<peak<=0.991 and rms>0.0005
+            segments,_=model.transcribe(str(path),language="fa",beam_size=5,vad_filter=False,condition_on_previous_text=False)
+            transcript=" ".join(x.text.strip() for x in segments).strip()
+            ref,hyp=norm(s["text"]),norm(transcript)
+            wer=distance(ref,hyp)/max(1,len(ref))
+            cer=distance(list("".join(ref)),list("".join(hyp)))/max(1,len("".join(ref)))
+            report["samples"].append({"id":s["id"],"label":s["label"],"text":s["text"],"file":path.name,"duration_seconds":round(len(audio)/sr,3),"bytes":path.stat().st_size,"peak":round(peak,4),"rms":round(rms,4),"asr_transcript":transcript,"wer":round(wer,4),"cer":round(cer,4),"technical_validation":"passed"})
+          (root/"human-audition-report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=["# Parisa — Warm Baseline human audition","", "All four samples use the same warm-baseline parameters.","","> WER/CER are automatic speech-recognition proxies, not human naturalness scores.","","| Sample | Duration | WER | CER |","|---|---:|---:|---:|"]
+          for s in report["samples"]: lines.append(f"| {s['label']} | {s['duration_seconds']}s | {s['wer']:.1%} | {s['cer']:.1%} |")
+          lines += ["","## Scripts and ASR transcripts",""]
+          for s in report["samples"]: lines += [f"### {s['label']}", "",f"**متن:** {s['text']}","","**متن تشخیص‌داده‌شده:** "+(s["asr_transcript"] or "تشخیص داده نشد"),""]
+          lines += ["## Human review checklist","","- آیا تلفظ کلمات و نیم‌فاصله‌ها واضح است؟","- آیا مکث‌ها و تأکیدها طبیعی‌اند؟","- آیا صمیمیت و انرژی با نوع متن هماهنگ است؟","- آیا صدای پریسا در هر چهار متن یکدست و قابل‌باور می‌ماند؟",""]
+          (root/"human-audition-report.md").write_text("\n".join(lines),encoding="utf-8")
+          print(json.dumps(report,ensure_ascii=False))
+          PY
+      - name: Upload WAV audition and audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: parisa-warm-baseline-human-audition
+          path: ${{ runner.temp }}/parisa-human-audition/
+          if-no-files-found: error
+          retention-days: 14

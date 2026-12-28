@@ -5638,7 +5638,7 @@ async def telegram_webhook(request: Request):
                 await telegram_send(
                     chat_id,
                     "✅ مرجع اتاق پریسا به‌صورت خصوصی ثبت شد.\n"
-                    f"اندازه: {result['width']}×{result['height']} | حجم: {result['file_size']:,} بایت\\n"
+                    f"اندازه: {result['width']}×{result['height']} | حجم: {result['file_size']:,} بایت\n"
                     "این تصویر مرجع ثابت پس‌زمینه است و باید به هر پرامپتِ صحنهٔ تصویری پریسا ضمیمه شود. برای تغییر اتاق، ثبت مرجع جدید لازم است.",
                     reply_markup={"inline_keyboard": [
                         [{"text": "📂 نمایش فایل‌ها", "callback_data": "/media"}],

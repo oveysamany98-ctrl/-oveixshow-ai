@@ -2652,7 +2652,7 @@ def analyze_edit_sources(
                         "end_seconds": suggestion["end_seconds"],
                         "purpose": "main_content",
                         "camera_motion": suggestion.get("camera_motion", "none"),
-                        "cut_reason": suggestion.get("cut_reason", "pacing"),
+                        "cut_reason": suggestion.get("outgoing_cut_reason", "pacing"),
                         "confidence": suggestion.get("confidence", 0.0),
                     })
                 analyses.append({

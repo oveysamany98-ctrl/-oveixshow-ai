@@ -11,7 +11,7 @@ from audio_validation import (
 
 
 class OpeningNarrationSilenceTests(unittest.TestCase):
-    def test_required_silence_is_intro_plus_logo_duration(self):
+    def test_legacy_opening_silence_field_is_zero_for_separate_narration(self):
         plan = {
             "segments": [
                 {"purpose": "parisa_on_screen_intro", "start_seconds": 0, "end_seconds": 6.75},
@@ -19,18 +19,17 @@ class OpeningNarrationSilenceTests(unittest.TestCase):
                 {"purpose": "main_content", "clip_index": 1, "start_seconds": 0, "end_seconds": 5},
             ]
         }
-        self.assertEqual(required_opening_silence_seconds(plan), 14.79)
+        self.assertEqual(required_opening_silence_seconds(plan), 0.0)
 
     def test_no_parisa_intro_requires_no_silence(self):
         self.assertEqual(required_opening_silence_seconds({
             "segments": [{"purpose": "main_content", "clip_index": 0, "start_seconds": 0, "end_seconds": 4}]
         }), 0.0)
 
-    def test_rejects_intro_without_immediately_following_brand_motion(self):
-        with self.assertRaisesRegex(ValueError, "followed"):
-            required_opening_silence_seconds({
-                "segments": [{"purpose": "parisa_voice_intro", "clip_index": 0, "start_seconds": 0, "end_seconds": 4}]
-            })
+    def test_parisa_intro_voice_is_supplied_by_narration_not_source_audio(self):
+        self.assertEqual(required_opening_silence_seconds({
+            "segments": [{"purpose": "parisa_voice_intro", "clip_index": 0, "start_seconds": 0, "end_seconds": 4}]
+        }), 0.0)
 
     def test_accepts_silence_starting_at_zero_and_covering_the_opening(self):
         stderr = (
@@ -69,7 +68,7 @@ class OpeningNarrationSilenceTests(unittest.TestCase):
                     narration_has_required_opening_silence("", value)
 
 
-    def test_presenter_audio_silence_intervals_cover_intro_logo_and_outro(self):
+    def test_only_logo_motion_requires_narration_silence(self):
         from audio_validation import required_narration_silence_intervals
         plan = {"segments": [
             {"purpose": "parisa_on_screen_intro", "start_seconds": 0, "end_seconds": 4},
@@ -78,17 +77,15 @@ class OpeningNarrationSilenceTests(unittest.TestCase):
             {"purpose": "parisa_on_screen_outro", "start_seconds": 0, "end_seconds": 5},
         ]}
         self.assertEqual(required_narration_silence_intervals(plan), [
-            {"start_seconds": 0.0, "end_seconds": 12.04},
-            {"start_seconds": 42.04, "end_seconds": 47.04},
+            {"start_seconds": 4.0, "end_seconds": 12.04},
         ])
 
-    def test_silence_checker_accepts_opening_and_eof_outro(self):
+    def test_silence_checker_accepts_logo_interval_after_parisa_intro(self):
         from audio_validation import narration_has_required_silence_intervals
-        diagnostic = "silence_start: 0.000\nsilence_end: 12.100\nsilence_start: 42.000"
+        diagnostic = "silence_start: 4.000\nsilence_end: 12.100"
         self.assertTrue(narration_has_required_silence_intervals(
             diagnostic,
-            [{"start_seconds": 0, "end_seconds": 12.04},
-             {"start_seconds": 42.04, "end_seconds": 47}],
+            [{"start_seconds": 4, "end_seconds": 12.04}],
             47,
         ))
 

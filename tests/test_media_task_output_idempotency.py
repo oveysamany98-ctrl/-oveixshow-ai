@@ -140,6 +140,10 @@ class MediaTaskOutputIdempotencyTests(unittest.TestCase):
                         int(second_claim["result"]["output_media_id"]),
                         int(first["output_media_id"]),
                     )
+                    self.assertEqual(
+                        int(second_claim["result"]["checkpoint_outputs"][stage]["output_media_id"]),
+                        int(first["output_media_id"]),
+                    )
 
                     # The previous worker cannot create or mutate a checkpoint
                     # after the replacement worker has claimed the task.

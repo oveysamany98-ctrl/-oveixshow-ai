@@ -40,6 +40,8 @@ class ThumbnailGenerationWorkflowTests(unittest.TestCase):
         )
         self.assertIn('existing["user_id"]', source)
         self.assertIn('existing["chat_id"]', source)
+        self.assertIn('existing["title"]', source)
+        self.assertIn('winner["title"]', source)
         self.assertIn("storage.put_object", source)
         self.assertIn("storage.head_object", source)
         self.assertIn("storage.delete_object", source)

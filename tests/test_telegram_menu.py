@@ -11,8 +11,8 @@ class TelegramMenuTest(unittest.TestCase):
             [button["callback_data"] for button in buttons],
             [
                 "menu_create", "menu_ideas", "menu_auto", "menu_scripts",
-                "menu_status", "menu_upload", "clip_start", "yt_trends",
-                "yt_search", "yt_sources", "menu_help",
+                "menu_status", "menu_upload", "clip_start", "yt_categories",
+                "yt_trends", "yt_search", "yt_sources", "menu_help",
             ],
         )
         self.assertTrue(all(any(0x0600 <= ord(ch) <= 0x06FF for ch in b["text"]) for b in buttons))

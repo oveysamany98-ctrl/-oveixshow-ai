@@ -2159,6 +2159,18 @@ def mux_narration_and_subtitles(
             for row in rows.values()
         ):
             return failure("owner_mismatch", "All selected media must belong to the configured private Telegram owner.")
+        # Preserve the EDL-derived opening requirement even when the owner
+        # retries the intermediate file later through the generic /mux path.
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT required_opening_silence_seconds
+                       FROM media_audio_requirements WHERE media_object_id=%s""",
+                    (video_id,),
+                )
+                audio_requirement = cur.fetchone()
+        stored_silence = float(audio_requirement["required_opening_silence_seconds"]) if audio_requirement else 0.0
+        required_silence_seconds = max(float(required_silence_seconds or 0), stored_silence)
         storage, bucket = b2_storage_client()
         try:
             import imageio_ffmpeg

@@ -40,7 +40,7 @@ def normalize_text(text:str)->str:
     phrase_pause: add a punctuation pause before the closing request.
     """
     mode=os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override").strip().lower()
-    if mode not in {"baseline","brand_split","vowel_hints","phrase_pause","brand_v_override"}:
+    if mode not in {"baseline","brand_split","vowel_hints","phrase_pause","brand_v_override","human_diacritics"}:
         raise ValueError(f"Unsupported PARISA_TTS_NORMALIZATION: {mode}")
     s=unicodedata.normalize("NFC",text)
     s="".join(CHAR_MAP.get(c,c) for c in s)
@@ -52,8 +52,13 @@ def normalize_text(text:str)->str:
         s=s.replace("بررسی","بَرِّسی")
     elif mode=="phrase_pause":
         s=re.sub(r"کنارم\s+بمونین","کنارم، بمونین",s)
-    if mode!="vowel_hints":
+    # Preserve explicit Arabic/Persian short-vowel marks. The old default
+    # stripped them before G2P, discarding owner-authored pronunciation guidance.
+    # Only the legacy baseline experiment retains its historical stripping behavior.
+    if mode=="baseline":
         s=re.sub(r"[\u064b-\u064d\u0652-\u065f\u0670]","",s)
+    s=re.sub(r"([,;:!?])(?=\S)",r"\1 ",s)
+    s=re.sub(r"[\u064b-\u064d\u0652-\u065f\u0670]","",s)
     s=re.sub(r"\.{3,}","…",s)
     s=re.sub(r"-{2,}|\s-\s","—",s)
     s=re.sub(r"\u200c+","\u200c",s)

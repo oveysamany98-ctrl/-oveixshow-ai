@@ -1893,15 +1893,40 @@ async def media_complete(request: Request):
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    """SELECT user_id, chat_id, object_key, expected_size, collection_id
+                    """SELECT user_id, chat_id, object_key, expected_size, collection_id,
+                              used_at, (expires_at > NOW()) AS not_expired
                        FROM media_upload_tokens
-                       WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()
+                       WHERE token_hash=%s
                        FOR UPDATE""",
                     (token_hash,),
                 )
                 owner = cur.fetchone()
                 if not owner or owner["object_key"] != key or owner["expected_size"] != size:
                     return JSONResponse({"error": "مجوز آپلود نامعتبر یا منقضی است."}, status_code=401)
+
+                # The browser may lose the /complete response after Neon committed.
+                # Make completion safely repeatable instead of reporting a false failure.
+                if owner["used_at"] is not None:
+                    cur.execute(
+                        """SELECT id FROM media_objects
+                           WHERE object_key=%s AND user_id=%s AND chat_id=%s""",
+                        (key, owner["user_id"], owner["chat_id"]),
+                    )
+                    existing = cur.fetchone()
+                    if existing:
+                        return JSONResponse({
+                            "success": True,
+                            "already_completed": True,
+                            "media_object_id": int(existing["id"]),
+                            "message": "این فایل قبلاً با موفقیت ثبت شده است.",
+                        })
+                    return JSONResponse(
+                        {"error": "ثبت قبلی ناقص است؛ لینک تازه بگیر و فایل را دوباره ارسال کن."},
+                        status_code=409,
+                    )
+                if not owner["not_expired"]:
+                    return JSONResponse({"error": "مجوز آپلود منقضی شده است."}, status_code=401)
+
                 client, bucket = b2_storage_client()
                 head = client.head_object(Bucket=bucket, Key=key)
                 actual_size = int(head.get("ContentLength") or 0)

@@ -286,14 +286,6 @@ CREATE TABLE IF NOT EXISTS seo_packages (
 CREATE INDEX IF NOT EXISTS seo_packages_script_idx
     ON seo_packages (script_id, created_at DESC);
 
-CREATE TABLE IF NOT EXISTS seo_thumbnail_assets (
-    id BIGSERIAL PRIMARY KEY,
-    seo_package_id BIGINT NOT NULL REFERENCES seo_packages(id) ON DELETE CASCADE,
-    target TEXT NOT NULL CHECK (target IN ('long_video','short')),
-    media_object_id BIGINT NOT NULL UNIQUE REFERENCES media_objects(id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (seo_package_id, target)
-);
 
 CREATE TABLE IF NOT EXISTS youtube_inspiration_sources (
     id BIGSERIAL PRIMARY KEY,
@@ -369,6 +361,15 @@ CREATE TABLE IF NOT EXISTS media_objects (
     file_size BIGINT NOT NULL,
     content_type TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS seo_thumbnail_assets (
+    id BIGSERIAL PRIMARY KEY,
+    seo_package_id BIGINT NOT NULL REFERENCES seo_packages(id) ON DELETE CASCADE,
+    target TEXT NOT NULL CHECK (target IN ('long_video','short')),
+    media_object_id BIGINT NOT NULL UNIQUE REFERENCES media_objects(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (seo_package_id, target)
 );
 
 CREATE TABLE IF NOT EXISTS telegram_clip_collections (

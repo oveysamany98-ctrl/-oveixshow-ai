@@ -4001,6 +4001,20 @@ async def telegram_webhook(request: Request):
             )
             await telegram_send(chat_id, message)
             return JSONResponse({"ok": True})
+        if command_name == "clip_outro_clear":
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """UPDATE telegram_clip_collections
+                           SET parisa_outro_media_id=NULL, parisa_outro_mode=NULL, updated_at=NOW()
+                           WHERE id=(SELECT id FROM telegram_clip_collections
+                                     WHERE user_id=%s AND chat_id=%s AND status='ready'
+                                     ORDER BY created_at DESC LIMIT 1)
+                             AND user_id=%s AND chat_id=%s""",
+                        (user_id, chat_id, user_id, chat_id),
+                    )
+            await telegram_send(chat_id, "پایان تصویری پریسا از این مجموعه برداشته شد.")
+            return JSONResponse({"ok": True})
         if command_name.startswith("clip_outro_screen:"):
             try:
                 outro_media_id = int(command_name.split(":", 1)[1])
@@ -4010,7 +4024,8 @@ async def telegram_webhook(request: Request):
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        """SELECT c.id FROM telegram_clip_collections c
+                        """SELECT c.id, c.parisa_intro_media_id
+                           FROM telegram_clip_collections c
                            JOIN telegram_clip_collection_items i ON i.collection_id=c.id
                            JOIN media_objects m ON m.id=i.media_object_id
                            WHERE c.user_id=%s AND c.chat_id=%s AND c.status='ready'
@@ -4020,7 +4035,7 @@ async def telegram_webhook(request: Request):
                         (user_id, chat_id, outro_media_id, user_id, chat_id),
                     )
                     collection = cur.fetchone()
-                    if collection:
+                    if collection and int(collection["parisa_intro_media_id"] or 0) != outro_media_id:
                         cur.execute(
                             """UPDATE telegram_clip_collections
                                SET parisa_outro_media_id=%s, parisa_outro_mode='parisa_on_screen_outro',
@@ -4028,8 +4043,10 @@ async def telegram_webhook(request: Request):
                                WHERE id=%s AND user_id=%s AND chat_id=%s""",
                             (outro_media_id, collection["id"], user_id, chat_id),
                         )
+                    else:
+                        collection = None
             if not collection:
-                await telegram_send(chat_id, "این کلیپ در مجموعه آمادهٔ فعلی پیدا نشد یا فایل ویدیویی نیست.")
+                await telegram_send(chat_id, "کلیپ پایان باید ویدیوی جداگانه‌ای از کلیپ معرفی پریسا باشد و در مجموعه آمادهٔ خودت قرار داشته باشد.")
             else:
                 await telegram_send(chat_id, "✅ کلیپ پایانی تصویری پریسا ثبت شد و در تدوین آخرین بخش قرار می‌گیرد.",
                     reply_markup={"inline_keyboard": [
@@ -4630,6 +4647,8 @@ async def telegram_webhook(request: Request):
                 [{"text": "🏁 پایان دریافت", "callback_data": "clip_finish"}],
             ])
             if command_name == "clip_finish" or collection["status"] == "ready":
+                if collection.get("parisa_outro_media_id"):
+                    rows.append([{"text": "✖️ حذف پایان تصویری پریسا", "callback_data": "clip_outro_clear"}])
                 rows.append([{"text": "🎬 ساخت مونتاژ اولیه", "callback_data": "clip_rough_cut"}])
                 rows.append([{"text": "📚 اتصال استوری‌بورد", "callback_data": "clip_storyboard_menu"}])
                 rows.append([{"text": "🧠 تحلیل هوشمند تدوین", "callback_data": "clip_pace_menu"}])

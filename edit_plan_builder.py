@@ -102,5 +102,7 @@ def add_parisa_intro_and_brand_motion(
     result["parisa_intro_mode"] = intro_mode
     result["parisa_outro_media_id"] = int(outro_media_id) if outro_index is not None else None
     result["parisa_outro_mode"] = outro_mode if outro_index is not None else None
+    if len(result["segments"]) > 100:
+        raise EditPlanBuildError("The intro, logo, main edit, and outro together exceed the 100-segment render limit; simplify the draft before rendering.")
     result["review_required"] = True
     return result

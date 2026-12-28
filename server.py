@@ -2204,7 +2204,7 @@ def mux_narration_and_subtitles(
             "subtitles": "selectable_mp4_track" if subtitle_id else "none",
             "background_music": "not_added",
             "status": "received",
-            "note": "Subtitles are selectable, not burned into the picture. This is not yet a final publish-ready export; review synchronization and playback.",
+            "note": "Original Parisa-intro and logo-motion audio is mixed under the full narration; the narration file must be silent during that intro/logo interval to prevent double speech. Subtitles are selectable, not burned in. Review synchronization and playback.",
         }
     except Exception as exc:
         return failure("mux_error", "Could not add narration and subtitles. Check B2 configuration and source files.", detail=str(exc)[:300])
@@ -2923,9 +2923,11 @@ async def process_media_task(task):
             subtitle_id = int(payload.get("subtitle_media_id") or 0)
             if result.get("success") and narration_id:
                 intermediate_id = result.get("output_media_id")
+                requested_name = Path(str(payload.get("output_name", "oveixshow_edited.mp4"))).name
+                final_name = Path(requested_name).stem[:88] + "_final.mp4"
                 muxed = await asyncio.to_thread(
                     mux_narration_and_subtitles, intermediate_id, narration_id, subtitle_id,
-                    payload.get("output_name", "oveixshow_final.mp4"),
+                    final_name,
                 )
                 if muxed.get("success"):
                     result = {

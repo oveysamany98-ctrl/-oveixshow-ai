@@ -52,7 +52,7 @@ This visual prompt must never be spoken.
     if not ffmpeg:
         raise RuntimeError("System FFmpeg with libass is required for Persian subtitle burn-in.")
     filter_probe = run([ffmpeg, "-hide_banner", "-filters"])
-    if not re.search(r"\\bsubtitles\\s+V->V", filter_probe.stdout + filter_probe.stderr):
+    if not re.search(r"\bsubtitles\s+V->V", filter_probe.stdout + filter_probe.stderr):
         raise RuntimeError("FFmpeg subtitles/libass filter is unavailable.")
     font_dir = find_persian_font_dir()
     root = Path(os.environ.get("PARISA_E2E_OUTPUT_DIR", os.environ.get("RUNNER_TEMP", "/tmp"))) / "parisa-video-e2e"

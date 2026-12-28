@@ -106,7 +106,7 @@ For a final narrated long-form export, supply a full-timeline narration audio fi
 The branch contains two server-side assembly tools. They are not available on the live Render service until the owner explicitly approves merging and deployment.
 
 - assemble_video_from_media(media_ids, output_name, width, height) downloads selected video IDs from private B2 in the supplied order and creates a silent MP4 rough cut.
-- mux_narration_and_subtitles(video_media_id, narration_media_id, subtitle_media_id, output_name) adds an existing narration audio file and, optionally, an existing .srt subtitle file to an assembled MP4. The narration must cover the video duration. Subtitles are stored as a selectable MP4 text track, not burned into the picture.
+- mux_narration_and_subtitles(video_media_id, narration_media_id, subtitle_media_id, output_name) adds an existing narration audio file and, optionally, an existing .srt subtitle file to an assembled MP4. The narration must cover the video duration. Subtitle timestamps are validated against the video duration and stored as a selectable MP4 text track, not burned into the picture.
 - All input media must belong to the same Telegram owner. The narration/subtitle files must first be uploaded to the media library.
 - No background music is added by this tool. Music remains excluded unless its commercial YouTube licence has been checked and documented under MUSIC_LICENSE_POLICY.md.
 - Review the resulting MP4 on a phone before moving its production job to ready_for_delivery. Check Persian subtitle rendering and audio synchronization in the target playback app.

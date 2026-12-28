@@ -70,6 +70,23 @@ class ParisaBrandedOpeningTests(unittest.TestCase):
                         self.plan, self.media_ids, clips, 101, "parisa_on_screen_intro"
                     )
 
+    def test_appends_on_screen_outro_after_main_content(self):
+        result = add_parisa_intro_and_brand_motion(
+            self.plan, self.media_ids, self.clips, 101, "parisa_on_screen_intro",
+            outro_media_id=303, outro_mode="parisa_on_screen_outro",
+        )
+        self.assertEqual(result["segments"][-1]["purpose"], "parisa_on_screen_outro")
+        self.assertEqual(result["segments"][-1]["clip_index"], 2)
+        self.assertEqual([item["clip_index"] for item in result["segments"][2:-1]], [1])
+        self.assertTrue(result["contains_parisa_outro"])
+
+    def test_rejects_same_clip_as_intro_and_outro(self):
+        with self.assertRaisesRegex(EditPlanBuildError, "different clip"):
+            add_parisa_intro_and_brand_motion(
+                self.plan, self.media_ids, self.clips, 101, "parisa_on_screen_intro",
+                outro_media_id=101, outro_mode="parisa_on_screen_outro",
+            )
+
     def test_rejects_duplicate_brand_opening(self):
         plan = {
             **self.plan,

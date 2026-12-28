@@ -55,7 +55,7 @@ class TelegramSeoWorkflowTests(unittest.TestCase):
   self.assertIn("short_start_seconds=start_seconds",block)
   self.assertIn("short_end_seconds=end_seconds",block)
   self.assertIn("15 <= end_seconds - start_seconds <= 60",block)
-  self.assertIn("چیزی در یوتیوب منتشر نشده",block)
+  self.assertIn("چیزی منتشر نشده است",block)
  def test_shortseo_button_explains_required_source_excerpt(self):
   start=self.source.index('if command_name.startswith("script_shortseo:"):')
   end=self.source.index('if command_name == "/shortseo":',start)

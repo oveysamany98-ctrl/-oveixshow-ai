@@ -33,6 +33,14 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn("🎞 مجموعه کلیپ‌ها", self.source)
         self.assertIn('"callback_data": "clip_start"', self.source)
 
+    def test_ready_collection_exposes_smart_edit_analysis(self):
+        self.assertIn('"callback_data": "clip_analyze"', self.source)
+        self.assertIn('if command_name == "clip_analyze":', self.source)
+        self.assertIn("analyze_edit_sources", self.source)
+        self.assertIn("target_aspect_ratio=\"16:9\"", self.source)
+        self.assertIn("review_required", self.source)
+        self.assertIn("معرفی پریسا", self.source)
+
     def test_ready_collection_can_queue_owner_scoped_rough_cut_once(self):
         self.assertIn("rough_cut_task_id BIGINT", self.source)
         self.assertIn('if command_name == "clip_rough_cut":', self.source)

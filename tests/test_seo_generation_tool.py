@@ -43,8 +43,25 @@ class TelegramSeoWorkflowTests(unittest.TestCase):
   block=self.source[start:end]
   self.assertIn('callback_data": f"script_seo:{script_id}"',block)
   self.assertIn('callback_data": f"script_seo_refresh:{script_id}"',block)
+  self.assertIn('callback_data": f"script_shortseo:{script_id}"',block)
   self.assertIn("await generate_seo_package(script_id)",block)
   self.assertIn("یک درخواست Gemini مصرف می‌کند",block)
+ def test_shortseo_telegram_command_requires_exact_excerpt_and_timecodes(self):
+  start=self.source.index('if command_name == "/shortseo":')
+  end=self.source.index('if command_name == "/scripts":',start)
+  block=self.source[start:end]
+  self.assertIn('command_text.split("|", 1)',block)
+  self.assertIn("short_excerpt=excerpt",block)
+  self.assertIn("short_start_seconds=start_seconds",block)
+  self.assertIn("short_end_seconds=end_seconds",block)
+  self.assertIn("15 <= end_seconds - start_seconds <= 60",block)
+  self.assertIn("چیزی در یوتیوب منتشر نشده",block)
+ def test_shortseo_button_explains_required_source_excerpt(self):
+  start=self.source.index('if command_name.startswith("script_shortseo:"):')
+  end=self.source.index('if command_name == "/shortseo":',start)
+  block=self.source[start:end]
+  self.assertIn("/shortseo {script_id} 35 65 |",block)
+  self.assertIn("متن دقیق",block)
  def test_telegram_seo_output_is_review_only(self):
   start=self.source.index('if command_name.startswith(("script_seo:", "script_seo_refresh:")):')
   end=self.source.index('if command_name.startswith("script_storyboard:")',start)

@@ -1525,6 +1525,7 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
                     )
                     winner = cur.fetchone()
                     cur.execute("DELETE FROM media_objects WHERE id=%s", (media_id,))
+                    await asyncio.to_thread(storage.delete_object, Bucket=bucket, Key=object_key)
                     cur.execute(
                         """DELETE FROM seo_thumbnail_generation_locks
                            WHERE seo_package_id=%s AND target=%s AND user_id=%s AND chat_id=%s""",

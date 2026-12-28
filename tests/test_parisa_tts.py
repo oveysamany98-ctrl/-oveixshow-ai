@@ -40,8 +40,6 @@ class ParisaTtsTests(unittest.TestCase):
   except ImportError:
    self.skipTest("numpy is an optional dependency and is installed only in the dedicated TTS validation job")
   from parisa_tts import run_fa_g2p
-  class Tensor:
-   def __init__(self,dtype,data,shape): self.dtype=dtype; self.data=data; self.shape=shape
   class Encoder:
    def run(self,names,inputs):
     self.inputs=inputs
@@ -54,8 +52,9 @@ class ParisaTtsTests(unittest.TestCase):
     logits[0,-1,100 if self.calls==1 else 1]=10
     return [logits]
   enc=Encoder(); dec=Decoder()
-  self.assertEqual(run_fa_g2p("ا",enc,dec,Tensor),"a")
+  self.assertEqual(run_fa_g2p("ا",enc,dec),"a")
   self.assertEqual(set(enc.inputs),{"input_ids","attention_mask"})
+  self.assertTrue(isinstance(enc.inputs["input_ids"],np.ndarray))
   self.assertEqual(dec.calls,2)
 
 if __name__=="__main__": unittest.main()

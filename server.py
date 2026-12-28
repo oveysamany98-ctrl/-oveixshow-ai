@@ -6012,7 +6012,7 @@ async def telegram_webhook(request: Request):
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        """SELECT id, task_type, status, attempts, created_at, started_at, locked_at, updated_at, error
+                        """SELECT id, task_type, status, attempts, created_at, started_at, locked_at, updated_at, error, result
                            FROM media_processing_tasks
                            WHERE user_id=%s AND chat_id=%s
                            ORDER BY created_at DESC LIMIT 20""",
@@ -6029,6 +6029,26 @@ async def telegram_webhook(request: Request):
                     for row in task_rows
                 ]
                 await telegram_send_long(chat_id, "آخرین درخواست‌های پردازش:\n" + "\n".join(lines))
+                recovery_buttons = []
+                for row in task_rows:
+                    task_result = row.get("result") or {}
+                    if isinstance(task_result, str):
+                        try:
+                            task_result = json.loads(task_result)
+                        except (TypeError, ValueError):
+                            task_result = {}
+                    recovery_id = task_result.get("intermediate_output_media_id") if isinstance(task_result, dict) else None
+                    if recovery_id:
+                        recovery_buttons.append([{
+                            "text": f"⬇️ بازیابی فایل میانی درخواست #{row['id']}",
+                            "callback_data": f"media_download:{int(recovery_id)}",
+                        }])
+                if recovery_buttons:
+                    await telegram_send(
+                        chat_id,
+                        "این فایل‌های میانی پس از توقف پردازش حفظ شده‌اند و قابل دریافت‌اند:",
+                        reply_markup={"inline_keyboard": recovery_buttons[:8]},
+                    )
             return JSONResponse({"ok": True})
         if command_name.startswith("parisa_model_set:"):
             parts = command_name.split(":")

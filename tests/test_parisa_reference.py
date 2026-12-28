@@ -37,6 +37,12 @@ class ParisaReferenceTests(unittest.TestCase):
         self.assertIn("image/jpeg,image/png,image/webp", server)
         self.assertIn("owner_mismatch", server)
         self.assertIn("identity_model_connected", server)
+        self.assertIn("CREATE TABLE IF NOT EXISTS parisa_identity_model_assets", server)
+        self.assertIn("def register_parisa_identity_model", server)
+        self.assertIn("parisa_model_set:yunet", server)
+        self.assertIn("parisa_model_set:sface", server)
+        self.assertIn("parisa_models_not_registered", server)
+        self.assertIn("parisa_model_checksum_mismatch", server)
 
 
 if __name__ == "__main__":

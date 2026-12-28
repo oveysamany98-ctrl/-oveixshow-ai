@@ -6414,6 +6414,16 @@ async def telegram_webhook_impl(request: Request):
                             "text": f"⬇️ بازیابی فایل میانی درخواست #{row['id']}",
                             "callback_data": f"media_download:{int(recovery_id)}",
                         }])
+                    partial_ids = (
+                        task_result.get("partial_output_media_ids", [])
+                        if isinstance(task_result, dict) else []
+                    )
+                    for index, media_id in enumerate(partial_ids[:4]):
+                        if media_id:
+                            recovery_buttons.append([{
+                                "text": f"⬇️ بازیابی شورت {index + 1} درخواست #{row['id']}",
+                                "callback_data": f"media_download:{int(media_id)}",
+                            }])
                 if recovery_buttons:
                     await telegram_send(
                         chat_id,

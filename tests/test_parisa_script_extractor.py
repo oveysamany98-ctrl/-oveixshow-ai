@@ -28,6 +28,20 @@ This English visual prompt must never be narrated.
         self.assertNotIn("storyboard", spoken.lower())
         self.assertNotIn("visual prompt", spoken.lower())
 
+    def test_automatic_diacritics_are_applied_during_script_extraction(self):
+        package = """4. Full Persian spoken script for a video.
+[[PARISA_INTRO_BEGIN]]
+سلام بچه‌ها، من پریسا هستم و خوش اومدین به اویکس‌شو. امروز قراره با هم یه موضوع جالب رو بررسی کنیم.
+[[PARISA_INTRO_END]]
+[[PARISA_MAIN_BEGIN]]
+این متن اصلی گفتاری است که باید برای تولید صدا آماده شود و شامل جمله‌های کافی برای تست است.
+5. COMPLETE scene-by-scene storyboard covering the entire runtime.
+"""
+        spoken = extract_spoken_persian_script(package)
+        self.assertIn("سَلام", spoken)
+        self.assertIn("بَچّه‌ها", spoken)
+        self.assertIn("پَریسا", spoken)
+        self.assertIn("قَراره", spoken)
     def test_legacy_script_uses_first_paragraph_as_intro(self):
         intro, main = split_spoken_persian_script(
             "سلام بچه‌ها، من پریسا هستم و خوش آمدید.\n\n"

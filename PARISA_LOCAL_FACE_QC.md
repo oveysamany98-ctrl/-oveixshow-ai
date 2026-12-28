@@ -23,7 +23,9 @@ Download the official `face_detection_yunet_2023mar.onnx` and
 `face_recognition_sface_2021dec.onnx` files from their respective OpenCV Zoo model folders.
 Upload each through the bot's `/upload` link, open `/media`, then tap **🧠 ثبت مدل YuNet**
 and **🧠 ثبت مدل SFace** on the matching file. The bot stores each model privately in B2,
-records its SHA-256 digest, and verifies the digest again before inference.
+checks the exact pinned file size and SHA-256 against the official OpenCV Zoo model objects,
+records the digest, and verifies it again before inference. Renamed or modified ONNX files
+are rejected.
 
 Install `requirements-face-qc.txt` on the worker that processes visible Parisa clips.
 `PARISA_IDENTITY_THRESHOLD` remains an optional cosine similarity threshold and defaults

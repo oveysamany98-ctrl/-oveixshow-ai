@@ -10,6 +10,7 @@ from edit_renderer import (
     build_concat_command,
     build_segment_command,
     render_edit_plan,
+    _verify_rendered_output,
     validate_edit_plan_structure,
 )
 
@@ -228,7 +229,7 @@ class EditRendererCommandTests(unittest.TestCase):
                         def fake_run(command, **kwargs):
                             Path(command[-1]).write_bytes(b"rendered")
                             return type("Result", (), {"returncode": 0, "stderr": ""})()
-                        with patch("edit_renderer.subprocess.run", side_effect=fake_run):
+                        with patch("edit_renderer.subprocess.run", side_effect=fake_run), patch("edit_renderer._verify_rendered_output"):
                             result = render_edit_plan("ffmpeg", [str(source)], [12], plan, work, brand_intro_path=str(logo))
                         self.assertEqual(result["brand_intro_count"], 1)
 
@@ -264,7 +265,7 @@ class EditRendererCommandTests(unittest.TestCase):
             def fake_run(command, **kwargs):
                 Path(command[-1]).write_bytes(b"rendered")
                 return type("Result", (), {"returncode": 0, "stderr": ""})()
-            with patch("edit_renderer.subprocess.run", side_effect=fake_run):
+            with patch("edit_renderer.subprocess.run", side_effect=fake_run), patch("edit_renderer._verify_rendered_output"):
                 result = render_edit_plan("ffmpeg", [str(source)], [12], plan, work, brand_intro_path=str(logo))
             self.assertEqual(result["segment_count"], 3)
             self.assertEqual(result["brand_intro_count"], 1)
@@ -284,13 +285,35 @@ class EditRendererCommandTests(unittest.TestCase):
                 {"clip_index": 0, "start_seconds": 1, "end_seconds": 3},
                 {"clip_index": 0, "start_seconds": 5, "end_seconds": 7},
             ]}
-            with patch("edit_renderer.subprocess.run", side_effect=fake_run):
+            with patch("edit_renderer.subprocess.run", side_effect=fake_run), patch("edit_renderer._verify_rendered_output"):
                 result = render_edit_plan("ffmpeg", [str(source)], [12], plan, work)
             self.assertEqual(result["segment_count"], 2)
             self.assertEqual(result["duration_seconds"], 4)
             self.assertEqual(result["resolution"], "720x1280")
             self.assertTrue(Path(result["output_path"]).is_file())
 
+
+    def test_final_output_verification_rejects_corrupt_or_wrong_geometry_media(self):
+        valid_diagnostic = (
+            "Duration: 00:00:04.00, start: 0.000000\\n"
+            "Stream #0:0: Video: h264, yuv420p, 720x1280\\n"
+            "Stream #0:1: Audio: aac, 48000 Hz"
+        )
+        with patch("edit_renderer.subprocess.run", return_value=type(
+            "Result", (), {"returncode": 0, "stderr": valid_diagnostic}
+        )()):
+            _verify_rendered_output("ffmpeg", Path("rendered.mp4"), 4.0, "9:16")
+        wrong_geometry = valid_diagnostic.replace("720x1280", "1280x720")
+        with patch("edit_renderer.subprocess.run", return_value=type(
+            "Result", (), {"returncode": 0, "stderr": wrong_geometry}
+        )()):
+            with self.assertRaisesRegex(EditRenderError, "resolution mismatch"):
+                _verify_rendered_output("ffmpeg", Path("rendered.mp4"), 4.0, "9:16")
+        with patch("edit_renderer.subprocess.run", return_value=type(
+            "Result", (), {"returncode": 1, "stderr": "Invalid data found"}
+        )()):
+            with self.assertRaisesRegex(EditRenderError, "decode check"):
+                _verify_rendered_output("ffmpeg", Path("rendered.mp4"), 4.0, "9:16")
 
     def test_camera_motion_presets_add_bounded_zoompan(self):
         push = build_segment_command(

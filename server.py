@@ -3785,7 +3785,8 @@ async def telegram_webhook(request: Request):
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        """SELECT id, status FROM telegram_clip_collections
+                        """SELECT id, status, parisa_intro_media_id, parisa_intro_mode
+                           FROM telegram_clip_collections
                            WHERE user_id=%s AND chat_id=%s
                            ORDER BY created_at DESC LIMIT 1""",
                         (user_id, chat_id),
@@ -3824,6 +3825,12 @@ async def telegram_webhook(request: Request):
                             "DELETE FROM telegram_clip_collection_items WHERE collection_id=%s AND media_object_id=%s",
                             (collection_id, media_id),
                         )
+                        cur.execute(
+                            """UPDATE telegram_clip_collections
+                               SET parisa_intro_media_id=NULL, parisa_intro_mode=NULL, updated_at=NOW()
+                               WHERE id=%s AND parisa_intro_media_id=%s""",
+                            (collection_id, media_id),
+                        )
                     if command_name == "clip_finish":
                         cur.execute(
                             "UPDATE telegram_clip_collections SET status='ready', updated_at=NOW() WHERE id=%s",
@@ -3842,8 +3849,15 @@ async def telegram_webhook(request: Request):
                     reply_markup={"inline_keyboard": [[{"text": "➕ افزودن کلیپ", "callback_data": "clip_add"}],
                                                        [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}]]})
                 return JSONResponse({"ok": True})
-            lines = [f"🎞 مجموعه کلیپ شماره {collection_id} — {len(items)} کلیپ",
-                     "ترتیب فعلی را با دکمه‌های بالا و پایین تغییر بده:"]
+            lines = [
+                f"🎞 مجموعه کلیپ شماره {collection_id} — {len(items)} کلیپ",
+                "ترتیب فعلی را با دکمه‌های بالا و پایین تغییر بده:",
+            ]
+            if collection.get("parisa_intro_media_id"):
+                intro_kind = "تصویری" if collection.get("parisa_intro_mode") == "parisa_on_screen_intro" else "صوتی"
+                lines.append(f"معرفی پریسا: کلیپ شناسه {collection['parisa_intro_media_id']} ({intro_kind})")
+            elif collection["status"] == "ready":
+                lines.append("برای ویدیوی بلند، یک کلیپ اختصاصی معرفی پریسا را انتخاب کن؛ لوگوموشن فقط بعد از آن قرار می‌گیرد.")
             rows = []
             for item in items:
                 lines.append(f"{item['position']}. {item['file_name']} (شناسه {item['id']})")
@@ -3852,6 +3866,11 @@ async def telegram_webhook(request: Request):
                     {"text": f"⬇️ {item['position']}", "callback_data": f"clip_down:{item['id']}"},
                     {"text": f"🗑 حذف {item['position']}", "callback_data": f"clip_remove:{item['id']}"},
                 ])
+                if collection["status"] == "ready":
+                    rows.append([
+                        {"text": "👩‍🎤 معرفی تصویری پریسا", "callback_data": f"clip_intro_screen:{item['id']}"},
+                        {"text": "🎧 صدای معرفی پریسا", "callback_data": f"clip_intro_voice:{item['id']}"},
+                    ])
             rows.extend([
                 [{"text": "➕ افزودن کلیپ", "callback_data": "clip_add"}],
                 [{"text": "🏁 پایان دریافت", "callback_data": "clip_finish"}],

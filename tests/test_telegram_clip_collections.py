@@ -68,6 +68,8 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn("current_media_ids", self.source)
         self.assertIn("parisa_intro_media_id", self.source)
         self.assertIn("parisa_outro_media_id", self.source)
+        self.assertIn("current_parisa_visible_media_ids", self.source)
+        self.assertIn('plan.get("parisa_visible_media_ids")', self.source)
         self.assertIn("کلیپ‌ها، معرفی یا پایان تصویری پریسا تغییر کرده‌اند", self.source)
 
     def test_smart_edit_render_submission_is_idempotent(self):

@@ -1,6 +1,7 @@
 """Low-memory FFmpeg renderer for validated user-owned clip edit plans."""
 from __future__ import annotations
 import re
+import math
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,60 @@ def _safe_output_name(value: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9_.\-\u0600-\u06FF ]+\.mp4", name):
         raise EditRenderError("Output name contains unsupported characters.")
     return name
+
+def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -> None:
+    """Validate EDL structure without downloading media or invoking FFmpeg."""
+    if not isinstance(edit_plan, dict):
+        raise EditRenderError("Edit plan must be an object.")
+    if not isinstance(source_count, int) or isinstance(source_count, bool) or not 1 <= source_count <= 40:
+        raise EditRenderError("Source count must be between 1 and 40.")
+    aspect = edit_plan.get("target_aspect_ratio")
+    if aspect not in {"16:9", "9:16"}:
+        raise EditRenderError("Unsupported target aspect ratio.")
+    segments = edit_plan.get("segments")
+    if not isinstance(segments, list) or not 1 <= len(segments) <= 100:
+        raise EditRenderError("Edit plan must contain between 1 and 100 segments.")
+
+    allowed_purposes = {
+        "main_content", "parisa_on_screen_intro", "parisa_voice_intro", "brand_intro"
+    }
+    brand_positions = []
+    for index, segment in enumerate(segments):
+        if not isinstance(segment, dict):
+            raise EditRenderError(f"Segment {index + 1} must be an object.")
+        purpose = segment.get("purpose", "main_content")
+        if purpose not in allowed_purposes:
+            raise EditRenderError(f"Segment {index + 1} has an unsupported purpose.")
+        try:
+            start = float(segment.get("start_seconds", -1))
+            end = float(segment.get("end_seconds", 0))
+        except (TypeError, ValueError):
+            raise EditRenderError(f"Segment {index + 1} has invalid timing.")
+        if not math.isfinite(start) or not math.isfinite(end):
+            raise EditRenderError(f"Segment {index + 1} timing must be finite.")
+        if start < 0 or end <= start or end - start > 1800:
+            raise EditRenderError(f"Segment {index + 1} has invalid timing.")
+        if purpose == "brand_intro":
+            brand_positions.append(index)
+            if aspect != "16:9" or index == 0 or start != 0 or abs(end - 8.04) > 0.10:
+                raise EditRenderError("The 8.04-second brand intro is allowed only in 16:9 after Parisa's intro.")
+        else:
+            clip_index = segment.get("clip_index")
+            if (not isinstance(clip_index, int) or isinstance(clip_index, bool)
+                    or not 0 <= clip_index < source_count):
+                raise EditRenderError(f"Segment {index + 1} references an unknown source clip.")
+        if segment.get("camera_motion", "none") not in {"none", "slow_push_in", "slow_pull_out"}:
+            raise EditRenderError(f"Segment {index + 1} has an unsupported camera motion preset.")
+
+    if len(brand_positions) > 1:
+        raise EditRenderError("Only one approved brand-intro segment is allowed.")
+    if brand_positions:
+        previous = segments[brand_positions[0] - 1].get("purpose", "main_content")
+        if previous not in {"parisa_on_screen_intro", "parisa_voice_intro"}:
+            raise EditRenderError(
+                "The logo motion requires an immediately preceding Parisa on-screen or confirmed voice-intro segment."
+            )
+
 
 def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
                           start_seconds: float, end_seconds: float,
@@ -115,16 +170,12 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
     verified brand_intro_path; it is never treated as a user clip.
     This function never downloads media. It retains audio only for explicitly\n    marked Parisa-intro and brand-intro segments; all other footage is silent.
     """
-    segments = edit_plan.get("segments")
+    segments = edit_plan.get("segments") if isinstance(edit_plan, dict) else None
     if (not source_paths or not isinstance(clip_durations_seconds, list)
-            or len(clip_durations_seconds) != len(source_paths)
-            or not isinstance(segments, list) or not segments):
-        raise EditRenderError("Source files, matching verified durations, and a non-empty edit plan are required.")
-    if len(source_paths) > 40 or len(segments) > 100:
-        raise EditRenderError("Edit plan exceeds the supported clip or segment count.")
-    aspect = edit_plan.get("target_aspect_ratio")
-    if aspect not in {"16:9", "9:16"}:
-        raise EditRenderError("Unsupported target aspect ratio.")
+            or len(clip_durations_seconds) != len(source_paths)):
+        raise EditRenderError("Source files and matching verified durations are required.")
+    validate_edit_plan_structure(edit_plan, len(source_paths))
+    aspect = edit_plan["target_aspect_ratio"]
     brand_positions = [
         index for index, item in enumerate(segments)
         if isinstance(item, dict) and item.get("purpose") == "brand_intro"

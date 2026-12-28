@@ -458,6 +458,17 @@ CREATE TABLE IF NOT EXISTS brand_assets (
     UNIQUE (user_id, chat_id, asset_type)
 );
 
+CREATE TABLE IF NOT EXISTS parisa_room_assets (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    media_object_id BIGINT NOT NULL REFERENCES media_objects(id) ON DELETE CASCADE,
+    image_format TEXT NOT NULL CHECK (image_format IN ('jpeg','png','webp')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, chat_id)
+);
+
 CREATE TABLE IF NOT EXISTS parisa_identity_assets (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL,
@@ -1357,7 +1368,7 @@ Create a complete, production-ready Oveixshow package for ONE Persian YouTube lo
 MANDATORY OUTPUT, IN THIS EXACT ORDER:
 1. Topic angle and audience promise.
 2. Research summary: separate verified facts, uncertainty, and interpretation. Never fabricate sources, URLs, quotations, statistics, or claims. If live verification is unavailable, clearly label what needs checking.
-3. Visual continuity sheet: the recurring fictional adult Oveixshow host is named PARISA (پریسا). For EVERY visible Parisa scene, use the owner's approved Parisa reference image as the sole face-identity anchor; attach that same reference image in the video-generation UI (including Google Flow) rather than relying on text description alone. Preserve facial geometry, eye shape and spacing, nose, lips, jawline, skin tone, age appearance, hairline, and blonde hairstyle. Never beautify, reshape, replace, or reinterpret her identity. If the reference image is not attached to a generation request, mark that clip as identity-unverified. Keep the same creator-room, background arrangement, lighting, camera framing, and blue gaming chair. Choose ONE outfit for this video and keep it identical across every visible Parisa scene. Never change her face, hair, identity, room, or chair.
+3. Visual continuity sheet: the recurring fictional adult Oveixshow host is named PARISA (پریسا). For EVERY visible Parisa scene, use the owner's approved Parisa reference image as the sole face-identity anchor; attach that same reference image in the video-generation UI (including Google Flow) rather than relying on text description alone. Preserve facial geometry, eye shape and spacing, nose, lips, jawline, skin tone, age appearance, hairline, and blonde hairstyle. Never beautify, reshape, replace, or reinterpret her identity. If the reference image is not attached to a generation request, mark that clip as identity-unverified. Keep the same creator-room, background arrangement, lighting, camera framing, and blue gaming chair. The owner-approved Parisa ROOM reference image is a SECOND mandatory reference for every visible Parisa shot: attach it as the exact environment/set reference in addition to the separate face identity reference. Reproduce the room layout, shelves, wall sign, monitor position, desk, chair, microphone placement, LED colors, and camera viewpoint exactly. Do not add, remove, move, redesign, relight, recolor, or replace any room object; specifically do not invent a camera beside the monitor. No alternate room, no background variation, no set redesign. If the room reference is not attached, mark the clip ROOM-UNVERIFIED and do not claim continuity is guaranteed. Choose ONE outfit for this video and keep it identical across every visible Parisa scene. Never change her face, hair, identity, room, or chair.
 4. Full Persian spoken script for a 10–15 minute video. REQUIRED OPENING FORMAT: Parisa must introduce herself and the channel in natural Persian, either visibly/on-camera OR as a voice-only introduction over relevant B-roll; never force her face into a video when the production mode is voice-only. Example: «سلام بچه‌ها! خوش اومدین به چنل اویکس‌شو، من پریسا هستم.» Then give a concise, compelling, topic-specific preview, tease one meaningful question/payoff without spoiling it, and invite viewers to stay until the end. Write fresh wording for every topic. The spoken intro must finish BEFORE the logo-motion insert. After the intro, reserve an exact 8.040-second Oveix Show logo-motion segment, then start the main subject immediately with a strong hook. The main body should use topic-relevant visuals with Parisa's consistent narration as voiceover; do not show her speaking face or lip movements during voiceover-only sections. Include a dedicated optional 1–30 second on-camera Parisa closing scene at the very end, with a natural topic-specific summary and farewell. Keep this closing clip separate from the main footage so Telegram can attach it as the final presenter segment. Include all segments in timeline and runtime accounting. The logo-motion asset is owner-approved; never invent a substitute logo or claim it is accessible to the worker until uploaded to configured cloud media storage. Avoid robotic phrasing, filler, repeated summaries, and generic introductions.
 5. COMPLETE scene-by-scene storyboard covering the entire runtime. For EVERY scene include scene ID, start/end timecode, duration, exact Persian narration/dialogue, visual action, presenter visibility mode (ON_SCREEN_INTRO, VOICEOVER_ONLY, or ON_SCREEN_OUTRO), host expression/action/position and exact host line if visible, shot size, camera angle/movement, transition, sound design/music cue, aspect ratio, and continuity notes. Scene durations MUST add up to the target runtime. The opening order is: (a) Parisa's spoken self-introduction and topic preview, either on-camera or voice-only over B-roll; (b) a separate branded logo-motion segment exactly 8.040 seconds long; (c) main content starts immediately. The main content is VOICEOVER_ONLY: show topic-related footage, illustrations, environments, and action; do not insert shots of Parisa visibly talking unless a dedicated presenter segment is explicitly created. At the end, include one optional, separate 1–30 second ON_SCREEN_OUTRO scene where Parisa reappears, speaks a concise topic-specific conclusion and farewell, and uses the same approved face, hair, room, camera, and one outfit chosen for this video; keep that outfit identical across every on-screen Parisa appearance in the same video. Label it PARISA_OUTRO and keep it separate from the main-content scenes so Telegram can select its clip and the EDL can append it last. Label the logo segment LOGO_MOTION_8_04S and flag the approved asset as required if missing. Never use a generated text/logo approximation. The selected Short must be cut from main content and must not inherit the logo or Parisa intro/outro. Do not replace this with a short outline. Put this section between [STORYBOARD_BEGIN] and [STORYBOARD_END].
 6. Visual-generation briefs: for EVERY scene requiring generated footage, provide a standalone, extremely detailed, professional, copy-ready English VIDEO prompt. Each prompt must be self-contained and usable without surrounding context. Include precise subject and appearance, environment and background, time/weather when relevant, props, action broken into a clear temporal progression, shot size, camera angle, lens/look, camera movement, composition, depth of field, lighting direction/quality/color temperature, palette, atmosphere, realism/style, motion behavior, duration, frame rate when appropriate, aspect ratio, and explicit negative constraints. For every visible Parisa prompt, explicitly instruct the user to attach the approved Parisa reference image as the sole identity reference and preserve the exact same face and hair; repeat all relevant character/outfit/set details in every host prompt. If the reference image is unavailable to the generation tool, flag the prompt as requiring manual reference attachment and do not claim identity lock is guaranteed. Keep Persian scene purpose, narration, and production notes outside the English prompt. Do not depend on accurate lip-sync; use separate Persian narration if needed. Each prompt must be 220–350 words where practical and MUST stay under 3,200 characters so it fits in one copyable Telegram message. Format every scene as a Persian/English scene heading followed by the exact standalone markers [[COPY_PROMPT_BEGIN]] and [[COPY_PROMPT_END]] on separate lines; put ONLY the complete English prompt between those markers. Never combine multiple scenes inside one marker pair. Put all prompts between [VISUAL_BRIEFS_BEGIN] and [VISUAL_BRIEFS_END].
@@ -1370,7 +1381,7 @@ QUALITY RULES:
 - Every long-form video MUST start with Parisa's spoken self-introduction, a topic-specific preview and invitation to stay until the end, followed by a separate exact 8.040-second Oveix Show logo-motion asset, then the main content immediately.
 - Keep the long-form opening as either on-camera Parisa or voice-only Parisa, according to the selected clip mode. Main-story scenes remain voiceover-only; do not generate silent talking-head shots in the middle of B-roll narration.
 - Generate a separate optional on-camera Parisa outro at the end. It must use the same approved face, hair, room, chair, camera framing, and same outfit as the opening for that video. The Telegram editor may append it as the final clip.
-- Maintain continuity of the same host identity and room. Every visible Parisa generation prompt must call for the owner's exact approved reference image as its identity input; text-only descriptions are not sufficient to guarantee face consistency. Wardrobe changes only between separate videos, never within one video.
+- Maintain continuity of the same host identity and room. Every visible Parisa generation prompt must require BOTH owner-approved references: the face image for identity and the separately registered room image for exact set continuity. State explicitly that the room layout, objects, lighting, chair, monitor and camera framing must not change; text-only descriptions are insufficient. If either reference is unavailable to the generation tool, label that clip unverified. Wardrobe changes only between separate videos, never within one video.
 - Do not claim a video has been generated, edited, rendered, or exported. This task produces a script, storyboard, and prompts only.
 - Do not invent sources. If a source cannot be verified, mark it clearly as unverified.
 Return the entire package in Persian, except the actual visual-generation briefs, which must be clear descriptive English.
@@ -2466,6 +2477,81 @@ def register_parisa_identity_reference(media_id: int, user_id: int, chat_id: int
         }
     except Exception as exc:
         return failure("reference_registration_failed", "Could not validate or register Parisa's reference image.", detail=str(exc)[:250])
+
+
+
+def register_parisa_room_reference(media_id: int, user_id: int, chat_id: int) -> dict:
+    """Validate and owner-register the canonical, immutable Parisa creator-room image."""
+    try:
+        media_id, user_id, chat_id = int(media_id), int(user_id), int(chat_id)
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                if owner is None or int(owner["user_id"]) != user_id or int(owner["chat_id"]) != chat_id:
+                    return failure("owner_mismatch", "Only the configured Telegram owner can register Parisa's room reference.")
+                cur.execute(
+                    """SELECT id, object_key, content_type, file_name, file_size
+                       FROM media_objects
+                       WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                    (media_id, user_id, chat_id),
+                )
+                media = cur.fetchone()
+        if not media:
+            return failure("room_reference_not_found", "The selected room image was not found in your private media library.")
+        if int(media["file_size"] or 0) <= 0 or int(media["file_size"] or 0) > 15 * 1024 * 1024:
+            return failure("room_reference_size_invalid", "Parisa's room reference image must be no larger than 15 MB.")
+        storage, bucket = b2_storage_client()
+        from parisa_reference import detect_reference_image_format
+        with tempfile.TemporaryDirectory(prefix="oveixshow-parisa-room-") as workdir:
+            local_path = Path(workdir) / (Path(str(media["file_name"] or "parisa-room.jpg")).name or "parisa-room.jpg")
+            storage.download_file(bucket, media["object_key"], str(local_path))
+            if not local_path.is_file() or local_path.stat().st_size <= 0:
+                return failure("room_reference_download_failed", "The selected room image could not be downloaded.")
+            raw = local_path.read_bytes()
+            try:
+                image_format = detect_reference_image_format(raw, str(media["file_name"] or ""))
+            except ValueError as exc:
+                return failure("invalid_room_reference_image", str(exc))
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+            probe = subprocess.run(
+                [ffmpeg, "-hide_banner", "-i", str(local_path), "-frames:v", "1", "-f", "null", "-"],
+                capture_output=True, text=True, timeout=45, check=False,
+            )
+            if probe.returncode != 0:
+                return failure("room_reference_decode_failed", "FFmpeg could not decode the room reference image.")
+            dimensions = re.search(r"Video:.*?(\\d{2,5})x(\\d{2,5})", probe.stderr or "", re.DOTALL)
+            if not dimensions:
+                return failure("room_reference_dimensions_missing", "Room image dimensions could not be verified.")
+            width, height = int(dimensions.group(1)), int(dimensions.group(2))
+            if width < 640 or height < 360:
+                return failure("room_reference_resolution_too_low", "Use a room reference image at least 640×360 pixels.")
+            file_size = local_path.stat().st_size
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """INSERT INTO parisa_room_assets (user_id, chat_id, media_object_id, image_format)
+                       VALUES (%s,%s,%s,%s)
+                       ON CONFLICT (user_id, chat_id)
+                       DO UPDATE SET media_object_id=EXCLUDED.media_object_id,
+                                     image_format=EXCLUDED.image_format,
+                                     updated_at=NOW()
+                       RETURNING media_object_id, image_format""",
+                    (user_id, chat_id, media_id, image_format),
+                )
+                saved = cur.fetchone()
+        return {
+            "success": True,
+            "media_object_id": int(saved["media_object_id"]),
+            "image_format": saved["image_format"],
+            "file_size": file_size,
+            "width": width,
+            "height": height,
+        }
+    except Exception as exc:
+        return failure("room_reference_registration_failed", "Could not validate or register Parisa's room reference.", detail=str(exc)[:250])
 
 
 def register_parisa_identity_model(media_id: int, model_type: str,
@@ -5534,6 +5620,32 @@ async def telegram_webhook(request: Request):
                     ]},
                 )
             return JSONResponse({"ok": True})
+        if command_name.startswith("parisa_room_set:"):
+            try:
+                room_media_id = int(command_name.split(":", 1)[1])
+            except (TypeError, ValueError):
+                await telegram_send(chat_id, "شناسه عکس اتاق پریسا معتبر نیست.")
+                return JSONResponse({"ok": True})
+            result = await asyncio.to_thread(
+                register_parisa_room_reference, room_media_id, user_id, chat_id
+            )
+            if not result.get("success"):
+                await telegram_send(
+                    chat_id,
+                    "عکس اتاق پریسا ثبت نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")[:500],
+                )
+            else:
+                await telegram_send(
+                    chat_id,
+                    "✅ مرجع اتاق پریسا به‌صورت خصوصی ثبت شد.\\n"
+                    f"اندازه: {result['width']}×{result['height']} | حجم: {result['file_size']:,} بایت\\n"
+                    "این تصویر مرجع ثابت پس‌زمینه است و باید به هر پرامپتِ صحنهٔ تصویری پریسا ضمیمه شود. برای تغییر اتاق، ثبت مرجع جدید لازم است.",
+                    reply_markup={"inline_keyboard": [
+                        [{"text": "📂 نمایش فایل‌ها", "callback_data": "/media"}],
+                        [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
+                    ]},
+                )
+            return JSONResponse({"ok": True})
         if command_name.startswith("brand_logo_set:"):
             try:
                 brand_media_id = int(command_name.split(":", 1)[1])
@@ -5630,6 +5742,10 @@ async def telegram_webhook(request: Request):
                         action_row.append({
                             "text": "👩 ثبت عکس مرجع پریسا",
                             "callback_data": f"parisa_reference_set:{row['id']}",
+                        })
+                        action_row.append({
+                            "text": "🏠 ثبت اتاق ثابت پریسا",
+                            "callback_data": f"parisa_room_set:{row['id']}",
                         })
                     if image_name.endswith(".onnx"):
                         action_row.extend([

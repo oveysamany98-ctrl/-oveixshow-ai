@@ -1,6 +1,15 @@
 name: Parisa tiny-ava v2 Real CPU Smoke Test
 
 on:
+  push:
+    branches:
+      - feature/parisa-persian-tts
+    paths:
+      - "parisa_tts.py"
+      - "requirements-tts.txt"
+      - "tiny-ava-v2.json"
+      - "tests/test_parisa_tts.py"
+      - ".github/workflows/parisa-tts-real-smoke.yml"
   pull_request:
     paths:
       - "parisa_tts.py"
@@ -22,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      PARISA_TTS_MODEL_DIR: ${{ runner.temp }}/parisa-tts-assets
+      PARISA_TTS_MODEL_DIR: ${{ github.workspace }}/.cache/parisa-tts-assets
       PARISA_TTS_THREADS: "2"
       PARISA_TTS_SPEED: "1.0"
       PARISA_TTS_PITCH_SHIFT: "0.0"
@@ -38,11 +47,11 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-tts.txt
 
-      - name: Restore persistent model asset cache
+      - name: Restore model assets from GitHub cache
         id: model-cache
         uses: actions/cache@v4
         with:
-          path: ${{ env.PARISA_TTS_MODEL_DIR }}
+          path: ${{ github.workspace }}/.cache/parisa-tts-assets
           key: parisa-tiny-ava-v2-${{ runner.os }}-ee49d4f51882cd7a-4552ee4941dd67ff-29d7ef2f6c8ca944
 
       - name: Download and verify the three upstream ONNX assets
@@ -58,27 +67,25 @@ jobs:
           curl --fail --location --retry 3 --retry-delay 2 "$G2P_ENCODER_URL" -o "$PARISA_TTS_MODEL_DIR/g2p_encoder.onnx"
           curl --fail --location --retry 3 --retry-delay 2 "$G2P_DECODER_URL" -o "$PARISA_TTS_MODEL_DIR/g2p_decoder.onnx"
           python - <<'PY'
-          import hashlib, pathlib
-          root = pathlib.Path(__import__("os").environ["PARISA_TTS_MODEL_DIR"])
+          import hashlib, os, pathlib
+          root = pathlib.Path(os.environ["PARISA_TTS_MODEL_DIR"])
           expected = {
-              "tiny-ava-v2.onnx": "ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2",
-              "g2p_encoder.onnx": "4552ee4941dd67ff3e4adb26e5c47787cd947b21",
-              "g2p_decoder.onnx": "29d7ef2f6c8ca944d9ad655625e1d194a3b757a2",
+              "tiny-ava-v2.onnx": ("sha256", "ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2"),
+              "g2p_encoder.onnx": ("git-sha1", "4552ee4941dd67ff3e4adb26e5c47787cd947b21"),
+              "g2p_decoder.onnx": ("git-sha1", "29d7ef2f6c8ca944d9ad655625e1d194a3b757a2"),
           }
-          for name, digest in expected.items():
-              path = root / name
-              raw = path.read_bytes()
-              if name == "tiny-ava-v2.onnx":
-                  actual = hashlib.sha256(raw).hexdigest()
-              else:
-                  actual = hashlib.sha1(b"blob " + str(len(raw)).encode() + bytes([0]) + raw).hexdigest()
+          for name, (kind, digest) in expected.items():
+              raw = (root / name).read_bytes()
+              actual = hashlib.sha256(raw).hexdigest() if kind == "sha256" else hashlib.sha1(b"blob " + str(len(raw)).encode() + bytes([0]) + raw).hexdigest()
               if actual != digest:
                   raise SystemExit(f"Checksum mismatch for {name}: {actual}")
               print(f"Verified {name}: {len(raw):,} bytes")
           PY
 
       - name: Install CPU inference dependencies
-        run: python -m pip install --upgrade pip && python -m pip install -r requirements-tts.txt
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-tts.txt
 
       - name: Run real Persian Parisa inference on ONNX Runtime CPU
         run: |

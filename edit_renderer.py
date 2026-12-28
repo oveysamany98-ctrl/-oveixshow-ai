@@ -293,5 +293,6 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
         "source_clip_count": len({int(item["clip_index"]) for item in segments if item.get("purpose") != "brand_intro"}),
         "duration_seconds": round(total_duration, 3),
         "resolution": "1280x720" if aspect == "16:9" else "720x1280",
-        "frame_rate": 30,\n        "audio": "short_source_audio_plus_parisa_brand_intro; main_content_silent_for_narration",
+        "frame_rate": 30,
+        "audio": "short_source_audio_plus_parisa_brand_intro; main_content_silent_for_narration",
     }

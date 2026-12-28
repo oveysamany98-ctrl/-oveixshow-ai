@@ -40,6 +40,15 @@ class TelegramMediaDownloadTests(unittest.TestCase):
         self.assertIn('media_download:{int(recovery_id)}', process)
         self.assertIn("ترکیب نریشن/زیرنویس ناموفق بود", process)
 
+    def test_persisted_intermediate_output_is_not_retried_after_mux_failure(self):
+        process = ast.get_source_segment(self.source, self.functions["process_media_task"])
+        recovery_branch = process.index('result.get("intermediate_output_media_id")')
+        retry_branch = process.index('elif int(task["attempts"]) < int(task["max_attempts"]):', recovery_branch)
+        self.assertLess(recovery_branch, retry_branch)
+        self.assertIn('finish_media_task_sync, task_id, "failed", result, error', process[recovery_branch:retry_branch])
+        self.assertIn('media_download:{recovery_id}', process[recovery_branch:retry_branch])
+        self.assertIn("Retrying the entire task would create another intermediate file", process)
+
     def test_notification_helper_accepts_inline_markup(self):
         source = ast.get_source_segment(self.source, self.functions["notify_media_task"])
         self.assertIn("reply_markup=None", source)

@@ -140,7 +140,7 @@ def _sha256(path:Path)->str:
 
 def _git_blob_sha1(path:Path)->str:
     h=hashlib.sha1()
-    h.update(b"blob "+str(path.stat().st_size).encode("ascii")+b"\\0")
+    h.update(b"blob "+str(path.stat().st_size).encode("ascii")+b"\0")
     with path.open("rb") as f:
         for chunk in iter(lambda:f.read(1024*1024),b""):h.update(chunk)
     return h.hexdigest()

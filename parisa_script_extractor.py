@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from parisa_persian_diacritics import auto_diacritize_persian
+
 
 _START = re.compile(
     r"(?im)^\s*(?:#{1,6}\s*)?(?:\*{1,2}\s*)?(?:4[.)]\s*)?(?:\*{1,2}\s*)?"
@@ -43,6 +45,8 @@ def extract_spoken_persian_script(package_text: str) -> str:
     spoken = re.sub(r"(?m)^\s*[-*_]{3,}\s*$", "", spoken)
     spoken = re.sub(r"(?m)^\s*#{1,6}\s*", "", spoken)
     spoken = re.sub(r"\n{3,}", "\n\n", spoken).strip()
+    # Apply conservative pronunciation hints before splitting and TTS.
+    spoken = auto_diacritize_persian(spoken)
     if len(spoken) < 100:
         raise ParisaScriptExtractionError("The extracted spoken script is too short for a long-form narration.")
     if len(spoken) > 12000:

@@ -50,7 +50,7 @@ class TelegramSeoWorkflowTests(unittest.TestCase):
   start=self.source.index('if command_name == "/shortseo":')
   end=self.source.index('if command_name == "/scripts":',start)
   block=self.source[start:end]
-  self.assertIn('command_text.split("|", 1)',block)
+  self.assertIn('command_body[1].split("|", 1)',block)
   self.assertIn("short_excerpt=excerpt",block)
   self.assertIn("short_start_seconds=start_seconds",block)
   self.assertIn("short_end_seconds=end_seconds",block)
@@ -67,7 +67,7 @@ class TelegramSeoWorkflowTests(unittest.TestCase):
   end=self.source.index('if command_name.startswith("script_storyboard:")',start)
   block=self.source[start:end]
   self.assertIn("thumbnail_prompt",block)
-  self.assertIn("تصویر کاور در صورت نیاز",block)
+  self.assertIn("تصویر کاور در صورت نیاز با دکمه‌های بعدی ساخته می‌شود",block)
   self.assertIn("چیزی در یوتیوب منتشر نشده",block)
  def test_opening_saved_seo_package_does_not_call_gemini_when_available(self):
   start=self.source.index('if command_name.startswith(("script_seo:", "script_seo_refresh:")):')

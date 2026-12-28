@@ -39,8 +39,9 @@ images or face embeddings on disk and does not log embeddings. Missing model fil
 missing OpenCV, undecodable video, or an ambiguous reference fail closed.
 
 The render worker now invokes the provider before rendering EDLs that contain a visible
-Parisa intro or outro. Missing reference/model/runtime or failed comparisons block those
-visible-Parisa renders. Voice-only intro mode bypasses face matching by design. The gate is
-on the feature branch and still requires actual model files plus end-to-end validation with
-approved Parisa clips before it can pass production footage. The similarity threshold is a starting point and must be
-calibrated on approved Parisa examples before production use.
+Parisa intro, body scene, or outro. Mark visible body clips using the per-clip Parisa toggle
+in a ready Telegram collection. Missing reference/model/runtime or failed comparisons block those
+visible-Parisa renders. Voice-only intro mode bypasses face matching by design. The gate is on the feature branch and still requires actual model files plus end-to-end
+validation with approved Parisa clips before it can pass production footage. The similarity
+threshold is a starting point and must be calibrated on approved Parisa examples before
+production use.

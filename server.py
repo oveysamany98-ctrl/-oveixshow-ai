@@ -1336,6 +1336,23 @@ If an approved excerpt is supplied, replace short=null with an object using the 
         return failure("seo_package_error", "Could not generate or save the SEO package.", detail=str(exc)[:300])
 
 @mcp.tool()
+def get_seo_package(package_id: int) -> dict:
+    """Retrieve a previously saved SEO package by its package ID."""
+    try:
+        package_id = int(package_id)
+        if package_id <= 0:
+            return failure("invalid_package_id", "A valid SEO package ID is required.")
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, script_id, model, package, created_at FROM seo_packages WHERE id=%s", (package_id,))
+                row = cur.fetchone()
+        if row is None:
+            return failure("not_found", "No saved SEO package has that ID.")
+        return {"success": True, "seo_package": row, "human_review_required": True}
+    except Exception as exc:
+        return failure("database_error", "Could not retrieve the saved SEO package.", detail=str(exc)[:240])
+
+@mcp.tool()
 def start_production(topic: str) -> dict:
     """Report honestly that video generation is not implemented yet."""
 

@@ -154,7 +154,7 @@ def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
             "-map", "0:v:0",
         ]
     if preserve_audio:
-        # Keep original audio for presenter/logo segments and reviewed Shorts
+        # Keep original audio for the approved logo asset and reviewed Shorts
         # highlights. Missing audio fails closed.
         command += ["-map", "0:a:0", "-af", "aresample=48000,apad"]
     else:
@@ -239,7 +239,7 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
     source_paths must use the same order as the clips passed to the validator.
     A single purpose="brand_intro" segment may use the separately supplied,
     verified brand_intro_path; it is never treated as a user clip.
-    This function never downloads media. It retains original audio for Parisa\n    intros, the approved brand intro, and short highlights. Ordinary long-form\n    footage remains silent so the later narration mix does not duplicate source audio.
+    This function never downloads media. It retains original audio only for the approved brand intro and reviewed Shorts.\n    Parisa presenter clips and ordinary long-form footage are silent because the\n    separate narration track supplies all spoken dialogue.
     """
     segments = edit_plan.get("segments") if isinstance(edit_plan, dict) else None
     if (not source_paths or not isinstance(clip_durations_seconds, list)

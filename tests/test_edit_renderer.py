@@ -104,7 +104,8 @@ class EditRendererCommandTests(unittest.TestCase):
                 return type("Result", (), {"returncode": 0, "stderr": ""})()
             with patch("edit_renderer.subprocess.run", side_effect=fake_run):
                 result = render_edit_plan("ffmpeg", [str(source)], [12], plan, work, brand_intro_path=str(logo))
-            self.assertEqual(result["segment_count"], 2)
+            self.assertEqual(result["segment_count"], 3)
+            self.assertEqual(result["brand_intro_count"], 1)
             self.assertEqual(result["duration_seconds"], 12.04)
             self.assertEqual(result["source_clip_count"], 1)
 

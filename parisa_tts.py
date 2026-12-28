@@ -13,12 +13,12 @@ def _required_file(root: Path, env_name: str, default_name: str) -> Path:
     return path
 
 def validate_persian_text(text: str) -> str:
-    value = re.sub(r"\\s+", " ", str(text or "")).strip()
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
     if not value:
         raise ValueError("Narration text is empty.")
     if len(value) > 12000:
         raise ValueError("Narration text exceeds the 12,000-character safety limit.")
-    if not re.search(r"[\\u0600-\\u06FF]", value):
+    if not re.search(r"[\u0600-\u06FF]", value):
         raise ValueError("Narration must contain Persian/Arabic-script text.")
     return value
 

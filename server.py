@@ -16,6 +16,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
+from thumbnail_assets import extract_png_from_interaction, ThumbnailImageError
 from seo_packager import parse_seo_package, validate_seo_package, SEOValidationError
 from youtube_discovery import (
     YouTubeConfigError, YouTubeAPIError, get_trending_videos,
@@ -284,6 +285,15 @@ CREATE TABLE IF NOT EXISTS seo_packages (
 );
 CREATE INDEX IF NOT EXISTS seo_packages_script_idx
     ON seo_packages (script_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS seo_thumbnail_assets (
+    id BIGSERIAL PRIMARY KEY,
+    seo_package_id BIGINT NOT NULL REFERENCES seo_packages(id) ON DELETE CASCADE,
+    target TEXT NOT NULL CHECK (target IN ('long_video','short')),
+    media_object_id BIGINT NOT NULL UNIQUE REFERENCES media_objects(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (seo_package_id, target)
+);
 
 CREATE TABLE IF NOT EXISTS youtube_inspiration_sources (
     id BIGSERIAL PRIMARY KEY,
@@ -1351,6 +1361,144 @@ def get_seo_package(package_id: int) -> dict:
         return {"success": True, "seo_package": row, "human_review_required": True}
     except Exception as exc:
         return failure("database_error", "Could not retrieve the saved SEO package.", detail=str(exc)[:240])
+
+
+async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, chat_id):
+    """Generate one owner-requested thumbnail, save it to private B2, and reuse it on repeat taps."""
+    try:
+        package_id = int(seo_package_id)
+        owner_id = int(user_id)
+        owner_chat = int(chat_id)
+    except (TypeError, ValueError):
+        return failure("invalid_thumbnail_request", "Thumbnail package and owner IDs must be integers.")
+    if package_id <= 0 or owner_id <= 0 or owner_chat <= 0 or target not in {"long_video", "short"}:
+        return failure("invalid_thumbnail_request", "Thumbnail request parameters are invalid.")
+
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT a.media_object_id, m.file_name
+                   FROM seo_thumbnail_assets a
+                   JOIN media_objects m ON m.id=a.media_object_id
+                   WHERE a.seo_package_id=%s AND a.target=%s
+                     AND m.user_id=%s AND m.chat_id=%s""",
+                (package_id, target, owner_id, owner_chat),
+            )
+            existing = cur.fetchone()
+            if existing:
+                return {"success": True, "reused": True, "media_object_id": existing["media_object_id"], "file_name": existing["file_name"]}
+            cur.execute(
+                """SELECT p.package, p.script_id, s.topic
+                   FROM seo_packages p JOIN scripts s ON s.id=p.script_id
+                   WHERE p.id=%s""",
+                (package_id,),
+            )
+            row = cur.fetchone()
+    if not row:
+        return failure("not_found", "Saved SEO package was not found.")
+    package = row["package"]
+    if isinstance(package, str):
+        try:
+            package = json.loads(package)
+        except (TypeError, ValueError):
+            return failure("invalid_package", "Saved SEO package is unreadable.")
+    target_pack = (package or {}).get("long_video" if target == "long_video" else "short") or {}
+    prompt = str(target_pack.get("thumbnail_prompt") or "").strip()
+    if not prompt:
+        return failure("missing_thumbnail_prompt", "This package has no thumbnail prompt for the selected format.")
+
+    api_key, _ = get_settings()
+    if not api_key:
+        return failure("missing_key", "GEMINI_API_KEY is not configured on the server.")
+    ratio = "16:9" if target == "long_video" else "9:16"
+    image_prompt = (
+        prompt
+        + "\n\nCreate the image only, with no text, letters, captions, watermarks, or logos. "
+        + "Keep a clear, uncluttered text-safe area so accurate Persian typography can be added later. "
+        + "The image must accurately depict the supplied video concept and must not invent real people or events."
+    )
+    response, error = await call_gemini(
+        payload={
+            "model": "gemini-3.1-flash-image",
+            "input": [{"type": "text", "text": image_prompt}],
+            "response_format": {"type": "image", "aspect_ratio": ratio, "image_size": "1K"},
+            "store": False,
+        },
+        api_key=api_key,
+        budget=180,
+        purpose="thumbnail_image",
+        retry_503=False,
+    )
+    if error:
+        return error
+    try:
+        image_bytes, width, height = extract_png_from_interaction(response, ratio)
+    except ThumbnailImageError as exc:
+        return failure("invalid_thumbnail_image", "Gemini returned an image that failed validation.", detail=str(exc)[:240])
+
+    object_key = f"outputs/thumbnails/{package_id}/{target}/{uuid.uuid4().hex}.png"
+    file_name = f"oveixshow-thumbnail-{package_id}-{target}.png"
+    storage = None
+    try:
+        storage, bucket = b2_storage_client()
+        await asyncio.to_thread(
+            storage.put_object,
+            Bucket=bucket,
+            Key=object_key,
+            Body=image_bytes,
+            ContentType="image/png",
+        )
+        head = await asyncio.to_thread(storage.head_object, Bucket=bucket, Key=object_key)
+        if int(head.get("ContentLength") or 0) != len(image_bytes):
+            raise RuntimeError("B2 thumbnail size verification failed.")
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """INSERT INTO media_objects
+                       (user_id, chat_id, object_key, file_name, file_size, content_type)
+                       VALUES (%s,%s,%s,%s,%s,'image/png')
+                       RETURNING id""",
+                    (owner_id, owner_chat, object_key, file_name, len(image_bytes)),
+                )
+                media_id = cur.fetchone()["id"]
+                cur.execute(
+                    """INSERT INTO seo_thumbnail_assets
+                       (seo_package_id, target, media_object_id)
+                       VALUES (%s,%s,%s)
+                       ON CONFLICT (seo_package_id, target) DO NOTHING
+                       RETURNING media_object_id""",
+                    (package_id, target, media_id),
+                )
+                inserted = cur.fetchone()
+                if not inserted:
+                    cur.execute(
+                        """SELECT a.media_object_id, m.file_name
+                           FROM seo_thumbnail_assets a
+                           JOIN media_objects m ON m.id=a.media_object_id
+                           WHERE a.seo_package_id=%s AND a.target=%s""",
+                        (package_id, target),
+                    )
+                    winner = cur.fetchone()
+                    cur.execute("DELETE FROM media_objects WHERE id=%s", (media_id,))
+                    return {"success": True, "reused": True, "media_object_id": winner["media_object_id"], "file_name": winner["file_name"]}
+        return {
+            "success": True,
+            "reused": False,
+            "media_object_id": media_id,
+            "file_name": file_name,
+            "width": width,
+            "height": height,
+            "bytes": len(image_bytes),
+            "aspect_ratio": ratio,
+        }
+    except Exception as exc:
+        if storage is not None:
+            try:
+                await asyncio.to_thread(storage.delete_object, Bucket=bucket, Key=object_key)
+            except Exception:
+                logging.warning("Could not clean up one unregistered generated thumbnail object.")
+        return failure("thumbnail_storage_error", "Generated thumbnail could not be safely registered in private storage.", detail=str(exc)[:240])
 
 @mcp.tool()
 def start_production(topic: str) -> dict:
@@ -7054,6 +7202,25 @@ async def telegram_webhook_impl(request: Request):
                 user_id, chat_id
             )
             await telegram_send(chat_id, f"درخواست نریشن #{task_id} در صف پایدار ثبت شد. نتیجه پس از پردازش همین‌جا ارسال می‌شود.")
+            return JSONResponse({"ok": True})
+        if command_name.startswith("seo_thumb:"):
+            parts = command_name.split(":")
+            if len(parts) != 3 or not parts[1].isdigit() or parts[2] not in {"long_video", "short"}:
+                await telegram_send(chat_id, "درخواست ساخت کاور معتبر نیست.")
+                return JSONResponse({"ok": True})
+            package_id = int(parts[1])
+            await telegram_send(chat_id, "در حال ساخت کاور با یک درخواست Gemini؛ این کار ممکن است مشمول هزینه و محدودیت سهمیه باشد...")
+            result = await generate_thumbnail_image_for_owner(package_id, parts[2], user_id, chat_id)
+            if not result.get("success"):
+                await telegram_send_long(chat_id, "ساخت کاور انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")[:700])
+                return JSONResponse({"ok": True})
+            label = "کاور ویدیوی بلند 16:9" if parts[2] == "long_video" else "کاور شورت 9:16"
+            status = "نسخهٔ ذخیره‌شده دوباره استفاده شد؛ درخواست Gemini تازه‌ای مصرف نشد." if result.get("reused") else f"تصویر {result.get('width')}×{result.get('height')} در فضای خصوصی پروژه ذخیره و بررسی شد."
+            await telegram_send(
+                chat_id,
+                f"✅ {label} آماده است. {status}\\nبرای دریافت امن فایل، دکمهٔ زیر را بزن (لینک ۱۵ دقیقه اعتبار دارد).",
+                reply_markup={"inline_keyboard": [[{"text": "⬇️ دریافت تصویر کاور", "callback_data": f"media_download:{int(result['media_object_id'])}"}]]},
+            )
             return JSONResponse({"ok": True})
         if command_name.startswith("script_shortseo:"):
             raw_id = command_name.split(":", 1)[1]

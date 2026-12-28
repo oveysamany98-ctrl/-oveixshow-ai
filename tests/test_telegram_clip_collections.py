@@ -121,7 +121,7 @@ class TelegramClipCollectionTests(unittest.TestCase):
     def test_storyboard_scripts_are_owner_scoped_at_listing_selection_and_analysis(self):
         self.assertIn("ALTER TABLE script_runs ADD COLUMN IF NOT EXISTS user_id BIGINT", self.source)
         self.assertIn("ALTER TABLE script_runs ADD COLUMN IF NOT EXISTS chat_id BIGINT", self.source)
-        self.assertIn("FROM script_runs sr", self.source)
+        self.assertIn("JOIN script_runs sr", self.source)
         self.assertIn("JOIN telegram_owner owner ON owner.singleton=TRUE", self.source)
         self.assertIn("sr.user_id=owner.user_id AND sr.chat_id=owner.chat_id", self.source)
         self.assertIn("SELECT s.id, s.topic FROM scripts s", self.source)

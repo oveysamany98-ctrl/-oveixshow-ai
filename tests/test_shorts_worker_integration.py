@@ -1,0 +1,45 @@
+import ast
+import unittest
+from pathlib import Path
+
+
+SERVER_PATH = Path(__file__).resolve().parents[1] / "server.py"
+
+
+class ShortsWorkerIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = SERVER_PATH.read_text(encoding="utf-8")
+        cls.tree = ast.parse(cls.source)
+
+    def test_daily_shorts_queue_tool_is_exposed(self):
+        functions = {
+            node.name: node for node in self.tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        self.assertIn("queue_daily_shorts_render", functions)
+        source = ast.get_source_segment(self.source, functions["queue_daily_shorts_render"])
+        self.assertIn("telegram_owner", source)
+        self.assertIn("owner_or_media_mismatch", source)
+        self.assertIn('"render_shorts"', source)
+
+    def test_worker_dispatches_shorts_sequentially(self):
+        functions = {
+            node.name: node for node in self.tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        process = functions["process_media_task"]
+        source = ast.get_source_segment(self.source, process)
+        self.assertIn('task_type == "render_shorts"', source)
+        self.assertIn("for plan in plans:", source)
+        self.assertIn("render_edit_video_from_media", source)
+        self.assertIn('"target_aspect_ratio": "9:16"', source)
+
+    def test_database_constraint_and_enqueue_allowlist_include_shorts(self):
+        self.assertIn("'render_shorts'", self.source)
+        self.assertIn('"render_shorts"', self.source)
+        self.assertIn("1 if task_type == \"render_shorts\" else 2", self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()

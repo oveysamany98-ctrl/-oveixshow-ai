@@ -71,3 +71,26 @@ MCP tool. The existing Telegram `assemble` action still performs a basic
 full-clip rough cut; it has not been changed to invent or generate EDLs. The
 new integration is not active in production until PR #12 is reviewed, merged,
 and deployed.
+
+## Smart-edit analysis foundation
+
+The feature branch also includes `smart_editing.py` and the owner-scoped
+`analyze_edit_sources(media_ids=[...])` MCP tool. It downloads only the
+configured Telegram owner's video clips to a temporary directory and uses the
+bundled FFmpeg executable to extract:
+
+- candidate visual scene-change timestamps;
+- detected silence intervals, where an audio stream is available;
+- verified duration and frame dimensions.
+
+This is a deterministic, low-resource first stage of the advanced editing
+pipeline. It does not call a paid AI service and does not automatically cut
+the source footage. Scene changes are not the same as semantic highlights,
+and silence may occur during intentional pauses. The result is advisory input
+for a later editorial decision layer; dialogue, story continuity, emotion,
+and factual context still require transcript/context-aware planning and
+quality review.
+
+The next stages can combine these signals with a transcript, storyboard,
+music beat grid, and content category to create explainable edit decisions
+before FFmpeg renders the final timeline. No new runtime dependency is added.

@@ -1741,6 +1741,134 @@ def b2_storage_client():
     return client, bucket
 
 
+
+def reconcile_b2_orphan_objects_sync(
+    dry_run=True,
+    min_age_hours=168,
+    max_objects=10000,
+    max_delete=100,
+):
+    """Find app-owned B2 objects with no Neon reference; deletion is opt-in and bounded.
+
+    Only incoming/ and outputs/ are managed. A complete bucket listing and a fresh
+    Neon reference snapshot are required before any deletion is considered.
+    """
+    if not isinstance(dry_run, bool):
+        raise ValueError("dry_run must be a boolean.")
+    min_age_hours = max(168, int(min_age_hours))
+    max_objects = max(1, min(int(max_objects), 10000))
+    max_delete = max(1, min(int(max_delete), 100))
+    delete_enabled = (
+        os.environ.get("MEDIA_B2_ORPHAN_CLEANUP_ENABLED", "").strip().lower()
+        == "true"
+    )
+    if not dry_run and not delete_enabled:
+        raise RuntimeError(
+            "B2 orphan deletion is disabled; set MEDIA_B2_ORPHAN_CLEANUP_ENABLED=true explicitly."
+        )
+
+    ensure_schema_sync()
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT object_key FROM media_objects")
+            registered = {
+                str(row["object_key"]) for row in cur.fetchall()
+                if row.get("object_key")
+            }
+            cur.execute(
+                """SELECT object_key FROM media_upload_tokens
+                   WHERE object_key IS NOT NULL AND expires_at > NOW()"""
+            )
+            active_uploads = {
+                str(row["object_key"]) for row in cur.fetchall()
+                if row.get("object_key")
+            }
+
+    storage, bucket = b2_storage_client()
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=min_age_hours)
+    candidates = []
+    scanned = 0
+    continuation = None
+    prefixes = ("incoming/", "outputs/")
+    complete_listing = True
+
+    for prefix in prefixes:
+        while True:
+            args = {"Bucket": bucket, "Prefix": prefix, "MaxKeys": 1000}
+            if continuation:
+                args["ContinuationToken"] = continuation
+            page = storage.list_objects_v2(**args)
+            for item in page.get("Contents", []):
+                scanned += 1
+                if scanned > max_objects:
+                    complete_listing = False
+                    break
+                key = str(item.get("Key") or "")
+                modified = item.get("LastModified")
+                if (
+                    not key.startswith(prefix)
+                    or key in registered
+                    or key in active_uploads
+                    or not isinstance(modified, datetime)
+                    or modified.tzinfo is None
+                    or modified >= cutoff
+                ):
+                    continue
+                candidates.append({
+                    "key": key,
+                    "size": int(item.get("Size") or 0),
+                    "last_modified": modified.isoformat(),
+                })
+            if not complete_listing or not page.get("IsTruncated"):
+                break
+            continuation = page.get("NextContinuationToken")
+            if not continuation:
+                complete_listing = False
+                break
+        continuation = None
+        if not complete_listing:
+            break
+
+    if not complete_listing:
+        return {
+            "success": False,
+            "dry_run": True,
+            "deletion_performed": False,
+            "reason": "listing_incomplete_or_scan_limit_reached",
+            "scanned_objects": scanned,
+            "candidate_count": len(candidates),
+        }
+
+    deleted = []
+    errors = []
+    if not dry_run:
+        for item in candidates[:max_delete]:
+            try:
+                storage.delete_object(Bucket=bucket, Key=item["key"])
+                deleted.append(item["key"])
+            except Exception as exc:
+                errors.append({
+                    "key": item["key"],
+                    "error_type": type(exc).__name__,
+                })
+
+    return {
+        "success": not errors,
+        "dry_run": dry_run,
+        "deletion_performed": bool(deleted),
+        "scanned_objects": scanned,
+        "registered_objects": len(registered),
+        "active_uploads": len(active_uploads),
+        "candidate_count": len(candidates),
+        "candidates": candidates[:max_delete],
+        "deleted_count": len(deleted),
+        "delete_errors": errors,
+        "more_candidates_remain": len(candidates) > max_delete,
+        "minimum_age_hours": min_age_hours,
+    }
+
+
 def issue_media_upload_link(user_id, chat_id):
     raw_token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()

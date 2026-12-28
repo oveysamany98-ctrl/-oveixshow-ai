@@ -14,7 +14,7 @@ with one FFmpeg thread to limit memory use.
   output size before stream-copy concatenation. After concatenation, the complete MP4
   is decoded once more and rejected unless its video/audio streams, measured duration,
   and exact target resolution match the edit plan.
-- In 16:9 long-form edits, ordinary main-content audio is normalized to silence; Parisa-intro, logo-motion, and optional on-screen outro source audio are preserved for the later narration mix. In 9:16 edits, a `short_highlight` segment preserves the selected source video's original audio so the Short retains its original sound. Optional narration/subtitles are separate finishing work.
+- In 16:9 long-form edits, ordinary main-content and Parisa presenter-video audio are normalized to silence; Parisa's spoken intro, main narration, and optional outro are supplied by the full narration track, while only the approved logo-motion source audio is preserved. In 9:16 edits, a `short_highlight` segment preserves the selected source video's original audio so the Short retains its original sound. Optional narration/subtitles are separate finishing work.
 - Licensed background music and final quality review remain separate stages.
 - No Claude or other paid API is called by this module.
 
@@ -147,7 +147,7 @@ For automatic source ordering, name each generated scene clip with its exact sce
 
 This layer does not understand plot, character identity, visual similarity, factual continuity, or emotional meaning. It validates explicit timeline structure and safe file-to-scene labels only. It does not call Gemini or any paid AI service.
 
-A ready collection can designate one separate video as Parisa's on-screen outro. It is removed from ordinary main-content cuts and appended as the final segment after storyboard-matched footage. The outro must be a distinct owner-owned clip, 1–30 seconds long, and is never inserted into Shorts. If narration is muxed later, its audio must be silent during the intro, logo, and outro source-audio intervals; those intervals are stored with the intermediate render so a retry cannot bypass the check.
+A ready collection can designate one separate video as Parisa's on-screen outro. It is removed from ordinary main-content cuts and appended as the final segment after storyboard-matched footage. The outro must be a distinct owner-owned clip, 1–30 seconds long, and is never inserted into Shorts. If narration is muxed later, the narration must be silent during the logo-motion source-audio interval; those intervals are stored with the intermediate render so a retry cannot bypass the check.
 
 The `analyze_edit_sources` tool now also returns a bounded draft `edit_plan` alongside per-clip analysis. It accepts `target_aspect_ratio` (16:9 or 9:16), combines the per-clip pacing suggestions in the supplied source order, and caps the complete draft at 100 segments. The returned plan is explicitly marked for review and does not insert Parisa's introduction or the logo-motion asset. Pass the reviewed `edit_plan` and the same ordered `media_ids` to `queue_edit_render`.
 

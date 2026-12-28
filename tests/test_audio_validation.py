@@ -1,0 +1,55 @@
+import unittest
+
+from audio_validation import (
+    narration_has_required_opening_silence,
+    required_opening_silence_seconds,
+)
+
+
+class OpeningNarrationSilenceTests(unittest.TestCase):
+    def test_required_silence_is_intro_plus_logo_duration(self):
+        plan = {
+            "segments": [
+                {"purpose": "parisa_on_screen_intro", "start_seconds": 0, "end_seconds": 6.75},
+                {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
+                {"purpose": "main_content", "clip_index": 1, "start_seconds": 0, "end_seconds": 5},
+            ]
+        }
+        self.assertEqual(required_opening_silence_seconds(plan), 14.79)
+
+    def test_no_parisa_intro_requires_no_silence(self):
+        self.assertEqual(required_opening_silence_seconds({
+            "segments": [{"purpose": "main_content", "clip_index": 0, "start_seconds": 0, "end_seconds": 4}]
+        }), 0.0)
+
+    def test_rejects_intro_without_immediately_following_brand_motion(self):
+        with self.assertRaisesRegex(ValueError, "followed"):
+            required_opening_silence_seconds({
+                "segments": [{"purpose": "parisa_voice_intro", "clip_index": 0, "start_seconds": 0, "end_seconds": 4}]
+            })
+
+    def test_accepts_silence_starting_at_zero_and_covering_the_opening(self):
+        stderr = (
+            "[silencedetect] silence_start: 0\n"
+            "[silencedetect] silence_end: 14.90 | silence_duration: 14.90\n"
+        )
+        self.assertTrue(narration_has_required_opening_silence(stderr, 14.79))
+
+    def test_rejects_missing_or_late_or_short_opening_silence(self):
+        for stderr in (
+            "",
+            "silence_start: 0.3\nsilence_end: 15.0",
+            "silence_start: 0\nsilence_end: 12.0",
+        ):
+            with self.subTest(stderr=stderr):
+                self.assertFalse(narration_has_required_opening_silence(stderr, 14.79))
+
+    def test_rejects_invalid_required_silence_duration(self):
+        for value in (-1, 61, float("nan")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    narration_has_required_opening_silence("", value)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -34,6 +34,7 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
         "main_content", "parisa_on_screen_intro", "parisa_voice_intro", "brand_intro"
     }
     brand_positions = []
+    parisa_positions = []
     for index, segment in enumerate(segments):
         if not isinstance(segment, dict):
             raise EditRenderError(f"Segment {index + 1} must be an object.")
@@ -49,6 +50,10 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
             raise EditRenderError(f"Segment {index + 1} timing must be finite.")
         if start < 0 or end <= start or end - start > 1800:
             raise EditRenderError(f"Segment {index + 1} has invalid timing.")
+        if purpose in {"parisa_on_screen_intro", "parisa_voice_intro"}:
+            parisa_positions.append(index)
+            if index != 0:
+                raise EditRenderError("Parisa's introduction must be the first segment of a long-form video.")
         if purpose == "brand_intro":
             brand_positions.append(index)
             if aspect != "16:9" or index == 0 or start != 0 or abs(end - 8.04) > 0.10:
@@ -61,6 +66,10 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
         if segment.get("camera_motion", "none") not in {"none", "slow_push_in", "slow_pull_out"}:
             raise EditRenderError(f"Segment {index + 1} has an unsupported camera motion preset.")
 
+    if len(parisa_positions) > 1:
+        raise EditRenderError("Only one Parisa introduction segment is allowed.")
+    if parisa_positions and not brand_positions:
+        raise EditRenderError("A Parisa introduction must be followed immediately by the approved brand-intro segment.")
     if len(brand_positions) > 1:
         raise EditRenderError("Only one approved brand-intro segment is allowed.")
     if brand_positions:

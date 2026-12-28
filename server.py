@@ -4523,7 +4523,7 @@ def claim_media_task_sync():
                    WHERE task.id = candidate.id
                    RETURNING task.id, task.task_type, task.payload,
                              task.user_id, task.chat_id, task.attempts,
-                             task.max_attempts, task.lease_token, task.result, task.result""",
+                             task.max_attempts, task.lease_token, task.result""",
                 (lease_token,),
             )
             return cur.fetchone()

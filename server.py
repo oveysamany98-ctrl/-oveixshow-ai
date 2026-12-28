@@ -2491,8 +2491,43 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                     return failure("duration_probe_failed", "A source clip has an invalid duration.")
                 local_paths.append(str(local_path))
                 durations.append(duration)
+            brand_intro_path = None
+            brand_segments = [
+                item for item in (edit_plan.get("segments") or [])
+                if isinstance(item, dict) and item.get("purpose") == "brand_intro"
+            ]
+            if len(brand_segments) > 1:
+                return failure("invalid_edit_plan", "Only one approved brand-intro segment is allowed.")
+            if brand_segments:
+                brand_key = (os.environ.get("BRAND_LOGO_MOTION_OBJECT_KEY") or "").strip()
+                if not brand_key:
+                    return failure(
+                        "brand_asset_not_configured",
+                        "The approved logo-motion asset is not yet configured in private B2 storage.",
+                    )
+                brand_intro_path = str(Path(workdir) / "approved_brand_logo_motion.mp4")
+                storage.download_file(bucket, brand_key, brand_intro_path)
+                brand_file = Path(brand_intro_path)
+                if not brand_file.is_file() or brand_file.stat().st_size == 0:
+                    return failure("brand_asset_download_failed", "The approved logo-motion asset could not be downloaded.")
+                brand_probe = subprocess.run(
+                    [ffmpeg, "-hide_banner", "-i", brand_intro_path],
+                    capture_output=True, text=True, timeout=60, check=False)
+                brand_match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", brand_probe.stderr or "")
+                if not brand_match:
+                    return failure("brand_asset_probe_failed", "The approved logo-motion duration could not be verified.")
+                bh, bm, bs = brand_match.groups()
+                brand_duration = int(bh) * 3600 + int(bm) * 60 + float(bs)
+                if abs(brand_duration - 8.04) > 0.10:
+                    return failure(
+                        "brand_asset_duration_mismatch",
+                        "The configured logo-motion file does not match the approved 8.04-second duration.",
+                        measured_duration_seconds=round(brand_duration, 6),
+                    )
             try:
-                rendered = render_edit_plan(ffmpeg, local_paths, durations, edit_plan, workdir, safe_name)
+                rendered = render_edit_plan(
+                    ffmpeg, local_paths, durations, edit_plan, workdir, safe_name,
+                    brand_intro_path=brand_intro_path)
             except EditRenderError as exc:
                 return failure("invalid_edit_plan", str(exc)[:500])
             output_path = rendered["output_path"]

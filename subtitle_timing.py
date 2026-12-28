@@ -1,6 +1,61 @@
 """Transcript cue timing helpers for dialogue-safe editorial planning."""
 from __future__ import annotations
 
+import re
+
+
+_TIMESTAMP_TOKEN = r"(?:(\\d{1,}):)?([0-5]?\\d):([0-5]?\\d)[,.](\\d{1,3})"
+_TIMESTAMP_LINE = re.compile(
+    rf"^\\s*({_TIMESTAMP_TOKEN})\\s*-->\\s*({_TIMESTAMP_TOKEN})(?:\\s+.*)?$"
+)
+
+
+def _timestamp_seconds(token: str) -> float:
+    match = re.fullmatch(_TIMESTAMP_TOKEN, token.strip())
+    if not match:
+        raise SubtitleTimingError("Unsupported subtitle timestamp format.")
+    hours, minutes, seconds, millis = match.groups()
+    return (
+        int(hours or 0) * 3600
+        + int(minutes) * 60
+        + int(seconds)
+        + int(millis.ljust(3, "0")) / 1000
+    )
+
+
+def parse_subtitle_timestamps(
+    subtitle_text: str,
+    duration_seconds: float,
+    *,
+    max_cues: int = 500,
+) -> list[dict[str, float]]:
+    """Parse SRT/WebVTT cue timestamps without retaining or interpreting text."""
+    if not isinstance(subtitle_text, str) or len(subtitle_text) > 200_000:
+        raise SubtitleTimingError("Subtitle text must be a string of at most 200000 characters.")
+    duration = float(duration_seconds)
+    if duration <= 0 or duration > 1800:
+        raise SubtitleTimingError("duration_seconds must be between 0 and 1800.")
+    if not isinstance(max_cues, int) or not 1 <= max_cues <= 500:
+        raise SubtitleTimingError("max_cues must be between 1 and 500.")
+
+    cues = []
+    for line_number, line in enumerate(subtitle_text.lstrip("\\ufeff").splitlines(), start=1):
+        if "-->" not in line:
+            continue
+        match = _TIMESTAMP_LINE.fullmatch(line)
+        if not match:
+            raise SubtitleTimingError(f"Malformed subtitle timing line at line {line_number}.")
+        start = _timestamp_seconds(match.group(1))
+        end = _timestamp_seconds(match.group(6))
+        if not 0 <= start < end <= duration:
+            raise SubtitleTimingError(f"Subtitle cue at line {line_number} is outside the source duration.")
+        cues.append({"start_seconds": round(start, 3), "end_seconds": round(end, 3)})
+        if len(cues) > max_cues:
+            raise SubtitleTimingError(f"Subtitle file contains more than {max_cues} cues.")
+    if not cues:
+        raise SubtitleTimingError("No SRT/WebVTT cue timestamps were found.")
+    return cues
+
 
 class SubtitleTimingError(ValueError):
     """Raised when subtitle cue timing data is invalid."""

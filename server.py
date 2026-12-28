@@ -3885,25 +3885,6 @@ def enqueue_media_task_sync(task_type, payload, user_id, chat_id):
     return int(row["id"])
 
 
-def checkpoint_media_task_intermediate_sync(task_id, media_object_id):
-    """Persist the EDL output ID before optional TTS/mux work can fail or the worker can restart."""
-    with connect_db() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """UPDATE media_processing_tasks
-                   SET result=jsonb_build_object(
-                           'success', TRUE,
-                           'intermediate_output_media_id', %s,
-                           'recovery_stage', 'edl_render_persisted'
-                       ),
-                       updated_at=NOW()
-                   WHERE id=%s AND status='running'""",
-                (int(media_object_id), int(task_id)),
-            )
-            if cur.rowcount != 1:
-                raise RuntimeError("Media task lease was lost before its intermediate output checkpoint.")
-
-
 def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_name, brand_motion_media_id=0, task_id=None):
     """Render an owner-scoped EDL from private B2 clips and save the output."""
     try:
@@ -4047,8 +4028,22 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                                          created_at=NOW()""",
                         (output_row["id"], required_silence, json.dumps(required_intervals)),
                     )
-        if task_id is not None:
-            checkpoint_media_task_intermediate_sync(task_id, output_row["id"])
+                    if task_id is not None:
+                        cur.execute(
+                            """UPDATE media_processing_tasks
+                               SET result=jsonb_build_object(
+                                       'success', TRUE,
+                                       'intermediate_output_media_id', %s,
+                                       'recovery_stage', 'edl_render_persisted'
+                                   ),
+                                   updated_at=NOW()
+                               WHERE id=%s AND status='running'""",
+                            (int(output_row["id"]), int(task_id)),
+                        )
+                        if cur.rowcount != 1:
+                            raise RuntimeError(
+                                "Media task lease was lost before its intermediate output checkpoint."
+                            )
         return {"success": True, "output_media_id": output_row["id"],
                 "production_job_id": job["id"], "file_name": safe_name,
                 "file_size": file_size, "source_media_ids_in_order": ids,

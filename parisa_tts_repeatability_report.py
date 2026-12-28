@@ -3,8 +3,6 @@ from __future__ import annotations
 import argparse, json, math
 from collections import defaultdict
 from pathlib import Path
-import numpy as np
-import soundfile as sf
 
 LABELS = {
  "warm-baseline":"warm baseline",
@@ -23,6 +21,9 @@ def main():
     p.add_argument("--audit-json",required=True)
     p.add_argument("--output",required=True)
     a=p.parse_args()
+    # Keep the Markdown renderer importable in lightweight app/test environments.
+    import numpy as np
+    import soundfile as sf
     root=Path(a.audio_dir)
     audit=json.loads(Path(a.audit_json).read_text(encoding="utf-8"))
     grouped=defaultdict(list)

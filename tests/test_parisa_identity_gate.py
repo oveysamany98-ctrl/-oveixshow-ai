@@ -22,6 +22,13 @@ class ParisaIdentityGateTests(unittest.TestCase):
         ]}
         self.assertEqual(visible_parisa_media_ids([10, 20, 30], plan), [20, 30])
 
+    def test_visible_body_scenes_are_checked(self):
+        plan = {"segments": [
+            {"purpose": "main_content", "clip_index": 0},
+            {"purpose": "parisa_on_screen", "clip_index": 1},
+        ]}
+        self.assertEqual(visible_parisa_media_ids([10, 20], plan), [20])
+
     def test_repeated_visible_clip_is_checked_once(self):
         plan = {"segments": [
             {"purpose": "parisa_on_screen_intro", "clip_index": 0},
@@ -49,6 +56,10 @@ class ParisaIdentityGateTests(unittest.TestCase):
         self.assertIn("parisa_reference_not_registered", server)
         self.assertIn("parisa_identity_qc_blocked", server)
         self.assertIn("parisa_identity_provider", server)
+        self.assertIn('clip_parisa_visible:', server)
+        self.assertIn('parisa_visible_media_ids=[', server)
+        renderer = (Path(__file__).resolve().parents[1] / "edit_renderer.py").read_text(encoding="utf-8")
+        self.assertIn('"parisa_on_screen"', renderer)
 
 
 if __name__ == "__main__":

@@ -10,8 +10,10 @@ The private Telegram bot now has a button-first clip collection flow.
 4. Tap **📋 نمایش و مرتب‌سازی کلیپ‌ها** to view the received clips.
 5. Use the up/down controls to change order or the delete control to remove a clip from the collection.
 6. Tap **🏁 پایان دریافت کلیپ‌ها** to mark the collection ready.
-7. Tap **🧠 تحلیل هوشمند تدوین** to inspect scene changes, silence, and pacing. The bot returns a draft EDL with segment timing and camera-motion suggestions for review; this step does not queue or render the edit.
-8. Tap **🎬 ساخت مونتاژ اولیه** to enqueue the ordered clips in the existing FFmpeg worker. The bot prevents duplicate queue submissions for the same collection.
+7. In the ready collection, choose one dedicated short clip as **👩‍🎤 معرفی تصویری پریسا** or **🎧 صدای معرفی پریسا**. The selected clip must contain only that introduction (1–30 seconds).
+8. Tap **🧠 تحلیل هوشمند تدوین** to inspect scene changes, silence, and pacing. The bot saves a draft EDL. If a Parisa intro is selected, it inserts that intro followed immediately by the approved 8.04-second logo-motion segment.
+9. Review the saved plan. The render action is blocked until the approved logo-motion asset is configured in private B2. Once configured, the plan can be queued from Telegram; narration and subtitles are still a separate finishing stage.
+10. Tap **🎬 ساخت مونتاژ اولیه** for the simple rough-cut fallback. The bot prevents duplicate queue submissions for the same collection.
 
 ## Storage and safety
 
@@ -23,7 +25,9 @@ The private Telegram bot now has a button-first clip collection flow.
 
 ## Current smart-edit boundary
 
-- Smart analysis is available from the ready collection keyboard and returns a draft EDL.
+- Smart analysis is available from the ready collection keyboard and persists a draft EDL.
+- The user can explicitly designate a dedicated Parisa on-screen or voice-intro clip. The planner then places the approved 8.04-second logo-motion segment immediately after it; no logo segment is created without that explicit intro selection.
+- The render action is blocked until the approved logo-motion file is available in private B2 and configured for the worker.
 - It uses FFmpeg scene/silence signals and timing-based dialogue protection; it does not understand narrative meaning or choose semantic highlights.
 - The draft intentionally does not insert Parisa's intro or the logo-motion segment. Those must be explicitly represented and validated before a long-form render; the approved logo-motion asset also still needs its private B2 setup.
 - The rough-cut action remains a simple concatenation fallback, not a finished publishable edit.

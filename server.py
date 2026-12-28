@@ -2513,7 +2513,7 @@ def inspect_media_for_edit_planner(media_ids, user_id, chat_id):
 
 
 @mcp.tool()
-def analyze_edit_sources(media_ids: list[int]) -> dict:
+def analyze_edit_sources(media_ids: list[int], pace: str = "balanced", music_bpm: float = 0) -> dict:
     """Analyze owner-uploaded clips for scene changes and silence; no paid AI calls."""
     try:
         if not media_ids or len(media_ids) > 20 or any(
@@ -2532,6 +2532,10 @@ def analyze_edit_sources(media_ids: list[int]) -> dict:
         import imageio_ffmpeg
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
         from smart_editing import analyze_clip
+        from editorial_planner import suggest_editorial_cuts
+        if pace not in {"calm", "balanced", "energetic"}:
+            return failure("invalid_pace", "Pace must be calm, balanced, or energetic.")
+        bpm = float(music_bpm) if music_bpm else None
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -2554,14 +2558,19 @@ def analyze_edit_sources(media_ids: list[int]) -> dict:
                 if not local_path.is_file() or local_path.stat().st_size <= 0:
                     return failure("download_failed", f"Could not download source clip #{row['id']}.")
                 analysis = analyze_clip(ffmpeg, str(local_path))
+                pacing = suggest_editorial_cuts(
+                    analysis, pace=pace, music_bpm=bpm, max_segments=50)
                 analyses.append({
                     "media_id": int(row["id"]),
                     "file_name": str(row["file_name"] or f"clip_{index + 1}")[:120],
                     **analysis,
+                    "editorial_pacing_suggestions": pacing,
                 })
         return {
             "success": True,
-            "analysis_engine": "ffmpeg_scene_and_silence_signals",
+            "analysis_engine": "ffmpeg_signals_plus_explainable_pacing",
+            "pace_profile": pace,
+            "music_bpm": bpm,
             "paid_ai_used": False,
             "clip_count": len(analyses),
             "clips": analyses,

@@ -7063,12 +7063,65 @@ async def telegram_webhook_impl(request: Request):
                            FROM scripts ORDER BY created_at DESC LIMIT 10"""
                     )
                     saved_scripts = cur.fetchall()
-            lines = [
-                f"#{row['id']} — {row['topic']} ({row['word_count']} واژه)"
-                for row in saved_scripts
-            ]
-            await telegram_send(chat_id, "آخرین اسکریپت‌های ذخیره‌شده:\n" + ("\n".join(lines) if lines else "هنوز اسکریپتی ذخیره نشده است."))
+            if not saved_scripts:
+                await telegram_send(chat_id, "هنوز اسکریپتی ذخیره نشده است.")
+            else:
+                lines = [
+                    f"#{row['id']} — {row['topic']} ({row['word_count']} واژه)"
+                    for row in saved_scripts
+                ]
+                buttons = []
+                for row in saved_scripts:
+                    script_id = int(row["id"])
+                    buttons.append([
+                        {"text": f"🔎 سئو و کاور اسکریپت #{script_id}", "callback_data": f"script_seo:{script_id}"},
+                        {"text": f"📖 متن #{script_id}", "callback_data": f"script_full:{script_id}"},
+                    ])
+                await telegram_send(
+                    chat_id,
+                    "آخرین اسکریپت‌های ذخیره‌شده:\n" + "\n".join(lines) + "\n\nبرای ساخت بستهٔ سئو و پرامپت کاور، دکمهٔ مربوط به اسکریپت را بزن. این کار یک درخواست Gemini مصرف می‌کند و خروجی فقط برای بازبینی ذخیره می‌شود.",
+                    reply_markup={"inline_keyboard": buttons + [[{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}]]},
+                )
             return JSONResponse({"ok": True})
+        if command_name.startswith("script_seo:"):
+            raw_id = command_name.split(":", 1)[1]
+            if not raw_id.isdigit() or int(raw_id) <= 0:
+                await telegram_send(chat_id, "شناسهٔ اسکریپت معتبر نیست.")
+                return JSONResponse({"ok": True})
+            await telegram_send(chat_id, "در حال ساخت بستهٔ سئو و ایدهٔ کاور از روی اسکریپت ذخیره‌شده... این درخواست یک سهمیهٔ Gemini مصرف می‌کند.")
+            result = await generate_seo_package(int(raw_id))
+            if not result.get("success"):
+                await telegram_send(chat_id, "ساخت بستهٔ سئو انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")[:700])
+                return JSONResponse({"ok": True})
+            package = result.get("package") or {}
+            long_pack = package.get("long_video") or {}
+            titles = long_pack.get("title_options") or []
+            lines = [
+                f"📦 بستهٔ سئو ذخیره شد — شناسه #{result.get('seo_package_id')}",
+                f"اسکریپت #{result.get('script_id')} — {result.get('topic','')}",
+                "",
+                "🎯 عنوان‌های پیشنهادی:",
+                *[f"{index}. {title}" for index, title in enumerate(titles, 1)],
+                "",
+                "⭐ عنوان منتخب: " + str(long_pack.get("recommended_title") or "—"),
+                "",
+                "📝 توضیحات:",
+                str(long_pack.get("description") or "—"),
+                "",
+                "🏷 هشتگ‌ها: " + " ".join(long_pack.get("hashtags") or []),
+                "🔑 کلمات کلیدی: " + "، ".join(long_pack.get("keywords") or []),
+                "",
+                "🖼 ایدهٔ کاور: " + str(long_pack.get("thumbnail_concept") or "—"),
+                "",
+                "⚠️ این خروجی نیازمند بازبینی انسانی است؛ تصویر کاور ساخته نشده و چیزی در یوتیوب منتشر نشده است.",
+            ]
+            await telegram_send_long(chat_id, "\n".join(lines))
+            if long_pack.get("thumbnail_prompt"):
+                await telegram_send_long(chat_id, "پرامپت انگلیسی آمادهٔ کپی برای ساخت کاور 16:9:\n" + str(long_pack["thumbnail_prompt"]))
+            return JSONResponse({"ok": True})
+        if command_name.startswith("script_full:"):
+            command_text = "/script " + command_name.split(":", 1)[1]
+            command_name = "/script"
         if command_name.startswith("script_storyboard:"):
             command_text = "/storyboard " + command_name.split(":", 1)[1]
             command_name = "/storyboard"

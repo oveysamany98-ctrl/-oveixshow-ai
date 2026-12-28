@@ -2114,11 +2114,10 @@ def mux_narration_and_subtitles(
     required_silence_seconds: float = 0.0,
     required_silence_intervals: list[dict] | None = None,
 ) -> dict:
-    """Mix narration with preserved Parisa intro, logo, and optional outro audio.
+    """Mix the full Parisa narration with the approved logo-motion source audio.
 
-    Narration must be silent over every presenter/logo source-audio interval to avoid
-    duplicate speech. Ordinary footage audio is intentionally silent. Subtitles remain
-    selectable, not burned into the picture.
+    Narration must be silent only over the logo-motion audio interval. Presenter
+    video clips and ordinary footage are silent. Subtitles remain selectable.
     """
     try:
         video_id = int(video_media_id)
@@ -2261,7 +2260,7 @@ def mux_narration_and_subtitles(
                 ):
                     return failure(
                         "narration_presenter_audio_overlap",
-                        "Narration must be silent while the selected Parisa intro, logo, and on-screen outro source audio plays.",
+                        "Narration must be silent during the approved logo-motion source-audio interval to avoid duplicate audio.",
                         required_silence_intervals=silence_intervals,
                     )
             command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path), "-i", str(audio_path)]
@@ -2335,11 +2334,11 @@ def mux_narration_and_subtitles(
             "subtitle_media_id": subtitle_id or None,
             "video_duration_seconds": round(video_duration, 2),
             "narration_duration_seconds": round(audio_duration, 2),
-            "audio": "narration_plus_parisa_intro_logo_and_optional_outro_audio",
+            "audio": "parisa_narration_plus_logo_motion_audio",
             "subtitles": "selectable_mp4_track" if subtitle_id else "none",
             "background_music": "not_added",
             "status": "received",
-            "note": "Original Parisa intro, logo-motion, and optional on-screen outro audio are mixed with the narration; the narration file must be silent during those source-audio intervals to prevent double speech. Subtitles are selectable, not burned in. Review synchronization and playback.",
+            "note": "Parisa's complete spoken script comes from the narration track; only logo-motion source audio is mixed from the video. Keep the narration silent over the logo interval. Subtitles are selectable, not burned in. Review synchronization and playback.",
         }
     except Exception as exc:
         return failure("mux_error", "Could not add narration and subtitles. Check B2 configuration and source files.", detail=str(exc)[:300])
@@ -3391,12 +3390,12 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                 "resolution": rendered["resolution"], "frame_rate": rendered["frame_rate"],
                 "audio": (
                     "short_source_audio" if edit_plan.get("target_aspect_ratio") == "9:16"
-                    else "parisa_intro_brand_intro_and_optional_outro_audio; main_content_silent_for_narration"
+                    else "parisa_speech_from_narration; logo_motion_source_audio; presenter_video_audio_muted"
                 ), "status": "received",
                 "note": (
                     "Short-highlight segments retain their original source audio."
                     if edit_plan.get("target_aspect_ratio") == "9:16"
-                    else "Ordinary long-form footage remains silent for the later narration mix; Parisa intro, approved logo-motion, and optional on-screen outro audio are retained."
+                    else "Presenter video clips and ordinary long-form footage are silent; Parisa's spoken intro, body narration, and optional outro come from the narration track, while only the approved logo-motion source audio is retained."
                 )}
     except subprocess.TimeoutExpired:
         return failure("render_timeout", "Media probing or rendering exceeded its time limit.")

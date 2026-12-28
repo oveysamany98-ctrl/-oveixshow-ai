@@ -3605,7 +3605,7 @@ async def telegram_webhook(request: Request):
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        """SELECT c.status, c.parisa_intro_media_id,
+                        """SELECT c.status, c.parisa_intro_media_id, c.parisa_intro_mode,
                                   ARRAY(
                                       SELECT i.media_object_id
                                       FROM telegram_clip_collection_items i
@@ -3624,6 +3624,8 @@ async def telegram_webhook(request: Request):
                    != [int(value) for value in draft["media_ids"]]
                 or int(current_collection["parisa_intro_media_id"] or 0)
                    != int(plan.get("parisa_intro_media_id") or 0)
+                or (current_collection["parisa_intro_mode"] or "")
+                   != (plan.get("parisa_intro_mode") or "")
             ):
                 await telegram_send(
                     chat_id,
@@ -3784,6 +3786,7 @@ async def telegram_webhook(request: Request):
                 plan["contains_parisa_intro"] = True
                 plan["contains_brand_intro"] = True
                 plan["parisa_intro_media_id"] = intro_id
+                plan["parisa_intro_mode"] = intro_mode
             else:
                 plan["contains_parisa_intro"] = False
                 plan["contains_brand_intro"] = False

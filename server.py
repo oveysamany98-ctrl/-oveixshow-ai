@@ -1378,15 +1378,16 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
     with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """SELECT a.media_object_id, m.file_name
+                """SELECT a.media_object_id, m.file_name, m.user_id, m.chat_id
                    FROM seo_thumbnail_assets a
                    JOIN media_objects m ON m.id=a.media_object_id
-                   WHERE a.seo_package_id=%s AND a.target=%s
-                     AND m.user_id=%s AND m.chat_id=%s""",
-                (package_id, target, owner_id, owner_chat),
+                   WHERE a.seo_package_id=%s AND a.target=%s""",
+                (package_id, target),
             )
             existing = cur.fetchone()
             if existing:
+                if int(existing["user_id"]) != owner_id or int(existing["chat_id"]) != owner_chat:
+                    return failure("forbidden", "This thumbnail asset belongs to another owner.")
                 return {"success": True, "reused": True, "media_object_id": existing["media_object_id"], "file_name": existing["file_name"]}
             cur.execute(
                 """SELECT p.package, p.script_id, s.topic
@@ -1403,7 +1404,11 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
             package = json.loads(package)
         except (TypeError, ValueError):
             return failure("invalid_package", "Saved SEO package is unreadable.")
-    target_pack = (package or {}).get("long_video" if target == "long_video" else "short") or {}
+    if not isinstance(package, dict):
+        return failure("invalid_package", "Saved SEO package must be a JSON object.")
+    target_pack = package.get("long_video" if target == "long_video" else "short") or {}
+    if not isinstance(target_pack, dict):
+        return failure("invalid_package", "Selected thumbnail package section is invalid.")
     prompt = str(target_pack.get("thumbnail_prompt") or "").strip()
     if not prompt:
         return failure("missing_thumbnail_prompt", "This package has no thumbnail prompt for the selected format.")
@@ -1473,7 +1478,7 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
                 inserted = cur.fetchone()
                 if not inserted:
                     cur.execute(
-                        """SELECT a.media_object_id, m.file_name
+                        """SELECT a.media_object_id, m.file_name, m.user_id, m.chat_id
                            FROM seo_thumbnail_assets a
                            JOIN media_objects m ON m.id=a.media_object_id
                            WHERE a.seo_package_id=%s AND a.target=%s""",
@@ -1481,6 +1486,8 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
                     )
                     winner = cur.fetchone()
                     cur.execute("DELETE FROM media_objects WHERE id=%s", (media_id,))
+                    if int(winner["user_id"]) != owner_id or int(winner["chat_id"]) != owner_chat:
+                        return failure("forbidden", "This thumbnail asset belongs to another owner.")
                     return {"success": True, "reused": True, "media_object_id": winner["media_object_id"], "file_name": winner["file_name"]}
         return {
             "success": True,

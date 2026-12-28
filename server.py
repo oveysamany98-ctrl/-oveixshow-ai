@@ -374,7 +374,7 @@ CREATE TABLE IF NOT EXISTS production_job_events (
 
 CREATE TABLE IF NOT EXISTS media_processing_tasks (
     id BIGSERIAL PRIMARY KEY,
-    task_type TEXT NOT NULL CHECK (task_type IN ('assemble','mux','render_edit')),
+    task_type TEXT NOT NULL CHECK (task_type IN ('assemble','mux','render_edit','render_shorts')),
     payload JSONB NOT NULL,
     user_id BIGINT NOT NULL,
     chat_id BIGINT NOT NULL,
@@ -404,7 +404,8 @@ BEGIN
         SELECT 1 FROM pg_constraint
         WHERE conrelid = 'media_processing_tasks'::regclass
           AND conname = 'media_processing_tasks_task_type_check'
-          AND pg_get_constraintdef(oid) NOT LIKE '%render_edit%'
+          AND (pg_get_constraintdef(oid) NOT LIKE '%render_edit%'
+               OR pg_get_constraintdef(oid) NOT LIKE '%render_shorts%')
     ) THEN
         ALTER TABLE media_processing_tasks DROP CONSTRAINT media_processing_tasks_task_type_check;
     END IF;
@@ -415,7 +416,7 @@ BEGIN
     ) THEN
         ALTER TABLE media_processing_tasks
             ADD CONSTRAINT media_processing_tasks_task_type_check
-            CHECK (task_type IN ('assemble','mux','render_edit'));
+            CHECK (task_type IN ('assemble','mux','render_edit','render_shorts'));
     END IF;
 END $migrate$;
 
@@ -2428,17 +2429,18 @@ media_worker_task = None
 
 
 def enqueue_media_task_sync(task_type, payload, user_id, chat_id):
-    if task_type not in {"assemble", "mux", "render_edit"}:
+    if task_type not in {"assemble", "mux", "render_edit", "render_shorts"}:
         raise ValueError("Unsupported media task type.")
     ensure_schema_sync()
     with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """INSERT INTO media_processing_tasks
-                   (task_type, payload, user_id, chat_id)
-                   VALUES (%s, %s::jsonb, %s, %s)
+                   (task_type, payload, user_id, chat_id, max_attempts)
+                   VALUES (%s, %s::jsonb, %s, %s, %s)
                    RETURNING id""",
-                (task_type, json.dumps(payload), int(user_id), int(chat_id)),
+                (task_type, json.dumps(payload), int(user_id), int(chat_id),
+                 1 if task_type == "render_shorts" else 2),
             )
             row = cur.fetchone()
     return int(row["id"])
@@ -2690,6 +2692,37 @@ async def process_media_task(task):
                 render_edit_video_from_media, payload["media_ids"], payload["edit_plan"],
                 task["user_id"], task["chat_id"], payload.get("output_name", "oveixshow_edited.mp4"),
             )
+        elif task_type == "render_shorts":
+            from shorts_planner import build_daily_shorts_plans
+            plans = build_daily_shorts_plans(
+                payload.get("candidates", []), payload.get("media_ids", []),
+            )
+            rendered_shorts = []
+            for plan in plans:
+                short_number = plan["short_number"]
+                short_result = await asyncio.to_thread(
+                    render_edit_video_from_media,
+                    payload["media_ids"], plan, task["user_id"], task["chat_id"],
+                    payload.get("output_name_prefix", "oveixshow_short") + f"_{short_number}.mp4",
+                )
+                if not short_result.get("success"):
+                    result = {
+                        "success": False,
+                        "error": short_result.get("message", "Short rendering failed."),
+                        "partial_output_media_ids": [
+                            item.get("output_media_id") for item in rendered_shorts
+                        ],
+                    }
+                    break
+                rendered_shorts.append(short_result)
+            else:
+                result = {
+                    "success": True,
+                    "short_count": len(rendered_shorts),
+                    "shorts": rendered_shorts,
+                    "output_media_ids": [item["output_media_id"] for item in rendered_shorts],
+                    "target_aspect_ratio": "9:16",
+                }
         else:
             raise ValueError("Unknown media task type.")
         if result.get("success"):
@@ -2707,6 +2740,12 @@ async def process_media_task(task):
                     f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
                     f"مدت: {result.get('duration_seconds')} ثانیه | قطعه‌ها: {result.get('segment_count')}\n"
                     "خروجی بی‌صداست؛ نریشن، زیرنویس و بررسی نهایی هنوز لازم است."
+                )
+            elif task_type == "render_shorts":
+                output_ids = "، ".join(str(value) for value in result.get("output_media_ids", []))
+                message = (
+                    f"هر دو شورت عمودی آماده شدند.\nشناسه فایل‌ها: {output_ids}\n"
+                    "نسبت تصویر: 9:16 | نریشن و زیرنویس هنوز باید به هر خروجی اضافه شوند."
                 )
             else:
                 message = (

@@ -1,8 +1,21 @@
 # Parisa identity quality gate
 
-The first implementation is a fail-closed identity scoring core, not a face-recognition
-model. It accepts embeddings from a future configured face-analysis provider and compares
-the canonical Parisa reference with sampled frames from a generated clip.
+The scoring core in `parisa_identity.py` compares normalized face embeddings supplied by
+a future local face-analysis adapter. It is not itself a face detector or embedding model.
+
+## Reference-image registration
+
+The Telegram media library now supports registering one private canonical reference image
+for the configured owner:
+
+1. Use the bot's `/upload` flow and upload the approved Parisa reference as JPG, PNG, or WebP.
+2. Open `/media`.
+3. Tap **👩 ثبت عکس مرجع پریسا** beside the uploaded image.
+
+Registration verifies owner/chat ownership, a 15 MB size limit, the actual image file
+signature, FFmpeg decodability, and a minimum 256×256 resolution. The database stores only
+the owner-scoped media-object reference and image format; it does not store face embeddings.
+The currently saved ChatGPT Library image is not automatically accessible to Render.
 
 ## Decision policy
 
@@ -18,12 +31,11 @@ guarantees. They must be calibrated against representative Parisa clips before p
 
 ## Important current limitation
 
-No face-embedding model/provider, canonical reference upload, frame sampler, or Telegram
-review UI is wired in this change. Therefore this module must not be described as already
-checking real uploaded videos. The current saved ChatGPT reference image is not automatically
-available to the Render service; the owner must register it through the bot before a live
-video gate can run. The implementation intentionally fails closed instead of treating
-missing evidence as a pass.
+No face-embedding model/provider, video frame sampler, or render-worker identity gate is
+connected yet. Registering the reference image is not the same as checking generated videos.
+The Telegram confirmation explicitly reports that identity matching remains inactive.
+Do not describe the system as checking real videos until the local model, frame sampler,
+and EDL/render integration have all been tested.
 
 ## Privacy and deployment
 

@@ -1,0 +1,3 @@
+# Optional only: install on a dedicated worker when enabling Parisa identity QC.
+# CPU inference is supported; no paid API or GPU is required.
+opencv-contrib-python-headless>=4.10,<5

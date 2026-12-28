@@ -1,0 +1,90 @@
+import ast
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SERVER = (ROOT / "server.py").read_text(encoding="utf-8")
+TREE = ast.parse(SERVER)
+
+
+def function_node(name):
+    return next(
+        node for node in TREE.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
+    )
+
+
+class ParisaAudioPipelineTests(unittest.TestCase):
+    def test_long_form_queue_accepts_optional_narration_and_subtitles(self):
+        node = function_node("queue_edit_render")
+        names = {arg.arg for arg in node.args.args}
+        self.assertTrue({"narration_media_id", "subtitle_media_id"} <= names)
+        source = ast.get_source_segment(SERVER, node)
+        self.assertIn("startswith(\"audio/\")", source)
+        self.assertIn("invalid_subtitles", source)
+        self.assertIn("narration_media_id", source)
+        self.assertIn("subtitle_media_id", source)
+
+    def test_edl_queue_computes_required_parisa_logo_silence_window(self):
+        source = ast.get_source_segment(SERVER, function_node("queue_edit_render"))
+        self.assertIn("required_opening_silence_seconds", source)
+        self.assertIn('"required_silence_seconds": required_silence_seconds', source)
+
+    def test_worker_passes_required_silence_window_into_mux(self):
+        source = ast.get_source_segment(SERVER, function_node("process_media_task"))
+        self.assertIn('payload.get("required_silence_seconds", 0)', source)
+        self.assertIn('payload.get("required_silence_intervals", [])', source)
+
+    def test_mux_runs_silencedetect_and_rejects_duplicate_intro_narration(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("silencedetect=noise=-35dB", source)
+        self.assertIn("narration_presenter_audio_overlap", source)
+        self.assertIn("narration_has_required_silence_intervals", source)
+
+    def test_worker_runs_mux_after_edl_when_narration_is_supplied(self):
+        source = ast.get_source_segment(SERVER, function_node("process_media_task"))
+        self.assertIn('payload.get("narration_media_id")', source)
+        self.assertIn("mux_narration_and_subtitles", source)
+        self.assertIn("intermediate_output_media_id", source)
+        self.assertIn("intermediate_media_recovery_required", source)
+
+    def test_mux_mixes_logo_motion_audio_under_full_parisa_narration(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("video_has_audio", source)
+        self.assertIn("[0:a:0]volume=0.35[brand]", source)
+        self.assertIn("[1:a:0]volume=1.0[voice]", source)
+        self.assertIn("amix=inputs=2:duration=first", source)
+        render_source = ast.get_source_segment(SERVER, function_node("render_edit_video_from_media"))
+        self.assertIn("parisa_speech_from_narration; logo_motion_source_audio; presenter_video_audio_muted", render_source)
+
+    def test_mux_accepts_srt_and_webvtt_and_validates_timestamps(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn('subtitle_name.endswith(".vtt")', source)
+        self.assertIn('subtitle_type in {"text/vtt", "application/vtt"}', source)
+        self.assertIn('subtitle_path = work / f"captions{subtitle_suffix}"', source)
+        self.assertIn("parse_subtitle_timestamps", source)
+        self.assertIn("invalid_subtitle_timing", source)
+
+    def test_mux_is_scoped_to_configured_telegram_owner(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn('FROM telegram_owner WHERE singleton=TRUE', source)
+        self.assertIn("configured_owner", source)
+
+    def test_narration_must_be_silent_during_logo_to_avoid_double_audio(self):
+        source = ast.get_source_segment(SERVER, function_node("process_media_task"))
+        self.assertIn("required_silence_intervals", source)
+        self.assertIn("silence_intervals", source)
+
+    def test_phone_upload_accepts_webvtt_subtitles(self):
+        self.assertIn(".vtt", SERVER)
+        self.assertIn("SRT/WebVTT", SERVER)
+        self.assertIn("شناسه_SRT_یا_VTT", SERVER)
+
+    def test_shorts_do_not_insert_brand_intro(self):
+        planner = (ROOT / "shorts_planner.py").read_text(encoding="utf-8")
+        self.assertIn('"target_aspect_ratio": "9:16"', planner)
+        self.assertNotIn('"purpose": "brand_intro"', planner)
+
+
+if __name__ == "__main__":
+    unittest.main()

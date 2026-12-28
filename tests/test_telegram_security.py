@@ -36,7 +36,7 @@ class TelegramOwnerAccessTest(unittest.TestCase):
 
     def test_webhook_checks_owner_before_private_callback_actions(self):
         import inspect
-        source = inspect.getsource(server.telegram_webhook)
+        source = inspect.getsource(server.telegram_webhook_impl)
         self.assertLess(
             source.index('if not telegram_owner_chat_allowed'),
             source.index('if command_name.startswith("media_download:")'),

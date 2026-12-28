@@ -1,6 +1,6 @@
 import unittest
 from parisa_tts import (SYMBOLS,SYMBOL_TO_ID,byt5_encode,byt5_decode,ensure_mark,
- normalize_text,repr1_to_words,split_punctuation_chunks,split_sentences,validate_persian_text)
+ normalize_text,repr1_to_words,split_punctuation_chunks,split_sentences,validate_persian_text,_load_manifest)
 
 class ParisaTtsTests(unittest.TestCase):
  def test_whitespace(self): self.assertEqual(validate_persian_text("  سلام\n پریسا  "),"سلام پریسا")
@@ -28,6 +28,12 @@ class ParisaTtsTests(unittest.TestCase):
  def test_punctuation(self):
   self.assertEqual(split_punctuation_chunks(normalize_text("سلام، دنیا!")),[(False,"سلام"),(True,","),(False,"دنیا"),(True,"!")])
 
+ def test_committed_manifest_matches_frontend(self):
+  from pathlib import Path
+  manifest=_load_manifest(Path("."))
+  self.assertEqual(manifest["sample_rate"],24000)
+  self.assertEqual(manifest["voices"][0],"parisa")
+  self.assertEqual(len(manifest["symbols"]),84)
  def test_g2p_greedy_decoder_tensor_contract(self):
   import numpy as np
   from parisa_tts import run_fa_g2p

@@ -18,7 +18,7 @@ def validate_logo_motion_metadata(duration_seconds: float, width: int, height: i
         h = int(height)
     except (TypeError, ValueError):
         raise ValueError("Logo-motion duration and dimensions must be numeric.")
-    if not math.isfinite(duration) or abs(duration - APPROVED_LOGO_MOTION_DURATION_SECONDS) > DURATION_TOLERANCE_SECONDS:
+    if not math.isfinite(duration) or abs(duration - APPROVED_LOGO_MOTION_DURATION_SECONDS) > DURATION_TOLERANCE_SECONDS + 1e-9:
         raise ValueError("The approved logo-motion must be 8.04 seconds long (±0.10 seconds).")
     if w <= 0 or h <= 0 or abs(w / h - ASPECT_RATIO) > ASPECT_RATIO_TOLERANCE:
         raise ValueError("The approved logo-motion must use a 16:9 landscape aspect ratio.")

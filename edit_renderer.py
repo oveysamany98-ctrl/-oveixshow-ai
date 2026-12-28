@@ -135,8 +135,8 @@ def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
             "-map", "0:v:0",
         ]
     if preserve_audio:
-        # Parisa's spoken intro and the approved logo motion are the only
-        # segments whose original audio is retained. Missing audio fails closed.
+        # Keep original audio for presenter/logo segments and reviewed Shorts
+        # highlights. Missing audio fails closed.
         command += ["-map", "0:a:0", "-af", "aresample=48000,apad"]
     else:
         command += ["-map", "1:a:0"]
@@ -264,7 +264,7 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
             raise EditRenderError(f"Source for segment {index + 1} is missing or empty.")
         target = work / f"edit_segment_{index:03d}.mp4"
         preserve_audio = purpose in {
-            "parisa_on_screen_intro", "parisa_voice_intro", "brand_intro"
+            "parisa_on_screen_intro", "parisa_voice_intro", "brand_intro", "short_highlight"
         }
         command = build_segment_command(
             ffmpeg, str(source), str(target), start, end, aspect,

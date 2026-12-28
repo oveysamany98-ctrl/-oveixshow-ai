@@ -82,6 +82,14 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn("review_required", self.source)
         self.assertIn("معرفی پریسا", self.source)
 
+    def test_smart_edit_auto_matches_owner_subtitle_sidecars(self):
+        self.assertIn("from subtitle_matching import match_subtitle_sidecars", self.source)
+        self.assertIn("ORDER BY created_at DESC LIMIT 100", self.source)
+        self.assertIn("subtitle_media_ids_by_clip", self.source)
+        self.assertIn("subtitle_matches", self.source)
+        self.assertIn("subtitle_sidecars_used", self.source)
+        self.assertIn("file_size BETWEEN 1 AND 200000", self.source)
+
     def test_ready_collection_can_queue_owner_scoped_rough_cut_once(self):
         self.assertIn("rough_cut_task_id BIGINT", self.source)
         self.assertIn('if command_name == "clip_rough_cut":', self.source)

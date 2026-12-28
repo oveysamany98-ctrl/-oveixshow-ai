@@ -40,11 +40,11 @@ def normalize_text(text:str)->str:
     phrase_pause: add a punctuation pause before the closing request.
     """
     mode=os.environ.get("PARISA_TTS_NORMALIZATION","baseline").strip().lower()
-    if mode not in {"baseline","brand_split","vowel_hints","phrase_pause"}:
+    if mode not in {"baseline","brand_split","vowel_hints","phrase_pause","brand_v_override"}:
         raise ValueError(f"Unsupported PARISA_TTS_NORMALIZATION: {mode}")
     s=unicodedata.normalize("NFC",text)
     s="".join(CHAR_MAP.get(c,c) for c in s)
-    if mode=="brand_split":
+    if mode in {"brand_split","brand_v_override"}:
         s=re.sub(r"اویکس[\u200c\s-]*شو","اویکس شو",s)
     elif mode=="vowel_hints":
         s=re.sub(r"اویکس[\u200c\s-]*شو","اویِکس شو",s)
@@ -116,9 +116,16 @@ def run_fa_g2p(clause:str,enc_session:Any,dec_session:Any,max_len:int=256)->str:
     else:raise RuntimeError("G2P decoder exceeded 256 tokens.")
     return byt5_decode(decoded[1:])
 
-def repr1_to_words(repr1:str):
+def repr1_to_words(repr1:str,source_words:list[str]|None=None):
     words=[]
-    for raw in repr1.strip().split():
+    for word_index,raw in enumerate(repr1.strip().split()):
+        # Exact owner-approved pronunciation for the channel brand.
+        # "اویکس" is spoken /oːveɪks/: long o + V + "ay" + k + s.
+        if os.environ.get("PARISA_TTS_NORMALIZATION","baseline").strip().lower()=="brand_v_override" and source_words and word_index<len(source_words):
+            source=re.sub(r"[\u064b-\u065f\u0670]","",source_words[word_index]).strip("،,.;:!?؟")
+            if source=="اویکس":
+                words.append([("oː",1),("v",0),("eɪ",0),("k",0),("s",0)])
+                continue
         m=re.match(r"^(.*?)-(ye|e)$",raw)
         stem=m.group(1).replace("-","") if m and m.group(1) else raw.replace("-","")
         ez=m.group(2) if m and m.group(1) else ""
@@ -143,7 +150,9 @@ def phonemize_sentence(sentence:str,enc_session:Any,dec_session:Any):
         if is_punct:
             if symbols[-1]!=value and value in SYMBOL_TO_ID:symbols.append(value);stress.append(0)
             continue
-        for word in repr1_to_words(run_fa_g2p(value,enc_session,dec_session)):
+        source_words=value.split()
+        repr1=run_fa_g2p(value,enc_session,dec_session)
+        for word in repr1_to_words(repr1,source_words):
             if symbols[-1] in PHONE_SET or symbols[-1]=="<unk>":symbols.append("<sp>");stress.append(0)
             for phone,level in word:
                 known=phone in PHONE_SET

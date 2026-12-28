@@ -4625,7 +4625,7 @@ async def telegram_webhook(request: Request):
                 await telegram_send(chat_id, "هنوز فایلی ذخیره نشده است. ابتدا ویدیو، فایل نریشن یا زیرنویس را ارسال کن.")
             else:
                 lines = [
-                    f"#{row['id']} — {row['file_name']} — {row['content_type'] or 'نوع نامشخص'} — {row['file_size']} بایت"
+                    f"#{row['id']} — {str(row['file_name'] or 'بدون نام')[:80]} — {row['content_type'] or 'نوع نامشخص'} — {row['file_size']} بایت"
                     for row in media_rows
                 ]
                 rows = []

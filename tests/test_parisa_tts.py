@@ -35,7 +35,10 @@ class ParisaTtsTests(unittest.TestCase):
   self.assertEqual(manifest["voices"][0],"parisa")
   self.assertEqual(len(manifest["symbols"]),84)
  def test_g2p_greedy_decoder_tensor_contract(self):
-  import numpy as np
+  try:
+   import numpy as np
+  except ImportError:
+   self.skipTest("numpy is an optional dependency and is installed only in the dedicated TTS validation job")
   from parisa_tts import run_fa_g2p
   class Tensor:
    def __init__(self,dtype,data,shape): self.dtype=dtype; self.data=data; self.shape=shape

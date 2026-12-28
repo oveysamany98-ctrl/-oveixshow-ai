@@ -12,6 +12,8 @@ from audio_validation import narration_has_required_silence_intervals
 from parisa_script_extractor import extract_spoken_persian_script, split_spoken_persian_script
 from parisa_tts import generate_parisa_narration
 from parisa_video_pipeline import compose_parisa_narration
+from parisa_subtitles import build_parisa_srt
+from subtitle_timing import parse_subtitle_timestamps
 
 
 def run(command: list[str], *, timeout: int = 180) -> subprocess.CompletedProcess:
@@ -68,11 +70,17 @@ This visual prompt must never be spoken.
         raise RuntimeError("Composite narration did not preserve the full 8.04-second logo silence interval.")
 
     captions = root / "captions.srt"
-    captions.write_text(
-        "1\n00:00:00,500 --> 00:00:04,000\nسلام بچه‌ها، من پریسا هستم.\n\n"
-        "2\n00:00:18,000 --> 00:00:22,000\nامروز یک موضوع جذاب را بررسی می‌کنیم.\n",
-        encoding="utf-8",
+    subtitle_text = build_parisa_srt(
+        intro_meta["caption_chunks"], main_meta["caption_chunks"],
+        intro_duration, 8.04, audio_duration,
     )
+    captions.write_text(subtitle_text, encoding="utf-8")
+    subtitle_cues = parse_subtitle_timestamps(subtitle_text, audio_duration)
+    if len(subtitle_cues) != len(intro_meta["caption_chunks"]) + len(main_meta["caption_chunks"]):
+        raise RuntimeError("Generated Persian SRT cue count does not match the actual TTS speech chunks.")
+    if any(cue["start_seconds"] < intro_duration + 8.04 and cue["end_seconds"] > intro_duration
+           for cue in subtitle_cues):
+        raise RuntimeError("A Persian subtitle cue overlaps the silent logo-motion interval.")
     output = root / "parisa-video-e2e.mp4"
     video_duration = audio_duration + 0.5
     run([
@@ -116,6 +124,11 @@ This visual prompt must never be spoken.
         "final_mp4_seconds": round(video_duration, 3),
         "video_audio_subtitle_streams": True,
         "subtitle_codec": "mov_text",
+        "automatic_persian_srt": True,
+        "subtitle_cues": len(subtitle_cues),
+        "subtitle_first_cue": subtitle_cues[0],
+        "subtitle_last_cue": subtitle_cues[-1],
+        "subtitle_logo_interval_clear": True,
     }, ensure_ascii=False))
 
 

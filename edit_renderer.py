@@ -95,8 +95,18 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
     ]
     if len(brand_positions) > 1:
         raise EditRenderError("Only one approved brand-intro segment is allowed.")
-    if brand_positions and (aspect != "16:9" or brand_positions[0] == 0):
-        raise EditRenderError("The brand intro is allowed only in landscape long-form edits, after the host intro.")
+    if brand_positions:
+        brand_index = brand_positions[0]
+        if aspect != "16:9" or brand_index == 0:
+            raise EditRenderError("The brand intro is allowed only in landscape long-form edits, after Parisa's intro.")
+        preceding_purpose = (
+            segments[brand_index - 1].get("purpose")
+            if isinstance(segments[brand_index - 1], dict) else None
+        )
+        if preceding_purpose not in {"parisa_on_screen_intro", "parisa_voice_intro"}:
+            raise EditRenderError(
+                "The logo motion requires an immediately preceding Parisa on-screen or confirmed voice-intro segment."
+            )
 
     # Validate every segment before invoking FFmpeg, so invalid plans fail
     # without partially rendering earlier segments.

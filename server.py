@@ -3226,8 +3226,15 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                 "segment_count": rendered["segment_count"],
                 "duration_seconds": rendered["duration_seconds"],
                 "resolution": rendered["resolution"], "frame_rate": rendered["frame_rate"],
-                "audio": "short_source_audio_plus_parisa_brand_intro; main_content_silent_for_narration", "status": "received",
-                "note": "Short-highlight segments retain their original source audio. Ordinary long-form footage remains silent for the later narration mix; Parisa and approved logo-motion audio are retained."}
+                "audio": (
+                    "short_source_audio" if edit_plan.get("target_aspect_ratio") == "9:16"
+                    else "parisa_intro_and_brand_intro_only; main_content_silent_for_narration"
+                ), "status": "received",
+                "note": (
+                    "Short-highlight segments retain their original source audio."
+                    if edit_plan.get("target_aspect_ratio") == "9:16"
+                    else "Ordinary long-form footage remains silent for the later narration mix; Parisa and approved logo-motion audio are retained."
+                )}
     except subprocess.TimeoutExpired:
         return failure("render_timeout", "Media probing or rendering exceeded its time limit.")
     except Exception as exc:

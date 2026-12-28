@@ -2244,6 +2244,8 @@ def queue_daily_shorts_render(media_ids: list[int], candidates: list[dict],
     This tool does not guess highlights or call a paid AI service.
     """
     try:
+        if not isinstance(media_ids, list) or any(isinstance(value, bool) for value in media_ids):
+            return failure("invalid_media_ids", "Provide a list of unique positive source media IDs.")
         ids = [int(value) for value in media_ids]
         if not ids or len(ids) > 40 or any(value <= 0 for value in ids) or len(set(ids)) != len(ids):
             return failure("invalid_media_ids", "Provide 1 to 40 unique positive source media IDs.")
@@ -2263,7 +2265,10 @@ def queue_daily_shorts_render(media_ids: list[int], candidates: list[dict],
                 if owner is None:
                     return failure("owner_not_configured", "Telegram owner is not configured.")
                 cur.execute(
-                    "SELECT id, user_id, chat_id, content_type FROM media_objects WHERE id = ANY(%s)",
+                    """SELECT id, user_id, chat_id, content_type FROM media_objects
+                       WHERE id = ANY(%s)
+                         AND created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
+                         AND created_at < ((date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') + interval '1 day') AT TIME ZONE 'Europe/Istanbul')""",
                     (ids,),
                 )
                 rows = {int(row["id"]): row for row in cur.fetchall()}

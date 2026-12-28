@@ -19,17 +19,17 @@ specific model release and its provenance before commercial redistribution.
 Install `requirements-face-qc.txt` only on a worker intended to perform face QC. The
 main web service does not install this dependency by default.
 
-Provision the YuNet and SFace ONNX model files from their official OpenCV Zoo model folders,
-then set these worker environment variables:
+Download the official `face_detection_yunet_2023mar.onnx` and
+`face_recognition_sface_2021dec.onnx` files from their respective OpenCV Zoo model folders.
+Upload each through the bot's `/upload` link, open `/media`, then tap **🧠 ثبت مدل YuNet**
+and **🧠 ثبت مدل SFace** on the matching file. The bot stores each model privately in B2,
+records its SHA-256 digest, and verifies the digest again before inference.
 
-- `PARISA_YUNET_MODEL_PATH`: absolute path to the YuNet ONNX file.
-- `PARISA_SFACE_MODEL_PATH`: absolute path to the SFace ONNX file.
-- `PARISA_IDENTITY_THRESHOLD`: optional cosine similarity threshold; defaults to 0.363.
-
-No model weights are downloaded automatically, no external face API is called, and no GPU
-is required. Model files must be stored on a worker filesystem that survives deployments
-or provisioned at build time. Confirm available disk and memory before enabling this on a
-small free instance.
+Install `requirements-face-qc.txt` on the worker that processes visible Parisa clips.
+`PARISA_IDENTITY_THRESHOLD` remains an optional cosine similarity threshold and defaults
+to 0.363. No model weights are downloaded automatically, no external face API is called,
+and no GPU is required. Model files are downloaded to a temporary directory per QC job and
+deleted afterward.
 
 ## Runtime behavior
 

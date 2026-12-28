@@ -174,5 +174,25 @@ class EditRendererCommandTests(unittest.TestCase):
             self.assertTrue(Path(result["output_path"]).is_file())
 
 
+    def test_camera_motion_presets_add_bounded_zoompan(self):
+        push = build_segment_command(
+            "ffmpeg", "in.mp4", "push.mp4", 0, 4, "16:9",
+            camera_motion="slow_push_in")
+        pull = build_segment_command(
+            "ffmpeg", "in.mp4", "pull.mp4", 0, 4, "9:16",
+            camera_motion="slow_pull_out")
+        self.assertIn("zoompan=z='min(zoom+0.00045,1.045)'", " ".join(push))
+        self.assertIn("s=1280x720:fps=30", " ".join(push))
+        self.assertIn("if(eq(on,1),1.045,max(1.0,zoom-0.00045))", " ".join(pull))
+        self.assertIn("s=720x1280:fps=30", " ".join(pull))
+
+    def test_camera_motion_rejects_unknown_preset(self):
+        with self.assertRaisesRegex(EditRenderError, "camera motion"):
+            build_segment_command(
+                "ffmpeg", "in.mp4", "out.mp4", 0, 2, "16:9",
+                camera_motion="wild_zoom")
+
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -36,8 +36,11 @@ exist in `parisa_identity_provider.py`. They require the optional `requirements-
 and separately provisioned ONNX model files; no model weights are downloaded automatically.
 The provider is still not connected to the FFmpeg render worker. Registering the reference
 image and having a provider module do not mean generated videos are currently checked.
-Do not describe clips as identity-verified until model files are provisioned, thresholds are
-calibrated on approved Parisa samples, and the EDL/render integration has passed end-to-end tests.
+Visible Parisa intro/outro clips in the EDL render worker now pass through this provider
+before FFmpeg rendering. The worker blocks those renders if the reference is missing, the
+provider/models are unavailable, or any sampled visible clip fails. Voice-only intros do not
+need face QC. The model files still must be provisioned and the threshold calibrated on
+approved Parisa samples before the gate can pass real footage.
 
 ## Privacy and deployment
 

@@ -2194,8 +2194,86 @@ def list_incoming_media(limit: int = 20) -> dict:
 
 
 
+def _register_media_task_output(
+    object_key, file_name, file_size, user_id, chat_id, brief, notes,
+    task_id=None, lease_token=None,
+):
+    """Atomically register a deterministic B2 object and checkpoint its task result.
+
+    B2 upload is deliberately outside the SQL transaction. Task-scoped object keys
+    make an upload retry overwrite the same object; this transaction then commits
+    the media row, production job, and task checkpoint together.
+    """
+    result = None
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            if task_id is not None:
+                if not lease_token:
+                    raise MediaTaskLeaseLost("Task output registration requires a lease token.")
+                cur.execute(
+                    """SELECT id FROM media_processing_tasks
+                       WHERE id=%s AND status='running' AND lease_token=%s::uuid
+                       FOR UPDATE""",
+                    (int(task_id), str(lease_token)),
+                )
+                if not cur.fetchone():
+                    raise MediaTaskLeaseLost(
+                        f"Worker lease lost before output registration for task #{int(task_id)}."
+                    )
+            cur.execute(
+                """INSERT INTO media_objects
+                   (user_id, chat_id, object_key, file_name, file_size, content_type)
+                   VALUES (%s,%s,%s,%s,%s,'video/mp4')
+                   ON CONFLICT (object_key) DO UPDATE
+                     SET file_name=EXCLUDED.file_name,
+                         file_size=EXCLUDED.file_size,
+                         content_type=EXCLUDED.content_type
+                   WHERE media_objects.user_id=EXCLUDED.user_id
+                     AND media_objects.chat_id=EXCLUDED.chat_id
+                   RETURNING id""",
+                (int(user_id), int(chat_id), object_key, file_name, int(file_size)),
+            )
+            media = cur.fetchone()
+            if not media:
+                raise RuntimeError("Deterministic output object key is already registered to another owner.")
+            cur.execute(
+                """INSERT INTO production_jobs (media_object_id, brief, notes)
+                   VALUES (%s,%s,%s)
+                   ON CONFLICT (media_object_id) DO UPDATE
+                     SET brief=EXCLUDED.brief, notes=EXCLUDED.notes, updated_at=NOW()
+                   RETURNING id""",
+                (int(media["id"]), brief, notes),
+            )
+            job = cur.fetchone()
+            result = {
+                "success": True,
+                "output_media_id": int(media["id"]),
+                "production_job_id": int(job["id"]),
+                "file_name": file_name,
+                "file_size": int(file_size),
+                "recovery_stage": "output_registered",
+            }
+            if task_id is not None:
+                cur.execute(
+                    """UPDATE media_processing_tasks
+                       SET result=COALESCE(result,'{}'::jsonb) || %s::jsonb,
+                           updated_at=NOW()
+                       WHERE id=%s AND status='running' AND lease_token=%s::uuid""",
+                    (
+                        json.dumps(result, ensure_ascii=False),
+                        int(task_id),
+                        str(lease_token),
+                    ),
+                )
+                if cur.rowcount != 1:
+                    raise MediaTaskLeaseLost(
+                        f"Worker lease lost while checkpointing task #{int(task_id)}."
+                    )
+    return result
+
+
 @mcp.tool()
-def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixshow_rough_cut.mp4", width: int = 1280, height: int = 720) -> dict:
+def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixshow_rough_cut.mp4", width: int = 1280, height: int = 720, task_id=None, lease_token=None) -> dict:
     """Create a silent MP4 rough cut by concatenating uploaded video clips in the supplied order.
 
     This is a visual assembly step only: it does not create narration, subtitles, music,
@@ -2318,41 +2396,22 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
                 detail = (completed.stderr or "FFmpeg concatenation failed.")[-1200:]
                 return failure("assembly_failed", "FFmpeg could not concatenate the normalized clips.", detail=detail)
             print(f"Assembly: FFmpeg completed; output size={output_path.stat().st_size} bytes. Uploading to B2.", flush=True)
-            object_key = "outputs/" + uuid.uuid4().hex + ".mp4"
+            object_key = (f"outputs/tasks/{int(task_id)}/assemble.mp4" if task_id is not None
+                          else "outputs/" + uuid.uuid4().hex + ".mp4")
             storage.upload_file(
                 str(output_path), bucket, object_key,
                 ExtraArgs={"ContentType": "video/mp4"},
             )
             file_size = output_path.stat().st_size
-            with connect_db() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """SELECT user_id, chat_id FROM media_objects
-                           WHERE id=%s""",
-                        (ids[0],),
-                    )
-                    owner = cur.fetchone()
-                    if owner is None:
-                        raise RuntimeError("Source media owner record disappeared during assembly.")
-                    cur.execute(
-                        """INSERT INTO media_objects
-                           (user_id, chat_id, object_key, file_name, file_size, content_type)
-                           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
-                        (
-                            owner["user_id"], owner["chat_id"],
-                            object_key, safe_name, file_size, "video/mp4",
-                        ),
-                    )
-                    output_row = cur.fetchone()
-                    cur.execute(
-                        "INSERT INTO production_jobs (media_object_id, brief, notes) VALUES (%s,%s,%s) RETURNING id",
-                        (
-                            output_row["id"],
-                            "Silent visual rough cut",
-                            "Automatically assembled from media IDs: " + ",".join(str(value) for value in ids),
-                        ),
-                    )
-                    job = cur.fetchone()
+            owner = ordered[0]
+            registered = _register_media_task_output(
+                object_key, safe_name, file_size, owner["user_id"], owner["chat_id"],
+                "Silent visual rough cut",
+                "Automatically assembled from media IDs: " + ",".join(str(value) for value in ids),
+                task_id=task_id, lease_token=lease_token,
+            )
+            output_row = {"id": registered["output_media_id"]}
+            job = {"id": registered["production_job_id"]}
         return {
             "success": True,
             "output_media_id": output_row["id"],
@@ -2379,6 +2438,8 @@ def mux_narration_and_subtitles(
     required_silence_seconds: float = 0.0,
     required_silence_intervals: list[dict] | None = None,
     background_music_media_id: int = 0,
+    task_id=None,
+    lease_token=None,
 ) -> dict:
     """Mix the full Parisa narration with the approved logo-motion source audio.
 
@@ -2679,28 +2740,18 @@ def mux_narration_and_subtitles(
                 return failure("final_media_quality_failed", "The encoded MP4 did not pass final media quality control.", detail=str(exc)[:500])
             except subprocess.TimeoutExpired:
                 return failure("final_media_qc_timeout", "Final MP4 quality validation exceeded the 10-minute limit.")
-            object_key = "outputs/" + uuid.uuid4().hex + ".mp4"
+            object_key = (f"outputs/tasks/{int(task_id)}/mux.mp4" if task_id is not None
+                          else "outputs/" + uuid.uuid4().hex + ".mp4")
             storage.upload_file(str(output_path), bucket, object_key, ExtraArgs={"ContentType": "video/mp4"})
             file_size = output_path.stat().st_size
-            with connect_db() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """INSERT INTO media_objects
-                           (user_id, chat_id, object_key, file_name, file_size, content_type)
-                           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
-                        (video["user_id"], video["chat_id"], object_key, safe_name, file_size, "video/mp4"),
-                    )
-                    output_row = cur.fetchone()
-                    cur.execute(
-                        """INSERT INTO production_jobs (media_object_id, brief, notes)
-                           VALUES (%s,%s,%s) RETURNING id""",
-                        (
-                            output_row["id"],
-                            "Narrated MP4 with burned-in and selectable Persian subtitles" if subtitle_id else "Narrated MP4",
-                            f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; background music ID: {music_id or 'disabled'}; rights: {music_rights['license_type'] if music_rights else 'not used'}.",
-                        ),
-                    )
-                    job = cur.fetchone()
+            registered = _register_media_task_output(
+                object_key, safe_name, file_size, video["user_id"], video["chat_id"],
+                "Narrated MP4 with burned-in and selectable Persian subtitles" if subtitle_id else "Narrated MP4",
+                f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; background music ID: {music_id or 'disabled'}; rights: {music_rights['license_type'] if music_rights else 'not used'}.",
+                task_id=task_id, lease_token=lease_token,
+            )
+            output_row = {"id": registered["output_media_id"]}
+            job = {"id": registered["production_job_id"]}
         return {
             "success": True,
             "output_media_id": output_row["id"],
@@ -4296,7 +4347,7 @@ def claim_media_task_sync():
                    WHERE task.id = candidate.id
                    RETURNING task.id, task.task_type, task.payload,
                              task.user_id, task.chat_id, task.attempts,
-                             task.max_attempts, task.lease_token""",
+                             task.max_attempts, task.lease_token, task.result""",
                 (lease_token,),
             )
             return cur.fetchone()

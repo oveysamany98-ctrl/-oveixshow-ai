@@ -31,9 +31,29 @@ def validate_persian_text(text:str)->str:
     return value
 
 def normalize_text(text:str)->str:
+    """Normalize Persian text with opt-in pronunciation experiments.
+
+    baseline: existing production-like behavior.
+    brand_split: separate the channel brand at the compound boundary.
+    vowel_hints: preserve explicit short-vowel marks and add experimental hints
+                 for the brand and two commonly misrecognized words.
+    phrase_pause: add a punctuation pause before the closing request.
+    """
+    mode=os.environ.get("PARISA_TTS_NORMALIZATION","baseline").strip().lower()
+    if mode not in {"baseline","brand_split","vowel_hints","phrase_pause"}:
+        raise ValueError(f"Unsupported PARISA_TTS_NORMALIZATION: {mode}")
     s=unicodedata.normalize("NFC",text)
     s="".join(CHAR_MAP.get(c,c) for c in s)
-    s=re.sub(r"[\u064b-\u064d\u0652-\u065f\u0670]","",s)
+    if mode=="brand_split":
+        s=re.sub(r"اویکس[\u200c\s-]*شو","اویکس شو",s)
+    elif mode=="vowel_hints":
+        s=re.sub(r"اویکس[\u200c\s-]*شو","اویِکس شو",s)
+        s=s.replace("چطوره","چِطوره")
+        s=s.replace("بررسی","بَرِّسی")
+    elif mode=="phrase_pause":
+        s=re.sub(r"کنارم\s+بمونین","کنارم، بمونین",s)
+    if mode!="vowel_hints":
+        s=re.sub(r"[\u064b-\u064d\u0652-\u065f\u0670]","",s)
     s=re.sub(r"\.{3,}","…",s)
     s=re.sub(r"-{2,}|\s-\s","—",s)
     s=re.sub(r"\u200c+","\u200c",s)
@@ -227,7 +247,7 @@ def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|N
       "channels":1,"duration_seconds":round(duration,3),"speaker_id":VOICE_ID,"voice":"parisa",
       "engine":"tiny-ava-v2-onnxruntime-cpu","g2p_seconds":round(g2p_s,3),"tts_seconds":round(tts_s,3),
       "total_seconds":round(elapsed,3),"real_time_factor":round(duration/max(elapsed,1e-6),2),
-      "phoneme_chunks":len(waves),"phonemes":phones,
+      "phoneme_chunks":len(waves),"phonemes":phones,"normalization_mode":os.environ.get("PARISA_TTS_NORMALIZATION","baseline"),
       "attribution":"Powered by tiny-ava (Mehdi Allahyari / OncillaAI)","model_license":"CC BY 4.0"}
 
 def main()->int:

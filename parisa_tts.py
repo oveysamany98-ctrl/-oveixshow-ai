@@ -217,8 +217,17 @@ def _sessions(root:Path,threads:int):
     providers=["CPUExecutionProvider"]
     return ort,ort.InferenceSession(str(enc),sess_options=opts,providers=providers),ort.InferenceSession(str(dec),sess_options=opts,providers=providers),ort.InferenceSession(str(model),sess_options=opts,providers=providers)
 
+def sentence_gap_seconds()->float:
+    """Return the configured silence between sentence chunks (0–1.5 seconds)."""
+    raw=os.environ.get("PARISA_TTS_SENTENCE_GAP_SECONDS","0.10").strip()
+    try: gap=float(raw)
+    except ValueError as exc: raise ValueError("PARISA_TTS_SENTENCE_GAP_SECONDS must be a number.") from exc
+    if not 0.0<=gap<=1.5: raise ValueError("PARISA_TTS_SENTENCE_GAP_SECONDS must be 0–1.5.")
+    return gap
+
 def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|None=None)->dict:
     text=validate_persian_text(text)
+    sentence_gap=sentence_gap_seconds()
     configured=model_dir or os.environ.get("PARISA_TTS_MODEL_DIR","")
     if not configured:raise RuntimeError("PARISA_TTS_MODEL_DIR must point to provisioned tiny-ava v2 assets.")
     root=Path(configured).expanduser()
@@ -252,11 +261,11 @@ def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|N
         peak=float(np.max(np.abs(wave)))
         if peak>0.99:wave=wave*(0.99/peak)
         waves.append(wave);phones.append(" ".join(ph["symbols"]))
-        caption_chunks.append({"text":sentence,"duration_seconds":round(wave.size/SAMPLE_RATE,6),"gap_after_seconds":0.10})
+        caption_chunks.append({"text":sentence,"duration_seconds":round(wave.size/SAMPLE_RATE,6),"gap_after_seconds":sentence_gap})
     if not waves:raise RuntimeError("Nothing pronounceable found in Persian narration.")
     # The WAV has gaps only between chunks, never after the final sentence.
     caption_chunks[-1]["gap_after_seconds"]=0.0
-    gap=np.zeros(round(SAMPLE_RATE*.10),dtype=np.float32)
+    gap=np.zeros(round(SAMPLE_RATE*sentence_gap),dtype=np.float32)
     parts=[]
     for i,w in enumerate(waves):
         parts.append(w)
@@ -272,7 +281,7 @@ def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|N
       "channels":1,"duration_seconds":round(duration,3),"speaker_id":VOICE_ID,"voice":"parisa",
       "engine":"tiny-ava-v2-onnxruntime-cpu","g2p_seconds":round(g2p_s,3),"tts_seconds":round(tts_s,3),
       "total_seconds":round(elapsed,3),"real_time_factor":round(duration/max(elapsed,1e-6),2),
-      "phoneme_chunks":len(waves),"phonemes":phones,"caption_chunks":caption_chunks,"normalization_mode":os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override"),
+      "phoneme_chunks":len(waves),"sentence_gap_seconds":sentence_gap,"phonemes":phones,"caption_chunks":caption_chunks,"normalization_mode":os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override"),
       "attribution":"Powered by tiny-ava (Mehdi Allahyari / OncillaAI)","model_license":"CC BY 4.0"}
 
 def main()->int:

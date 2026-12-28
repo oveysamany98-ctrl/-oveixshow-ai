@@ -1,0 +1,4 @@
+# Optional dependencies for the dedicated Parisa TTS worker only.
+# Install separately; do not add to the Render web-service requirements.
+sherpa-onnx>=1.12,<2
+soundfile>=0.12,<1

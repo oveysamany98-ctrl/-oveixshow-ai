@@ -4195,7 +4195,7 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                             (int(output_row["id"]), int(task_id), str(lease_token or "")),
                         )
                         if cur.rowcount != 1:
-                            raise RuntimeError(
+                            raise MediaTaskLeaseLost(
                                 "Media task lease was lost before its intermediate output checkpoint."
                             )
         return {"success": True, "output_media_id": output_row["id"],
@@ -4213,6 +4213,8 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                     if edit_plan.get("target_aspect_ratio") == "9:16"
                     else "Presenter video clips and ordinary long-form footage are silent; Parisa's spoken intro, body narration, and optional outro come from the narration track, while only the approved logo-motion source audio is retained."
                 )}
+    except MediaTaskLeaseLost:
+        raise
     except subprocess.TimeoutExpired:
         return failure("render_timeout", "Media probing or rendering exceeded its time limit.")
     except Exception as exc:
@@ -4707,7 +4709,7 @@ async def process_media_task(task):
                 await asyncio.to_thread(finish_media_task_sync, task_id, "queued", result, error, lease_token)
                 await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد؛ یک بار دیگر در صف قرار گرفت.")
             else:
-                await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
+                await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error, lease_token)
                 recovery_id = result.get("intermediate_output_media_id") if isinstance(result, dict) else None
                 recovery_markup = None
                 if recovery_id is not None:
@@ -4743,7 +4745,6 @@ async def process_media_task(task):
                 finish_media_task_sync, task_id, "failed",
                 {"success": False, "intermediate_output_media_id": int(recovery_id),
                  "error": error}, error, lease_token)
-            )
             await notify_media_task(
                 task["chat_id"],
                 f"خطای مرحله نهایی درخواست #{task_id}: {error[:500]}\nنسخه تدوین‌شده حفظ شده است.",

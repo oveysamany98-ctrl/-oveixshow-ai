@@ -124,6 +124,9 @@ class TelegramWorkerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": self.TOKEN}, clear=False), \
              patch.object(server, "ensure_schema_sync"), \
              patch.object(server, "connect_db", side_effect=db.connect), \
+             patch.object(server, "claim_telegram_update_sync", return_value={"state": "claimed", "lease_token": "integration-receipt-token"}), \
+             patch.object(server, "complete_telegram_update_sync", return_value=True), \
+             patch.object(server, "release_telegram_update_sync", return_value=True), \
              patch.object(server, "telegram_send", new=AsyncMock(side_effect=capture_send)), \
              patch.object(server, "telegram_call", new=AsyncMock(side_effect=AssertionError("Real Telegram API forbidden"))):
             response = client.post(

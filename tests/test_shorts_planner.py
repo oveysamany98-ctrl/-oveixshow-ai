@@ -39,6 +39,16 @@ class DailyShortsPlannerTests(unittest.TestCase):
         plans = build_daily_shorts_plans(self.candidates, [101])
         self.assertTrue(all(p["source_media_id"] == 101 for p in plans))
 
+    def test_rejects_non_finite_timings_scores_and_boolean_source_ids(self):
+        candidates = self.candidates + [
+            {"candidate_id": "nan", "source_media_id": 101, "start_seconds": float("nan"), "end_seconds": 40, "score": 100},
+            {"candidate_id": "inf", "source_media_id": 101, "start_seconds": 10, "end_seconds": float("inf"), "score": 100},
+            {"candidate_id": "bad-score", "source_media_id": 101, "start_seconds": 10, "end_seconds": 40, "score": float("nan")},
+            {"candidate_id": "bool-id", "source_media_id": True, "start_seconds": 10, "end_seconds": 40, "score": 100},
+        ]
+        plans = build_daily_shorts_plans(candidates, [101, 102])
+        self.assertEqual([p["candidate_id"] for p in plans], ["a", "b"])
+
     def test_ignores_out_of_range_and_unknown_sources(self):
         candidates = self.candidates + [
             {"candidate_id": "too-long", "source_media_id": 101, "start_seconds": 0,

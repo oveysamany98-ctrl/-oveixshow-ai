@@ -1,0 +1,54 @@
+name: PostgreSQL Worker Recovery Integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "server.py"
+      - "worker.py"
+      - "tests/test_media_task_output_idempotency.py"
+      - "tests/test_media_queue_contract.py"
+      - ".github/workflows/postgres-worker-recovery.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-worker-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: oveixshow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d oveixshow_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/oveixshow_test
+      MEDIA_WORKER_ENABLED: "false"
+      DISABLE_MEDIA_WORKER: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Compile worker and server
+        run: python -m py_compile server.py worker.py
+      - name: Run real PostgreSQL queue and crash-recovery tests
+        run: |
+          python -m unittest tests.test_media_task_output_idempotency -v
+          python -m unittest tests.test_media_queue_contract -v

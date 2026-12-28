@@ -19,7 +19,7 @@ def _safe_output_name(value: str) -> str:
 def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
                           start_seconds: float, end_seconds: float,
                           aspect_ratio: str, preserve_audio: bool = False) -> list[str]:
-    """Build one bounded, single-input segment render command."""
+    """Build one bounded segment command with retained or normalized-silent audio."""
     start, end = float(start_seconds), float(end_seconds)
     if aspect_ratio not in {"16:9", "9:16"}:
         raise EditRenderError("Aspect ratio must be 16:9 or 9:16.")
@@ -92,7 +92,7 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
     source_paths must use the same order as the clips passed to the validator.
     A single purpose="brand_intro" segment may use the separately supplied,
     verified brand_intro_path; it is never treated as a user clip.
-    This function never downloads media and deliberately renders silent video.
+    This function never downloads media. It retains audio only for explicitly\n    marked Parisa-intro and brand-intro segments; all other footage is silent.
     """
     segments = edit_plan.get("segments")
     if (not source_paths or not isinstance(clip_durations_seconds, list)
@@ -203,5 +203,5 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
         "source_clip_count": len({int(item["clip_index"]) for item in segments if item.get("purpose") != "brand_intro"}),
         "duration_seconds": round(total_duration, 3),
         "resolution": "1280x720" if aspect == "16:9" else "720x1280",
-        "frame_rate": 30, "audio": "none",
+        "frame_rate": 30, "audio": "parisa_intro_and_brand_intro_only",
     }

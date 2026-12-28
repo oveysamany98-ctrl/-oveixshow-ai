@@ -103,7 +103,7 @@ current free-tier eligibility, region capacity, idle-instance policy, and
 billing safeguards before relying on it. Do not create paid resources or
 upgrade an account as part of this setup.
 
-This worker supports silent rough-cut assembly, EDL rendering, narration/subtitle mux, and (on the Parisa Draft branch) automatic tiny-ava v2 narration from the linked Persian script during long-form EDL rendering. It is not yet the complete AI editing agent, and it does not generate the two Shorts, licensed music, styled captions, thumbnails, or final SEO package.
+This worker supports silent rough-cut assembly, EDL rendering, narration/subtitle mux, and (on the Parisa Draft branch) automatic tiny-ava v2 narration from the linked Persian script during long-form EDL rendering. It is not yet the complete AI editing agent, and it does not yet automate daily Shorts scheduling, thumbnails, or the final SEO package. The Draft branch supports optional rights-gated background music, disabled unless an owner-verified license record is selected.
 
 
 ## GitHub Actions one-task runner (no always-on VM)

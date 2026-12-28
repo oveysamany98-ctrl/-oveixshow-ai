@@ -2483,6 +2483,18 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
             return failure("owner_mismatch", "All source clips must belong to the configured Telegram owner.")
         if any(not str(row["content_type"] or "").startswith("video/") for row in ordered):
             return failure("unsupported_media", "Every selected source must be a video file.")
+        if task_id is not None:
+            existing = get_media_task_output_sync(task_id, lease_token, "assemble", 0)
+            if existing:
+                return {
+                    "success": True,
+                    "output_media_id": int(existing["output_media_id"]),
+                    "production_job_id": int(existing["production_job_id"]),
+                    "file_name": existing["file_name"],
+                    "file_size": int(existing["file_size"]),
+                    "idempotent_replay": True,
+                    "status": "received",
+                }
         storage, bucket = b2_storage_client()
         try:
             import imageio_ffmpeg
@@ -2564,7 +2576,7 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
                 detail = (completed.stderr or "FFmpeg concatenation failed.")[-1200:]
                 return failure("assembly_failed", "FFmpeg could not concatenate the normalized clips.", detail=detail)
             print(f"Assembly: FFmpeg completed; output size={output_path.stat().st_size} bytes. Uploading to B2.", flush=True)
-            object_key = (f"outputs/tasks/{int(task_id)}/{str(lease_token)}.mp4" if task_id is not None
+            object_key = (f"outputs/tasks/{int(task_id)}/assemble.mp4" if task_id is not None
                           else "outputs/" + uuid.uuid4().hex + ".mp4")
             storage.upload_file(
                 str(output_path), bucket, object_key,
@@ -2572,12 +2584,19 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
             )
             file_size = output_path.stat().st_size
             owner = ordered[0]
-            registered = _register_media_task_output(
-                object_key, safe_name, file_size, owner["user_id"], owner["chat_id"],
-                "Silent visual rough cut",
-                "Automatically assembled from media IDs: " + ",".join(str(value) for value in ids),
-                task_id=task_id, lease_token=lease_token,
-            )
+            if task_id is not None:
+                registered = persist_media_task_output_sync(
+                    task_id, lease_token, "assemble", 0, object_key, safe_name,
+                    file_size, owner["user_id"], owner["chat_id"],
+                    "Silent visual rough cut",
+                    "Automatically assembled from media IDs: " + ",".join(str(value) for value in ids),
+                )
+            else:
+                registered = _register_media_task_output(
+                    object_key, safe_name, file_size, owner["user_id"], owner["chat_id"],
+                    "Silent visual rough cut",
+                    "Automatically assembled from media IDs: " + ",".join(str(value) for value in ids),
+                )
             output_row = {"id": registered["output_media_id"]}
             job = {"id": registered["production_job_id"]}
         return {
@@ -2688,6 +2707,18 @@ def mux_narration_and_subtitles(
             for row in rows.values()
         ):
             return failure("owner_mismatch", "All selected media must belong to the configured private Telegram owner.")
+        if task_id is not None:
+            existing = get_media_task_output_sync(task_id, lease_token, "mux", 0)
+            if existing:
+                return {
+                    "success": True,
+                    "output_media_id": int(existing["output_media_id"]),
+                    "production_job_id": int(existing["production_job_id"]),
+                    "file_name": existing["file_name"],
+                    "file_size": int(existing["file_size"]),
+                    "idempotent_replay": True,
+                    "status": "received",
+                }
         # Preserve EDL-derived presenter/logo audio intervals even when the owner
         # retries the intermediate file later through the generic /mux path.
         with connect_db() as conn:
@@ -2908,16 +2939,23 @@ def mux_narration_and_subtitles(
                 return failure("final_media_quality_failed", "The encoded MP4 did not pass final media quality control.", detail=str(exc)[:500])
             except subprocess.TimeoutExpired:
                 return failure("final_media_qc_timeout", "Final MP4 quality validation exceeded the 10-minute limit.")
-            object_key = (f"outputs/tasks/{int(task_id)}/{str(lease_token)}.mp4" if task_id is not None
+            object_key = (f"outputs/tasks/{int(task_id)}/mux.mp4" if task_id is not None
                           else "outputs/" + uuid.uuid4().hex + ".mp4")
             storage.upload_file(str(output_path), bucket, object_key, ExtraArgs={"ContentType": "video/mp4"})
             file_size = output_path.stat().st_size
-            registered = _register_media_task_output(
-                object_key, safe_name, file_size, video["user_id"], video["chat_id"],
-                "Narrated MP4 with burned-in and selectable Persian subtitles" if subtitle_id else "Narrated MP4",
-                f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; background music ID: {music_id or 'disabled'}; rights: {music_rights['license_type'] if music_rights else 'not used'}.",
-                task_id=task_id, lease_token=lease_token,
-            )
+            if task_id is not None:
+                registered = persist_media_task_output_sync(
+                    task_id, lease_token, "mux", 0, object_key, safe_name,
+                    file_size, video["user_id"], video["chat_id"],
+                    "Narrated MP4 with burned-in and selectable Persian subtitles" if subtitle_id else "Narrated MP4",
+                    f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; background music ID: {music_id or 'disabled'}; rights: {music_rights['license_type'] if music_rights else 'not used'}.",
+                )
+            else:
+                registered = _register_media_task_output(
+                    object_key, safe_name, file_size, video["user_id"], video["chat_id"],
+                    "Narrated MP4 with burned-in and selectable Persian subtitles" if subtitle_id else "Narrated MP4",
+                    f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; background music ID: {music_id or 'disabled'}; rights: {music_rights['license_type'] if music_rights else 'not used'}.",
+                )
             output_row = {"id": registered["output_media_id"]}
             job = {"id": registered["production_job_id"]}
         return {

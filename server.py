@@ -431,6 +431,14 @@ CREATE TABLE IF NOT EXISTS brand_assets (
     UNIQUE (user_id, chat_id, asset_type)
 );
 
+CREATE TABLE IF NOT EXISTS media_audio_requirements (
+    media_object_id BIGINT PRIMARY KEY REFERENCES media_objects(id) ON DELETE CASCADE,
+    required_opening_silence_seconds DOUBLE PRECISION NOT NULL DEFAULT 0
+        CHECK (required_opening_silence_seconds >= 0 AND required_opening_silence_seconds <= 60),
+    source_task_id BIGINT REFERENCES media_processing_tasks(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 DO $migrate$
 BEGIN
     IF EXISTS (

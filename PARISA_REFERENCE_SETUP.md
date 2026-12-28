@@ -1,0 +1,19 @@
+# Parisa reference image setup
+
+The canonical Parisa image must be copied from the ChatGPT Library into the bot's private
+media storage before Render can access it.
+
+1. Open the Oveixshow Telegram bot and request `/upload`.
+2. Open the secure one-time upload link and choose the approved Parisa reference image.
+   Supported formats: JPG, PNG, WebP. Maximum size: 15 MB.
+3. After upload completes, return to Telegram and send `/media`.
+4. Tap **👩 ثبت عکس مرجع پریسا** beside that image.
+5. The bot verifies the owner, image signature, successful FFmpeg decode, and at least
+   256×256 dimensions before saving the owner-scoped reference pointer.
+
+The upload flow does not process face embeddings. The reference is only registered as a
+private media asset; identity comparison remains disabled until a local face detector,
+embedding model, frame sampler, and render-worker gate are integrated and tested.
+
+Never use a public URL or third-party face-recognition API for this reference. The current
+workflow keeps the image in the configured private B2 bucket.

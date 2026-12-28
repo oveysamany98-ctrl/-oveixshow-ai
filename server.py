@@ -4284,8 +4284,8 @@ def finish_media_task_sync(task_id, status, result=None, error=None, lease_token
                        updated_at=NOW(),
                        finished_at=CASE WHEN %s IN ('completed','failed') THEN NOW() ELSE NULL END,
                        available_at=CASE
-                           WHEN %s='queued' THEN NOW() + (
-                               LEAST(POWER(2, GREATEST(attempts - 1, 0)), 16) * INTERVAL '30 seconds'
+                           WHEN %s='queued' THEN NOW() + make_interval(
+                               secs => (LEAST(POWER(2, GREATEST(attempts - 1, 0)), 16) * 30)::integer
                            )
                            ELSE available_at
                        END,

@@ -142,3 +142,10 @@ When approved music is selected in `queue_edit_render(background_music_media_id=
 ## Final media quality control (Draft)
 
 The final narration mux is fail-closed: before upload, the worker uses ffprobe to validate a single H.264 video stream, yuv420p, preserved dimensions/orientation, supported frame rate, one AAC mono/stereo audio stream, duration synchronization, and the optional selectable MP4 `mov_text` subtitle stream. It fully decodes video/audio, checks measured audio peak/mean levels, and rejects a mostly-black output. Audio is peak-limited before encoding. The same checks run against the real CPU TTS E2E MP4 in CI. A passing automated gate does not replace human review of visual composition, Persian pronunciation, caption readability, or creative pacing.
+
+
+## Telegram-to-delivery integration (Stage 11, Draft)
+
+A synthetic private Telegram `clip_rough_cut` update now exercises the real webhook handler and owner check, inserts the expected assemble task into an isolated in-memory queue, and hands that exact task to the real one-shot worker loop. The worker's synthetic completion is sent through the notification helper and includes the owner-facing media-download callback. CI forbids real Telegram API calls and uses no production database, B2 bucket, or live queue.
+
+This is a cross-component contract test, not a live Telegram/B2 delivery. The separate Parisa video E2E job validates actual CPU TTS, Persian subtitles, FFmpeg MP4 mux, and final media QC; the isolated B2 and Neon staging smokes validate their respective storage/database paths. Human review of the downloaded final file remains required.

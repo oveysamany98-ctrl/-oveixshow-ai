@@ -79,7 +79,10 @@ present). An ordinary clip, a silent intro, or an unmarked segment does not
 authorize the logo motion. Shorts and videos with neither Parisa on screen nor
 her spoken introduction must omit the logo motion entirely.
 
-This is a fail-closed placement check in the EDL renderer. Audio preservation
-and verification of the actual Parisa voice track are a separate muxing task;
-the marker alone must not be treated as proof that an audio file contains her
-voice.
+This is a fail-closed placement check in the EDL renderer. The renderer keeps
+the original audio only for the explicitly marked Parisa introduction and
+approved logo-motion segments; ordinary footage receives a normalized silent
+stereo track so the segments can be concatenated consistently. A missing audio
+stream on a Parisa or logo-motion segment causes rendering to fail rather than
+silently producing a logo-only opening. The owner/editor must still verify that
+the retained intro audio is actually Parisa's voice.

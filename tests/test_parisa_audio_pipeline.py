@@ -26,7 +26,7 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("subtitle_media_id", source)
 
     def test_worker_runs_mux_after_edl_when_narration_is_supplied(self):
-        source = ast.get_source_segment(SERVER, function_node("process_one_media_task"))
+        source = ast.get_source_segment(SERVER, function_node("process_media_task"))
         self.assertIn('payload.get("narration_media_id")', source)
         self.assertIn("mux_narration_and_subtitles", source)
         self.assertIn("intermediate_output_media_id", source)
@@ -45,9 +45,9 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("silence during the intro/logo interval", source)
 
     def test_shorts_do_not_insert_brand_intro(self):
-        source = ast.get_source_segment(SERVER, function_node("queue_daily_shorts_render"))
-        self.assertNotIn('"purpose": "brand_intro"', source)
-        self.assertIn('"target_aspect_ratio": "9:16"', source)
+        planner = (ROOT / "shorts_planner.py").read_text(encoding="utf-8")
+        self.assertIn('"target_aspect_ratio": "9:16"', planner)
+        self.assertNotIn('"purpose": "brand_intro"', planner)
 
 
 if __name__ == "__main__":

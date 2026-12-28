@@ -30,6 +30,21 @@ class EditRendererCommandTests(unittest.TestCase):
                         "target_aspect_ratio": "16:9", "segments": [segment]
                     }, 1)
 
+    def test_preflight_requires_logo_after_any_parisa_intro(self):
+        for segments in (
+            [{"purpose": "parisa_on_screen_intro", "clip_index": 0, "start_seconds": 0, "end_seconds": 3}],
+            [
+                {"clip_index": 0, "start_seconds": 0, "end_seconds": 2},
+                {"purpose": "parisa_voice_intro", "clip_index": 0, "start_seconds": 2, "end_seconds": 4},
+                {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
+            ],
+        ):
+            with self.subTest(segments=segments):
+                with self.assertRaisesRegex(EditRenderError, "Parisa"):
+                    validate_edit_plan_structure(
+                        {"target_aspect_ratio": "16:9", "segments": segments}, 1
+                    )
+
     def test_preflight_requires_parisa_intro_before_brand_motion(self):
         valid = {"target_aspect_ratio": "16:9", "segments": [
             {"purpose": "parisa_voice_intro", "clip_index": 0, "start_seconds": 0, "end_seconds": 2},

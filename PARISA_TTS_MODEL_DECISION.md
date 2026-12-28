@@ -160,3 +160,13 @@ The channel owner has now explicitly instructed that the previously selected `br
 - Keep the implementation on `feature/parisa-persian-tts` / PR #13. Do not merge, deploy, or enable production queue processing without separate explicit authorization.
 - Next implementation work may wire this approved default into the Draft-only narration path and run an end-to-end generated-video smoke test.
 
+
+
+## Owner human review — sample 1 accepted for tone and pauses, not final voice — 2026-12-29
+
+The owner reviewed the regenerated sample 1 from human-audition run 52390860067 and explicitly approved its **tone and pause timing** for continued Draft development.
+
+- Keep the sample 1 warm delivery direction and its 0.28-second sentence gap as the current human-preferred comparison baseline.
+- This is a limited listening preference for tone/prosody only. It does **not** approve the voice as final, lock the voice, or authorize changing production defaults.
+- Continue pronunciation work separately: inspect actual G2P phoneme output and expand regression coverage for the conservative Persian diacritics lexicon before proposing another audition.
+- Keep all further work on `feature/parisa-persian-tts` / PR #13 in Draft. No merge, production deployment, worker activation, or permanent voice selection is authorized.

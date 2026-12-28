@@ -107,10 +107,15 @@ For each of the two Shorts prepare:
 
 ### Shorts Content Rules
 
-Each Short must come from a different approved long-form video.
+Both Shorts must be extracted from the same-day approved long-form video(s). They may come from the same video or from different videos; do not require separate source videos.
 
 The title, description and hashtags must accurately represent the extracted segment.
 
 Prioritize strong hooks, curiosity, humor, surprising moments and audience engagement.
 
 Never promise guaranteed virality or use unrelated trending keywords.
+
+
+## Executable Draft package generator
+
+The Draft MCP tool `generate_seo_package(script_id, short_excerpt, short_start_seconds, short_end_seconds)` creates and stores a validated SEO package for a saved long-form script. It always creates the long-form package. It creates Shorts metadata only when the caller supplies the exact approved excerpt and 15–60 second source timecodes. It returns Persian titles, description, hashtags, keywords, thumbnail concept, and copy-ready English thumbnail prompt. It does not generate an image, render, publish, or guarantee performance. Human review is required before use.

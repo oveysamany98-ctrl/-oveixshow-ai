@@ -99,12 +99,19 @@ def suggest_editorial_cuts(
     if beat_interval:
         aligned = []
         for point, kind, confidence in candidates:
+            # Speech boundaries are hard dialogue-safety constraints, not
+            # aesthetic cut candidates: never move them onto a beat grid.
+            if kind.startswith("speech_boundary"):
+                aligned.append((point, kind, confidence))
+                continue
             grid_point = _nearest_grid(point, beat_interval)
             if abs(grid_point - point) <= min(0.18, beat_interval * 0.20):
                 aligned.append((grid_point, f"{kind}_near_beat", confidence + 0.15))
             else:
                 aligned.append((point, kind, confidence))
-        candidates = aligned
+        # Beat snapping can move an otherwise-safe visual cut into dialogue.
+        # Re-check after alignment so protected speech always wins.
+        candidates = [item for item in aligned if not inside_protected(item[0])]
 
     # Collapse near-duplicate boundaries, preferring scene changes and
     # beat-aligned points. Keep only boundaries that create plausible shots.

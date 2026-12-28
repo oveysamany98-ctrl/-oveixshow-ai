@@ -4806,7 +4806,7 @@ async def process_media_task(task):
                 payload.get("output_name", "oveixshow_rough_cut.mp4"),
                 payload.get("width", 1280),
                 payload.get("height", 720),
-                task_id=task_id, lease_token=lease_token, stage="assemble",
+                task_id=task_id, lease_token=lease_token,
             )
         elif task_type == "mux":
             result = await asyncio.to_thread(
@@ -4815,7 +4815,7 @@ async def process_media_task(task):
                 payload["narration_media_id"],
                 payload.get("subtitle_media_id", 0),
                 payload.get("output_name", "oveixshow_narrated.mp4"),
-                task_id=task_id, lease_token=lease_token, stage="mux",
+                task_id=task_id, lease_token=lease_token,
             )
         elif task_type == "render_edit":
             identity_qc = await asyncio.to_thread(

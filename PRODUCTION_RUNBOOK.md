@@ -45,7 +45,7 @@ For a final narrated long-form export, supply a full-timeline narration audio fi
 ### 3. Assemble the long video
 1. Import the scene clips into a phone editor such as CapCut, if available to the owner.
 2. In the ready Telegram clip collection, designate one dedicated 1–30 second clip as **Parisa on-screen intro** or **Parisa voice intro**. Run **تحلیل هوشمند تدوین** to create a saved draft EDL. The plan places the selected Parisa intro first, then the approved OVEIX SHOW logo motion for 8.04 seconds, then main content. The render action remains blocked until the approved logo-motion file is uploaded to private B2 and registered from the **/media** list. Registration verifies its 8.04-second duration and 16:9 aspect ratio.
-3. Add the full-timeline Persian narration and optional SRT/WebVTT subtitles through the narration finishing stage. The narration file must be silent during the Parisa/logo interval. Add music only after its commercial YouTube licence is verified and recorded; background-music mixing is not yet implemented.
+3. Add the full-timeline Persian narration and optional SRT/WebVTT subtitles through the narration finishing stage. The narration file must be silent during the Parisa/logo interval; the worker verifies the opening silence with FFmpeg before muxing and blocks the output if the speech would overlap the intro. Add music only after its commercial YouTube licence is verified and recorded; background-music mixing is not yet implemented.
 4. Use only licensed, original, or otherwise permitted music and footage.
 5. Export MP4, 16:9, preferably 1080p at 30 FPS.
 6. Watch the exported file from beginning to end. Check missing scenes, audio sync, subtitle readability, black frames, and playback.

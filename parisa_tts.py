@@ -128,6 +128,19 @@ def repr1_to_words(repr1:str,source_words:list[str]|None=None):
         # "اویکس" is spoken /oːveɪks/: long o + V + "ay" + k + s.
         if os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override").strip().lower() in {"brand_v_override","human_diacritics"} and source_words and word_index<len(source_words):
             source=re.sub(r"[\u064b-\u065f\u0670]","",source_words[word_index]).strip("،,.;:!?؟")
+            next_source = ""
+            if word_index + 1 < len(source_words):
+                next_source = re.sub(r"[\u064b-\u065f\u0670]", "", source_words[word_index + 1]).strip("،,.;:!?؟")
+            # In this greeting, سلام is a direct address, not an ezafe construct.
+            # The G2P model emitted salam-e; suppress that spurious final /e/.
+            if source == "سلام" and next_source == "بچه‌ها":
+                words.append([("s", 0), ("a", 0), ("l", 0), ("ɑ", 1), ("m", 0)])
+                continue
+            # The colloquial Persian conjunction و is /o/ in connected narration,
+            # not the model's literal /va/ reading of the isolated letter.
+            if source == "و":
+                words.append([("o", 1)])
+                continue
             # Owner-approved lexical pronunciations; keep the brand's /v/ fixed.
             lexicon={
                 "اویکس":[("oː",1),("v",0),("eɪ",0),("k",0),("s",0)],

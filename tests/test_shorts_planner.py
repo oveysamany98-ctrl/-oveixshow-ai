@@ -39,6 +39,21 @@ class DailyShortsPlannerTests(unittest.TestCase):
         plans = build_daily_shorts_plans(self.candidates, [101])
         self.assertTrue(all(p["source_media_id"] == 101 for p in plans))
 
+    def test_preserves_source_clip_indexes_across_two_daily_long_videos(self):
+        plans = build_daily_shorts_plans(self.candidates, [101, 102])
+        self.assertEqual(plans[0]["segments"][0]["clip_index"], 0)
+        self.assertEqual(plans[1]["segments"][0]["clip_index"], 0)
+        cross_video = [
+            {"candidate_id": "from-first", "source_media_id": 101,
+             "start_seconds": 0, "end_seconds": 30, "score": 80},
+            {"candidate_id": "from-second", "source_media_id": 102,
+             "start_seconds": 5, "end_seconds": 35, "score": 95},
+        ]
+        plans = build_daily_shorts_plans(cross_video, [101, 102])
+        self.assertEqual([p["candidate_id"] for p in plans],
+                         ["from-second", "from-first"])
+        self.assertEqual([p["segments"][0]["clip_index"] for p in plans], [1, 0])
+
     def test_rejects_non_finite_timings_scores_and_boolean_source_ids(self):
         candidates = self.candidates + [
             {"candidate_id": "nan", "source_media_id": 101, "start_seconds": float("nan"), "end_seconds": 40, "score": 100},

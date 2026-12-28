@@ -2797,8 +2797,7 @@ async def plan_and_queue_edit(media_ids: list[int], transcript: str = "",
 
 @mcp.tool()
 def list_production_jobs(limit: int = 20, status: str = "") -> dict:
-    """List the media intake queue and current production stage."""
-
+    """List production jobs belonging only to the configured Telegram owner."""
     limit = max(1, min(int(limit), 50))
     allowed = {
         "received", "reviewed", "ready_for_production", "in_production",
@@ -2811,14 +2810,19 @@ def list_production_jobs(limit: int = 20, status: str = "") -> dict:
         ensure_schema_sync()
         with connect_db() as conn:
             with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                if owner is None:
+                    return failure("owner_not_configured", "Telegram owner is not configured.")
                 if status:
                     cur.execute(
                         """SELECT j.id, j.status, j.brief, j.notes, j.created_at, j.updated_at,
                                   m.id AS media_id, m.file_name, m.file_size, m.content_type
                            FROM production_jobs j
                            JOIN media_objects m ON m.id=j.media_object_id
-                           WHERE j.status=%s ORDER BY j.created_at DESC LIMIT %s""",
-                        (status, limit),
+                           WHERE j.status=%s AND m.user_id=%s AND m.chat_id=%s
+                           ORDER BY j.created_at DESC LIMIT %s""",
+                        (status, owner["user_id"], owner["chat_id"], limit),
                     )
                 else:
                     cur.execute(
@@ -2826,8 +2830,9 @@ def list_production_jobs(limit: int = 20, status: str = "") -> dict:
                                   m.id AS media_id, m.file_name, m.file_size, m.content_type
                            FROM production_jobs j
                            JOIN media_objects m ON m.id=j.media_object_id
+                           WHERE m.user_id=%s AND m.chat_id=%s
                            ORDER BY j.created_at DESC LIMIT %s""",
-                        (limit,),
+                        (owner["user_id"], owner["chat_id"], limit),
                     )
                 rows = cur.fetchall()
         return {"success": True, "count": len(rows), "jobs": rows}
@@ -2837,8 +2842,7 @@ def list_production_jobs(limit: int = 20, status: str = "") -> dict:
 
 @mcp.tool()
 def update_production_job(job_id: int, status: str, note: str = "", brief: str = "") -> dict:
-    """Advance one media job through the controlled production lifecycle."""
-
+    """Advance one job through the lifecycle, scoped to the configured Telegram owner."""
     transitions = {
         "received": {"reviewed", "failed"},
         "reviewed": {"ready_for_production", "failed"},
@@ -2857,10 +2861,21 @@ def update_production_job(job_id: int, status: str, note: str = "", brief: str =
         ensure_schema_sync()
         with connect_db() as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT status FROM production_jobs WHERE id=%s FOR UPDATE", (int(job_id),))
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                if owner is None:
+                    return failure("owner_not_configured", "Telegram owner is not configured.")
+                cur.execute(
+                    """SELECT j.status
+                       FROM production_jobs j
+                       JOIN media_objects m ON m.id=j.media_object_id
+                       WHERE j.id=%s AND m.user_id=%s AND m.chat_id=%s
+                       FOR UPDATE OF j""",
+                    (int(job_id), owner["user_id"], owner["chat_id"]),
+                )
                 row = cur.fetchone()
                 if row is None:
-                    return failure("not_found", "Production job was not found.")
+                    return failure("not_found", "Production job was not found for the configured Telegram owner.")
                 previous = row["status"]
                 if status != previous and status not in transitions.get(previous, set()):
                     return failure("invalid_transition", f"Cannot move a job from {previous} to {status}.")
@@ -2882,6 +2897,8 @@ def update_production_job(job_id: int, status: str, note: str = "", brief: str =
         return {"success": True, "job_id": int(job_id), "previous_status": previous, "status": status}
     except Exception as exc:
         return failure("database_error", "Could not update production job.", detail=str(exc)[:200])
+
+
 
 
 media_worker_task = None

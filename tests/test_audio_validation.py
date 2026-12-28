@@ -84,7 +84,7 @@ class OpeningNarrationSilenceTests(unittest.TestCase):
 
     def test_silence_checker_accepts_opening_and_eof_outro(self):
         from audio_validation import narration_has_required_silence_intervals
-        diagnostic = "silence_start: 0.000\\nsilence_end: 12.100\\nsilence_start: 42.000"
+        diagnostic = "silence_start: 0.000\nsilence_end: 12.100\nsilence_start: 42.000"
         self.assertTrue(narration_has_required_silence_intervals(
             diagnostic,
             [{"start_seconds": 0, "end_seconds": 12.04},

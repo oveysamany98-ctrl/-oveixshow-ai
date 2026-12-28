@@ -4695,7 +4695,7 @@ async def telegram_webhook(request: Request):
                 with conn.cursor() as cur:
                     cur.execute(
                         """SELECT c.status, c.parisa_intro_media_id, c.parisa_intro_mode,
-                                  c.parisa_outro_media_id, c.parisa_outro_mode,
+                                  c.parisa_outro_media_id, c.parisa_outro_mode, c.storyboard_script_id,
                                   ARRAY(
                                       SELECT i.media_object_id
                                       FROM telegram_clip_collection_items i

@@ -52,6 +52,7 @@ class BackgroundMusicRightsTests(unittest.TestCase):
     def test_music_mix_without_brand_audio(self):
         graph = build_ducked_music_filter(2, include_brand_audio=False)
         self.assertIn("[voice][ducked]amix=inputs=2", graph)
+        self.assertIn("alimiter=limit=0.95[mixed]", graph)
 
 
 if __name__ == "__main__":

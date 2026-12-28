@@ -12,6 +12,11 @@ LABELS = {
  "warm-higher-pitch":"warm higher pitch",
 }
 
+
+def render_markdown(lines: list[str]) -> str:
+    """Render report lines with real newline separators for a valid Markdown file."""
+    return "\n".join(lines) + "\n"
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--audio-dir",required=True)
@@ -73,6 +78,6 @@ def main():
       "- Duration and RMS spread indicate technical consistency, not emotional or prosodic quality.",
       "- Human listening is still required before locking Parisa's permanent voice profile."]
     Path(a.output).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
-    Path(a.output).with_suffix(".md").write_text("\\n".join(md)+"\\n",encoding="utf-8")
+    Path(a.output).with_suffix(".md").write_text(render_markdown(md),encoding="utf-8")
     print(json.dumps(result,ensure_ascii=False))
 if __name__=="__main__": main()

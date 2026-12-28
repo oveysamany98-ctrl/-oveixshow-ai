@@ -67,5 +67,5 @@ def build_ducked_music_filter(music_input_index: int, *, include_brand_audio: bo
     return (
         "[1:a:0]volume=1.0[voice];" + music
         + "[voice][ducked]amix=inputs=2:duration=first:"
-          "dropout_transition=0[mixed]"
+          "dropout_transition=0,alimiter=limit=0.95[mixed]"
     )

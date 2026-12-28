@@ -183,7 +183,7 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
     source_paths must use the same order as the clips passed to the validator.
     A single purpose="brand_intro" segment may use the separately supplied,
     verified brand_intro_path; it is never treated as a user clip.
-    This function never downloads media. It retains audio only for explicitly\n    marked Parisa-intro and brand-intro segments; all other footage is silent.
+    This function never downloads media. It retains original audio for Parisa\n    intros, the approved brand intro, and short highlights. Ordinary long-form\n    footage remains silent so the later narration mix does not duplicate source audio.
     """
     segments = edit_plan.get("segments") if isinstance(edit_plan, dict) else None
     if (not source_paths or not isinstance(clip_durations_seconds, list)
@@ -293,5 +293,5 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
         "source_clip_count": len({int(item["clip_index"]) for item in segments if item.get("purpose") != "brand_intro"}),
         "duration_seconds": round(total_duration, 3),
         "resolution": "1280x720" if aspect == "16:9" else "720x1280",
-        "frame_rate": 30, "audio": "parisa_intro_and_brand_intro_only",
+        "frame_rate": 30,\n        "audio": "short_source_audio_plus_parisa_brand_intro; main_content_silent_for_narration",
     }

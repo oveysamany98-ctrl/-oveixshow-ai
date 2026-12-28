@@ -133,7 +133,7 @@ class TelegramWorkerIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIsNotNone(db.task)
             self.assertEqual(db.collection["rough_cut_task_id"], db.task_id)
-            self.assertIn("وارد صف", sent[-1][1])
+            self.assertIn("در صف ثبت شد", sent[-1][1])
 
             with patch.object(worker.server, "ensure_schema_sync"), \
                  patch.object(worker.server, "recover_stale_media_tasks_sync", return_value=0), \

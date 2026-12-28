@@ -64,7 +64,7 @@ When real YouTube Analytics data is available:
 
 For every video deliver:
 
-1. Five title options.
+1. Three title options.
 2. Recommended title.
 3. Thumbnail concept and generation prompt.
 4. Description.

@@ -44,7 +44,7 @@ Responsibilities:
 
 2. Daily Production Limits
 
-Follow the Updated Daily Production Policy at the end of this file. It overrides every older limit: produce 2–3 long videos and exactly 2 Shorts per day. Each Short must be extracted from a different approved long video. Never exceed these limits.
+Follow the Updated Daily Production Policy at the end of this file. It overrides every older limit: produce exactly 2 long videos and exactly 2 Shorts per day. Both Shorts may come from the same approved long-form video or from different same-day approved videos. Never exceed these limits.
 
 3. Workflow
 
@@ -155,7 +155,7 @@ This policy overrides any conflicting daily production limits in older instructi
 
 ### Manager Responsibilities
 
-1. Assign research for 2–3 long-form topics.
+1. Assign research for exactly 2 long-form topics.
 2. Review and approve scripts before production.
 3. Coordinate video production and SEO tasks.
 4. Select the best two long-form videos as Short sources.

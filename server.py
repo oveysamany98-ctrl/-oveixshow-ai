@@ -2091,6 +2091,7 @@ def mux_narration_and_subtitles(
     narration_media_id: int,
     subtitle_media_id: int = 0,
     output_name: str = "oveixshow_narrated.mp4",
+    required_silence_seconds: float = 0.0,
 ) -> dict:
     """Mix full-timeline narration with preserved Parisa-intro/logo audio and optional SRT.
 
@@ -2201,6 +2202,30 @@ def mux_narration_and_subtitles(
                     video_duration_seconds=round(video_duration, 2),
                     narration_duration_seconds=round(audio_duration, 2),
                 )
+            try:
+                required_silence = float(required_silence_seconds or 0)
+                if not 0 <= required_silence <= 60:
+                    raise ValueError("required_silence_seconds must be between 0 and 60.")
+            except (TypeError, ValueError) as exc:
+                return failure("invalid_opening_silence", str(exc)[:300])
+            if required_silence > 0:
+                silence_probe = subprocess.run(
+                    [
+                        ffmpeg, "-hide_banner", "-i", str(audio_path),
+                        "-af", f"silencedetect=noise=-35dB:d={max(0.20, required_silence - 0.10):.3f}",
+                        "-f", "null", "-",
+                    ],
+                    capture_output=True, text=True, timeout=120, check=False,
+                )
+                from audio_validation import narration_has_required_opening_silence
+                if not narration_has_required_opening_silence(
+                    silence_probe.stderr or "", required_silence
+                ):
+                    return failure(
+                        "narration_intro_not_silent",
+                        f"The narration must be silent for the first {required_silence:.2f} seconds (Parisa introduction plus logo motion) to avoid duplicate speech.",
+                        required_silence_seconds=round(required_silence, 3),
+                    )
             command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path), "-i", str(audio_path)]
             if subtitle_path:
                 command.extend(["-i", str(subtitle_path)])
@@ -2388,6 +2413,13 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
             validate_edit_plan_structure(edit_plan, len(ids))
         except EditRenderError as exc:
             return failure("invalid_edit_plan", str(exc)[:400])
+        required_silence_seconds = 0.0
+        if narration_id:
+            try:
+                from audio_validation import required_opening_silence_seconds
+                required_silence_seconds = required_opening_silence_seconds(edit_plan)
+            except ValueError as exc:
+                return failure("invalid_opening_audio_timing", str(exc)[:400])
         safe_name = Path(str(output_name or "oveixshow_edited.mp4")).name[:100]
         if not safe_name.lower().endswith(".mp4"):
             safe_name += ".mp4"
@@ -2444,6 +2476,7 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
                 "media_ids": ids, "edit_plan": edit_plan, "output_name": safe_name,
                 "narration_media_id": narration_id, "subtitle_media_id": subtitle_id,
                 "brand_motion_media_id": brand_motion_media_id,
+                "required_silence_seconds": required_silence_seconds,
             },
             owner["user_id"], owner["chat_id"],
         )
@@ -3307,7 +3340,7 @@ async def process_media_task(task):
                 final_name = Path(requested_name).stem[:88] + "_final.mp4"
                 muxed = await asyncio.to_thread(
                     mux_narration_and_subtitles, intermediate_id, narration_id, subtitle_id,
-                    final_name,
+                    final_name, payload.get("required_silence_seconds", 0),
                 )
                 if muxed.get("success"):
                     result = {

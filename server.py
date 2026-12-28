@@ -3526,6 +3526,21 @@ async def process_media_task(task):
                     f"پردازش درخواست #{task_id} کامل نشد، اما خروجی‌های آماده حفظ شدند.\n{error[:600]}",
                     reply_markup=partial_markup if partial_markup["inline_keyboard"] else None,
                 )
+            elif isinstance(result, dict) and result.get("intermediate_output_media_id"):
+                # The expensive EDL render is already persisted. Retrying the
+                # entire task would create another intermediate file; expose
+                # the existing render and let the owner retry mux separately.
+                recovery_id = int(result["intermediate_output_media_id"])
+                await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
+                await notify_media_task(
+                    task["chat_id"],
+                    f"ترکیب نریشن/زیرنویس درخواست #{task_id} ناموفق شد؛ نسخه تدوین‌شده حفظ شده است.\\n"
+                    "می‌توانی آن را دریافت کنی و بعداً فقط مرحله صداگذاری را دوباره انجام بدهی.",
+                    reply_markup={"inline_keyboard": [[{
+                        "text": "⬇️ دریافت نسخه تدوین‌شده",
+                        "callback_data": f"media_download:{recovery_id}",
+                    }]]},
+                )
             elif int(task["attempts"]) < int(task["max_attempts"]):
                 await asyncio.to_thread(finish_media_task_sync, task_id, "queued", result, error)
                 await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد؛ یک بار دیگر در صف قرار گرفت.")

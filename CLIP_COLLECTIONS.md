@@ -27,7 +27,7 @@ The private Telegram bot now has a button-first clip collection flow.
 
 - Smart analysis is available from the ready collection keyboard and persists a draft EDL.
 - The user can explicitly designate a dedicated Parisa on-screen or voice-intro clip. The planner then places the approved 8.04-second logo-motion segment immediately after it; no logo segment is created without that explicit intro selection.
-- The render action is blocked until the approved logo-motion file is available in private B2 and configured for the worker.
+- The render action is blocked until the owner uploads and registers the approved logo-motion file from the Telegram media library. Registration verifies duration and aspect ratio and stores an owner-scoped asset reference; no Render secret or environment variable is required.
 - It uses FFmpeg scene/silence signals and timing-based dialogue protection; it does not understand narrative meaning or choose semantic highlights.
 - The draft intentionally does not insert Parisa's intro or the logo-motion segment. Those must be explicitly represented and validated before a long-form render; the approved logo-motion asset also still needs its private B2 setup.
 - The rough-cut action remains a simple concatenation fallback, not a finished publishable edit.

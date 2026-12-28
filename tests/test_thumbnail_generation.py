@@ -27,6 +27,8 @@ class ThumbnailGenerationWorkflowTests(unittest.TestCase):
         self.assertIn('purpose="thumbnail_image"', source)
         self.assertIn("call_gemini(", source)
         self.assertIn("compose_persian_thumbnail", source)
+        self.assertIn("ensure_persian_font_ready", source)
+        self.assertLess(source.index("ensure_persian_font_ready"), source.index("call_gemini("))
         self.assertIn("recommended_title", source)
         self.assertIn("ThumbnailCompositionError", source)
         self.assertIn("storage.head_bucket", source)

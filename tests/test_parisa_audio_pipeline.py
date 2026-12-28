@@ -25,6 +25,21 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("narration_media_id", source)
         self.assertIn("subtitle_media_id", source)
 
+    def test_edl_queue_computes_required_parisa_logo_silence_window(self):
+        source = ast.get_source_segment(SERVER, function_node("queue_edit_render"))
+        self.assertIn("required_opening_silence_seconds", source)
+        self.assertIn('"required_silence_seconds": required_silence_seconds', source)
+
+    def test_worker_passes_required_silence_window_into_mux(self):
+        source = ast.get_source_segment(SERVER, function_node("process_media_task"))
+        self.assertIn('payload.get("required_silence_seconds", 0)', source)
+
+    def test_mux_runs_silencedetect_and_rejects_duplicate_intro_narration(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("silencedetect=noise=-35dB", source)
+        self.assertIn("narration_intro_not_silent", source)
+        self.assertIn("narration_has_required_opening_silence", source)
+
     def test_worker_runs_mux_after_edl_when_narration_is_supplied(self):
         source = ast.get_source_segment(SERVER, function_node("process_media_task"))
         self.assertIn('payload.get("narration_media_id")', source)

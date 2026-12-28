@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import subprocess
+import numpy as np
 from pathlib import Path
 
 import soundfile as sf
@@ -14,6 +17,7 @@ from parisa_tts import generate_parisa_narration
 from parisa_video_pipeline import compose_parisa_narration
 from parisa_subtitles import build_parisa_srt
 from subtitle_timing import parse_subtitle_timestamps
+from subtitle_burnin import build_persian_subtitle_filter, find_persian_font_dir
 
 
 def run(command: list[str], *, timeout: int = 180) -> subprocess.CompletedProcess:
@@ -44,7 +48,13 @@ This visual prompt must never be spoken.
     spoken = extract_spoken_persian_script(package)
     intro_text, main_text = split_spoken_persian_script(spoken)
     model_dir = os.environ["PARISA_TTS_MODEL_DIR"]
-    ffmpeg = __import__("imageio_ffmpeg").get_ffmpeg_exe()
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("System FFmpeg with libass is required for Persian subtitle burn-in.")
+    filter_probe = run([ffmpeg, "-hide_banner", "-filters"])
+    if not re.search(r"\\bsubtitles\\s+V->V", filter_probe.stdout + filter_probe.stderr):
+        raise RuntimeError("FFmpeg subtitles/libass filter is unavailable.")
+    font_dir = find_persian_font_dir()
     root = Path(os.environ.get("PARISA_E2E_OUTPUT_DIR", os.environ.get("RUNNER_TEMP", "/tmp"))) / "parisa-video-e2e"
     root.mkdir(parents=True, exist_ok=True)
     intro_wav, main_wav, composite_wav = root / "intro.wav", root / "main.wav", root / "composite.wav"
@@ -83,6 +93,7 @@ This visual prompt must never be spoken.
         raise RuntimeError("A Persian subtitle cue overlaps the silent logo-motion interval.")
     output = root / "parisa-video-e2e.mp4"
     video_duration = audio_duration + 0.5
+    caption_filter = build_persian_subtitle_filter(captions, font_dir, 640, 360)
     run([
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
         "-f", "lavfi", "-i", f"color=c=0x202040:s=640x360:r=30:d={video_duration:.3f}",
@@ -93,6 +104,7 @@ This visual prompt must never be spoken.
         "-filter_complex",
         "[1:a]volume=1.0[voice];[2:a]volume=0.35[brand];"
         "[voice][brand]amix=inputs=2:duration=first:dropout_transition=0[a]",
+        "-vf", caption_filter,
         "-map", "0:v:0", "-map", "[a]", "-map", "3:s:0",
         "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-c:s", "mov_text",
@@ -106,6 +118,23 @@ This visual prompt must never be spoken.
         raise RuntimeError("Final MP4 does not contain a selectable mov_text subtitle track.")
     if output.stat().st_size < 20_000:
         raise RuntimeError("Final MP4 is unexpectedly small.")
+    # Prove the first Persian cue was rendered into video pixels, not merely
+    # attached as a selectable text stream.
+    frame = subprocess.run(
+        [ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", "0.7", "-i", str(output),
+         "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        capture_output=True, timeout=30, check=False,
+    )
+    if frame.returncode != 0:
+        raise RuntimeError("Could not decode a frame to verify burned-in Persian captions.")
+    pixels = np.frombuffer(frame.stdout, dtype=np.uint8)
+    if pixels.size != 640 * 360 * 3:
+        raise RuntimeError("Burn-in verification frame has an unexpected size.")
+    pixels = pixels.reshape(360, 640, 3).astype(np.int16)
+    background = np.array([32, 32, 64], dtype=np.int16)
+    changed_pixels = int(np.count_nonzero(np.any(np.abs(pixels - background) > 12, axis=2)))
+    if changed_pixels < 300:
+        raise RuntimeError("Persian captions were not visibly burned into the video frame.")
     print(json.dumps({
         "success": True,
         "pipeline": "script-extract -> tiny-ava-v2 Parisa intro/main -> exact logo silence -> FFmpeg MP4 mux",
@@ -129,6 +158,9 @@ This visual prompt must never be spoken.
         "subtitle_first_cue": subtitle_cues[0],
         "subtitle_last_cue": subtitle_cues[-1],
         "subtitle_logo_interval_clear": True,
+        "subtitle_burned_into_video": True,
+        "caption_frame_changed_pixels": changed_pixels,
+        "subtitle_font": "Noto Sans Arabic",
     }, ensure_ascii=False))
 
 

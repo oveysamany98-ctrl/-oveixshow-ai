@@ -254,7 +254,24 @@ failure loop. A task with a persisted EDL intermediate output or one or more ind
 checkpointed Shorts is marked failed for manual recovery instead of being
 rendered again. Each Shorts file registration and its task checkpoint share a
 single Neon transaction, so a crash cannot leave a registered Short invisible
-to stale-task recovery. A stale worker may
+to stale-task recovery.
+
+Assemble and mux use a task/lease-scoped B2 object key and one Neon transaction
+to register the output media row, its production job, and the task result
+checkpoint. If a worker dies after that transaction but before marking the task
+completed, stale recovery requeues the task; the next claim returns the saved
+checkpoint and the worker completes without rerendering or creating another
+media row/job. Each lease uses a distinct object key so a stale worker cannot
+overwrite the replacement worker's B2 object. A crash after B2 upload but before
+the Neon transaction can leave an unreferenced attempt-specific object; it is
+not exposed as media and is eligible for the existing age-gated orphan scan.
+This is a cross-system recovery strategy, not a distributed exactly-once
+transaction between B2 and Neon.
+
+The `PostgreSQL Worker Recovery Integration` workflow starts an isolated
+PostgreSQL 16 service and tests both assemble and mux checkpoint recovery by
+running the actual queue claim, stale recovery, and `process_media_task` path.
+It does not contact the production database, B2, Telegram, or enable a worker. A stale worker may
 finish CPU work after losing its lease, but its database checkpoint and final
 task write are rejected. Any storage object created before the fenced database
 checkpoint can remain unreferenced and is handled by the separate B2 orphan

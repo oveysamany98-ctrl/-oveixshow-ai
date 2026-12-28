@@ -55,3 +55,17 @@ Optional environment:
 - CPU speed figures published upstream are author-reported, not measurements from our worker.
 - This PR does not add Telegram queue integration, B2 registration, or automated MUX orchestration.
 - Do not merge or enable in Production until model smoke testing, pronunciation review, and persistent-worker asset provisioning are complete.
+
+
+## Approved Draft default profile — 2026-12-28
+
+The owner explicitly finalized `brand_v_override` as the default Parisa TTS configuration for this Draft implementation. Unless overridden by environment variables, narration now uses:
+
+- Normalization: `brand_v_override`
+- tiny-ava v2 voice ID: `0` (Parisa)
+- Speed: `0.96`
+- Pitch shift: `0.02`
+- Pitch range: `1.12`
+- Output: 24 kHz mono PCM-16 WAV
+
+This is the approved project default, not a claim of independently measured MOS or guaranteed subjective naturalness. These defaults do not enable production processing; persistent model-asset provisioning, end-to-end queue integration and a separate production release authorization remain required.

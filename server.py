@@ -3964,10 +3964,21 @@ def generate_and_register_parisa_narration(
                 logo_duration_seconds=BRAND_INTRO_DURATION_SECONDS,
                 sample_rate=SAMPLE_RATE,
             )
+            from parisa_subtitles import build_parisa_srt
+            subtitle_text = build_parisa_srt(
+                intro_meta["caption_chunks"], main_meta["caption_chunks"],
+                intro_duration, BRAND_INTRO_DURATION_SECONDS,
+                composite_meta["duration_seconds"],
+            )
+            subtitle_path = work / "captions.srt"
+            subtitle_path.write_text(subtitle_text, encoding="utf-8")
             storage, bucket = b2_storage_client()
             object_key = "outputs/" + uuid.uuid4().hex + ".wav"
+            subtitle_object_key = "outputs/" + uuid.uuid4().hex + ".srt"
             storage.upload_file(str(wav_path), bucket, object_key, ExtraArgs={"ContentType": "audio/wav"})
+            storage.upload_file(str(subtitle_path), bucket, subtitle_object_key, ExtraArgs={"ContentType": "application/x-subrip"})
             file_size = wav_path.stat().st_size
+            subtitle_file_size = subtitle_path.stat().st_size
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -3984,9 +3995,30 @@ def generate_and_register_parisa_narration(
                      "tiny-ava v2 / Parisa speaker 0; approved brand_v_override profile; intro padded to EDL duration; exact 8.04-second silence reserved for logo motion. Attribution: Powered by tiny-ava (Mehdi Allahyari / OncillaAI) — https://huggingface.co/mehdi-hf/tiny-ava."),
                 )
                 job = cur.fetchone()
+                cur.execute(
+                    """INSERT INTO media_objects
+                       (user_id, chat_id, object_key, file_name, file_size, content_type)
+                       VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+                    (int(user_id), int(chat_id), subtitle_object_key,
+                     Path(safe_name).stem + ".srt", subtitle_file_size, "application/x-subrip"),
+                )
+                subtitle_row = cur.fetchone()
+                cur.execute(
+                    """INSERT INTO production_jobs (media_object_id, brief, notes)
+                       VALUES (%s,%s,%s) RETURNING id""",
+                    (subtitle_row["id"], "Automatic Persian Parisa subtitles (SRT)",
+                     "Sentence-level captions timed from the exact tiny-ava synthesized audio chunk durations; intro and main narration included; 8.04-second logo interval intentionally has no speech captions."),
+                )
+                subtitle_job = cur.fetchone()
         return {
             "success": True, "narration_media_id": int(audio_row["id"]),
             "production_job_id": int(job["id"]), "file_name": safe_name,
+            "subtitle_media_id": int(subtitle_row["id"]),
+            "subtitle_production_job_id": int(subtitle_job["id"]),
+            "subtitle_file_name": Path(safe_name).stem + ".srt",
+            "subtitle_file_size": subtitle_file_size,
+            "subtitle_cues": subtitle_text.count("-->"),
+            "subtitle_timing": "tiny-ava exact sentence-chunk durations",
             "file_size": file_size, "duration_seconds": composite_meta["duration_seconds"],
             "intro_duration_seconds": round(intro_duration, 3),
             "logo_silence_seconds": composite_meta["logo_silence_seconds"],
@@ -4056,6 +4088,10 @@ async def process_media_task(task):
                 )
                 if narration_meta.get("success"):
                     narration_id = int(narration_meta["narration_media_id"])
+                    # User-supplied subtitles remain authoritative; otherwise use
+                    # the Persian SRT generated from the exact TTS chunk timings.
+                    if not subtitle_id:
+                        subtitle_id = int(narration_meta["subtitle_media_id"])
                 else:
                     result = {
                         "success": False,

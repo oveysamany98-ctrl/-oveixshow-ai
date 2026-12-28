@@ -2751,6 +2751,7 @@ def analyze_edit_sources(
     subtitle_cues_by_clip: list[list[dict]] | None = None,
     subtitle_text_by_clip: list[str] | None = None,
     subtitle_media_ids_by_clip: list[int | None] | None = None,
+    storyboard_text: str | None = None,
     target_aspect_ratio: str = "16:9",
 ) -> dict:
     """Analyze clips and return a ready-to-review EDL; no paid AI calls."""
@@ -2777,6 +2778,16 @@ def analyze_edit_sources(
         if target_aspect_ratio not in {"16:9", "9:16"}:
             return failure("invalid_aspect_ratio", "Target aspect ratio must be 16:9 or 9:16.")
         bpm = float(music_bpm) if music_bpm else None
+        storyboard_timeline = None
+        storyboard_alignment = None
+        if storyboard_text is not None:
+            if not isinstance(storyboard_text, str) or len(storyboard_text) > 120000:
+                return failure("invalid_storyboard_text", "Storyboard text must be a string no longer than 120000 characters.")
+            try:
+                from storyboard_timeline import parse_storyboard_timeline
+                storyboard_timeline = parse_storyboard_timeline(storyboard_text)
+            except ValueError as exc:
+                return failure("invalid_storyboard_timeline", "Storyboard headings or timecodes are invalid.", detail=str(exc)[:300])
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -2786,6 +2797,36 @@ def analyze_edit_sources(
         if any(value not in rows for value in ids):
             return failure("media_not_found", "One or more source clips were not found.")
         ordered = [rows[value] for value in ids]
+        if storyboard_timeline is not None:
+            from storyboard_timeline import align_storyboard_clips
+            storyboard_alignment = align_storyboard_clips(
+                storyboard_timeline,
+                [
+                    {"media_id": int(row["id"]), "file_name": str(row["file_name"] or "")}
+                    for row in ordered
+                ],
+            )
+            if storyboard_alignment["auto_ordered"]:
+                original_indices = {media_id: index for index, media_id in enumerate(ids)}
+                ids = list(storyboard_alignment["ordered_media_ids"])
+                ordered = [rows[value] for value in ids]
+                for field_name in (
+                    "protected_intervals_by_clip",
+                    "subtitle_cues_by_clip",
+                    "subtitle_text_by_clip",
+                    "subtitle_media_ids_by_clip",
+                ):
+                    values = locals().get(field_name)
+                    if values is not None:
+                        reordered_values = [values[original_indices[media_id]] for media_id in ids]
+                        if field_name == "protected_intervals_by_clip":
+                            protected_intervals_by_clip = reordered_values
+                        elif field_name == "subtitle_cues_by_clip":
+                            subtitle_cues_by_clip = reordered_values
+                        elif field_name == "subtitle_text_by_clip":
+                            subtitle_text_by_clip = reordered_values
+                        elif field_name == "subtitle_media_ids_by_clip":
+                            subtitle_media_ids_by_clip = reordered_values
         if any(int(row["user_id"]) != int(owner["user_id"])
                or int(row["chat_id"]) != int(owner["chat_id"])
                or not str(row["content_type"] or "").startswith("video/")
@@ -2945,6 +2986,16 @@ def analyze_edit_sources(
             "subtitle_sidecars_used": sum(
                 1 for value in (subtitle_media_ids_by_clip or []) if value is not None
             ),
+            "storyboard_alignment": storyboard_alignment,
+            "storyboard_timeline": (
+                {
+                    "scene_count": storyboard_timeline["scene_count"],
+                    "timeline_start_seconds": storyboard_timeline["timeline_start_seconds"],
+                    "timeline_end_seconds": storyboard_timeline["timeline_end_seconds"],
+                    "warnings": storyboard_timeline["warnings"],
+                    "duplicate_scene_pairs": storyboard_timeline["duplicate_scene_pairs"],
+                } if storyboard_timeline is not None else None
+            ),
             "pace_profile": pace,
             "music_bpm": bpm,
             "paid_ai_used": False,
@@ -2957,7 +3008,13 @@ def analyze_edit_sources(
                 "contains_parisa_intro": False,
                 "contains_brand_intro": False,
             },
-            "note": "The returned EDL is a draft built from FFmpeg scene/silence signals and optional subtitle timing. It does not understand story meaning. Review continuity and add the required Parisa intro before adding the approved logo motion to a long-form edit.",
+            "note": (
+                "The returned EDL uses FFmpeg scene/silence signals and optional subtitle timing. "
+                "When every source filename exactly matches a storyboard scene ID, sources are reordered "
+                "by storyboard timecodes; otherwise no automatic reordering is applied. "
+                "Redundancy warnings are lexical heuristics, not semantic understanding. "
+                "Review continuity and add the required Parisa intro before the approved logo motion."
+            ),
         }
     except Exception as exc:
         return failure("smart_analysis_error", "Could not analyze the selected clips.", detail=str(exc)[:300])

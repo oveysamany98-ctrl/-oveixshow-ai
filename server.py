@@ -2765,6 +2765,8 @@ def analyze_edit_sources(
         ):
             return failure("invalid_media_ids", "Provide 1 to 20 valid video media IDs.")
         ids = [int(value) for value in media_ids]
+        if len(set(ids)) != len(ids):
+            return failure("duplicate_media_ids", "Each source video must appear only once in the analysis request.")
         ensure_schema_sync()
         with connect_db() as conn:
             with conn.cursor() as cur:

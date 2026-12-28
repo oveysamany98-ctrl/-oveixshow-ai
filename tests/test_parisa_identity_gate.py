@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from parisa_identity_gate import visible_parisa_media_ids
 
@@ -37,6 +38,17 @@ class ParisaIdentityGateTests(unittest.TestCase):
     def test_missing_segments_fails_closed(self):
         with self.assertRaises(ValueError):
             visible_parisa_media_ids([10], {})
+
+    def test_render_worker_runs_fail_closed_gate_before_visible_parisa_render(self):
+        server = (Path(__file__).resolve().parents[1] / "server.py").read_text(encoding="utf-8")
+        render_branch = server[server.index('elif task_type == "render_edit":'):]
+        self.assertLess(
+            render_branch.index("validate_parisa_identity_for_edit"),
+            render_branch.index("render_edit_video_from_media"),
+        )
+        self.assertIn("parisa_reference_not_registered", server)
+        self.assertIn("parisa_identity_qc_blocked", server)
+        self.assertIn("parisa_identity_provider", server)
 
 
 if __name__ == "__main__":

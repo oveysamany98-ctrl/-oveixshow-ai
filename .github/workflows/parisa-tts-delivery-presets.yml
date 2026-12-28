@@ -1,6 +1,14 @@
 name: Parisa tiny-ava v2 Delivery Presets
 
 on:
+  push:
+    branches:
+      - feature/parisa-persian-tts
+    paths:
+      - "parisa_tts.py"
+      - "tiny-ava-v2.json"
+      - "requirements-tts.txt"
+      - ".github/workflows/parisa-tts-delivery-presets.yml"
   pull_request:
     paths:
       - "parisa_tts.py"

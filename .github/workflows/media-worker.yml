@@ -69,11 +69,48 @@ jobs:
             requirements.txt
             requirements-face-qc.txt
 
+      - name: Restore pinned Parisa TTS model assets
+        if: steps.secrets-check.outputs.ready == 'true'
+        id: parisa-model-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/parisa-tts-assets
+          key: parisa-tiny-ava-v2-${{ runner.os }}-ee49d4f51882cd7a-4552ee4941dd67ff-29d7ef2f6c8ca944
+
+      - name: Download and checksum-verify Parisa TTS assets
+        if: steps.secrets-check.outputs.ready == 'true' && steps.parisa-model-cache.outputs.cache-hit != 'true'
+        env:
+          PARISA_TTS_MODEL_DIR: ${{ github.workspace }}/.cache/parisa-tts-assets
+          MODEL_URL: https://huggingface.co/mehdi-hf/tiny-ava/resolve/main/onnx/tiny-ava-v2.onnx
+          G2P_ENCODER_URL: https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets/g2p/g2p_encoder.onnx
+          G2P_DECODER_URL: https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets/g2p/g2p_decoder.onnx
+        run: |
+          set -euo pipefail
+          mkdir -p "$PARISA_TTS_MODEL_DIR"
+          curl --fail --location --retry 3 --retry-delay 2 "$MODEL_URL" -o "$PARISA_TTS_MODEL_DIR/tiny-ava-v2.onnx"
+          curl --fail --location --retry 3 --retry-delay 2 "$G2P_ENCODER_URL" -o "$PARISA_TTS_MODEL_DIR/g2p_encoder.onnx"
+          curl --fail --location --retry 3 --retry-delay 2 "$G2P_DECODER_URL" -o "$PARISA_TTS_MODEL_DIR/g2p_decoder.onnx"
+          python - <<'PY'
+          import hashlib, os, pathlib
+          root = pathlib.Path(os.environ["PARISA_TTS_MODEL_DIR"])
+          expected = {
+              "tiny-ava-v2.onnx": ("sha256", "ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2"),
+              "g2p_encoder.onnx": ("git-sha1", "4552ee4941dd67ff3e4adb26e5c47787cd947b21"),
+              "g2p_decoder.onnx": ("git-sha1", "29d7ef2f6c8ca944d9ad655625e1d194a3b757a2"),
+          }
+          for name, (kind, digest) in expected.items():
+              raw = (root / name).read_bytes()
+              actual = hashlib.sha256(raw).hexdigest() if kind == "sha256" else hashlib.sha1(b"blob " + str(len(raw)).encode() + bytes([0]) + raw).hexdigest()
+              if actual != digest:
+                  raise SystemExit(f"Checksum mismatch for {name}: {actual}")
+              print(f"Verified {name}: {len(raw):,} bytes")
+          PY
+
       - name: Install worker dependencies
         if: steps.secrets-check.outputs.ready == 'true'
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt -r requirements-face-qc.txt
+          python -m pip install -r requirements.txt -r requirements-face-qc.txt -r requirements-tts.txt
 
       - name: Process at most one queued task
         if: steps.secrets-check.outputs.ready == 'true'
@@ -87,4 +124,10 @@ jobs:
           MEDIA_WORKER_POLL_SECONDS: "3"
           MEDIA_WORKER_RECOVERY_SECONDS: "60"
           LOG_LEVEL: INFO
+          PARISA_TTS_MODEL_DIR: ${{ github.workspace }}/.cache/parisa-tts-assets
+          PARISA_TTS_NORMALIZATION: brand_v_override
+          PARISA_TTS_SPEED: "0.96"
+          PARISA_TTS_PITCH_SHIFT: "0.02"
+          PARISA_TTS_PITCH_RANGE: "1.12"
+          PARISA_TTS_THREADS: "2"
         run: python -u worker.py --once

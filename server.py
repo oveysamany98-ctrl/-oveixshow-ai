@@ -2132,7 +2132,24 @@ def mux_narration_and_subtitles(
             command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path), "-i", str(audio_path)]
             if subtitle_path:
                 command.extend(["-i", str(subtitle_path)])
-            command.extend(["-map", "0:v:0", "-map", "1:a:0"])
+            command.extend(["-map", "0:v:0"])
+            video_probe = subprocess.run(
+                [ffmpeg, "-hide_banner", "-i", str(video_path)],
+                capture_output=True, text=True, timeout=60, check=False,
+            )
+            video_has_audio = bool(re.search(r"Stream #\\d+:\\d+.*Audio:", video_probe.stderr or ""))
+            if video_has_audio:
+                # Keep the rendered logo-motion audio under Parisa's narration.
+                # Ordinary footage carries normalized silence, so this mix is
+                # safe across the complete long-form timeline.
+                command.extend([
+                    "-filter_complex",
+                    "[0:a:0]volume=0.35[brand];[1:a:0]volume=1.0[voice];"
+                    "[brand][voice]amix=inputs=2:duration=first:dropout_transition=0[mixed]",
+                    "-map", "[mixed]",
+                ])
+            else:
+                command.extend(["-map", "1:a:0"])
             if subtitle_path:
                 command.extend(["-map", "2:0"])
             command.extend([

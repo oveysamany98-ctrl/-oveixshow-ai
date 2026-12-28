@@ -119,6 +119,15 @@ class EditRendererCommandTests(unittest.TestCase):
         self.assertIn("48000", cmd)
         self.assertNotIn("anullsrc=channel_layout=stereo:sample_rate=48000", cmd)
 
+    def test_short_highlight_preserves_original_audio(self):
+        cmd = build_segment_command(
+            "ffmpeg", "highlight.mp4", "short.mp4", 12, 32, "9:16",
+            preserve_audio=True,
+        )
+        self.assertIn("0:a:0", cmd)
+        self.assertNotIn("anullsrc=channel_layout=stereo:sample_rate=48000", cmd)
+        self.assertIn("720:1280", " ".join(cmd))
+
     def test_rejects_invalid_timing_and_ratio(self):
         with self.assertRaises(EditRenderError):
             build_segment_command("ffmpeg", "in.mp4", "out.mp4", 4, 4, "16:9")

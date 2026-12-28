@@ -1,5 +1,8 @@
 import tempfile
 import unittest
+import subprocess
+
+import imageio_ffmpeg
 from pathlib import Path
 from unittest.mock import patch
 from edit_renderer import (
@@ -127,6 +130,29 @@ class EditRendererCommandTests(unittest.TestCase):
         self.assertIn("0:a:0", cmd)
         self.assertNotIn("anullsrc=channel_layout=stereo:sample_rate=48000", cmd)
         self.assertIn("720:1280", " ".join(cmd))
+
+    def test_short_highlight_render_retains_real_source_audio(self):
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "source_with_audio.mp4"
+            plan = {"target_aspect_ratio": "9:16", "segments": [{
+                "clip_index": 0, "start_seconds": 0.5, "end_seconds": 2.5,
+                "purpose": "short_highlight",
+            }]}
+            generated = subprocess.run([
+                ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                "-t", "4", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-shortest", str(source),
+            ], capture_output=True, text=True, timeout=90, check=False)
+            self.assertEqual(generated.returncode, 0, generated.stderr[-1000:])
+            result = render_edit_plan(ffmpeg, [str(source)], [4.0], plan, work)
+            inspected = subprocess.run([
+                ffmpeg, "-hide_banner", "-i", result["output_path"], "-f", "null", "-",
+            ], capture_output=True, text=True, timeout=90, check=False)
+            self.assertIn("Audio: aac", inspected.stderr or "")
+            self.assertEqual(result["resolution"], "720x1280")
 
     def test_rejects_invalid_timing_and_ratio(self):
         with self.assertRaises(EditRenderError):

@@ -78,6 +78,32 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
         raise EditRenderError("Only one approved brand-intro segment is allowed.")
     if brand_positions and (aspect != "16:9" or brand_positions[0] == 0):
         raise EditRenderError("The brand intro is allowed only in landscape long-form edits, after the host intro.")
+
+    # Validate every segment before invoking FFmpeg, so invalid plans fail
+    # without partially rendering earlier segments.
+    for index, segment in enumerate(segments):
+        if not isinstance(segment, dict):
+            raise EditRenderError(f"Segment {index + 1} must be an object.")
+        purpose = segment.get("purpose")
+        start = float(segment.get("start_seconds", -1))
+        end = float(segment.get("end_seconds", 0))
+        if purpose == "brand_intro":
+            if brand_intro_path is None:
+                raise EditRenderError("The approved brand logo-motion asset is not configured.")
+            if start != 0 or abs(end - 8.04) > 0.10:
+                raise EditRenderError("The brand intro must use the approved 8.04-second duration.")
+            source = Path(brand_intro_path)
+            duration = 8.04
+        else:
+            clip_index = segment.get("clip_index")
+            if not isinstance(clip_index, int) or isinstance(clip_index, bool) or not 0 <= clip_index < len(source_paths):
+                raise EditRenderError(f"Segment {index + 1} references an unknown source clip.")
+            duration = float(clip_durations_seconds[clip_index])
+            source = Path(source_paths[clip_index])
+        if duration <= 0 or start < 0 or end <= start or end - start > 1800 or end > duration + 0.05:
+            raise EditRenderError(f"Segment {index + 1} has invalid or out-of-range timing.")
+        if not source.is_file() or source.stat().st_size == 0:
+            raise EditRenderError(f"Source for segment {index + 1} is missing or empty.")
     work = Path(workdir)
     work.mkdir(parents=True, exist_ok=True)
     rendered, total_duration = [], 0.0
@@ -123,6 +149,7 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
     return {
         "success": True, "output_path": str(output), "file_name": safe_name,
         "file_size": output.stat().st_size, "segment_count": len(rendered),
+        "brand_intro_count": len(brand_positions),
         "source_clip_count": len({int(item["clip_index"]) for item in segments if item.get("purpose") != "brand_intro"}),
         "duration_seconds": round(total_duration, 3),
         "resolution": "1280x720" if aspect == "16:9" else "720x1280",

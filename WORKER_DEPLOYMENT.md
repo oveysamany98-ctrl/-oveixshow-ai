@@ -247,7 +247,10 @@ The Draft branch adds two independent fencing layers:
   fenced to that receipt lease.
 
 Media tasks continue to use bounded attempts (`max_attempts`) and stale
-heartbeat recovery. A task with a persisted EDL intermediate output is marked
+heartbeat recovery. Retry requeues set `available_at` and use bounded exponential
+backoff starting at 30 seconds (30s, 60s, then capped at 8 minutes); the queue
+claim query ignores tasks until `available_at` is reached, preventing a hot
+failure loop. A task with a persisted EDL intermediate output is marked
 failed for manual recovery instead of being rendered again. A stale worker may
 finish CPU work after losing its lease, but its database checkpoint and final
 task write are rejected. Any storage object created before the fenced database

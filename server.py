@@ -2519,6 +2519,7 @@ def analyze_edit_sources(
     music_bpm: float = 0,
     protected_intervals_by_clip: list[list[dict]] | None = None,
     subtitle_cues_by_clip: list[list[dict]] | None = None,
+    subtitle_text_by_clip: list[str] | None = None,
 ) -> dict:
     """Analyze owner-uploaded clips for scene changes and silence; no paid AI calls."""
     try:
@@ -2576,6 +2577,17 @@ def analyze_edit_sources(
                 "invalid_subtitle_cues",
                 "Provide one list of at most 500 timed subtitle cues per source clip."
             )
+        if subtitle_text_by_clip is not None and (
+            not isinstance(subtitle_text_by_clip, list)
+            or len(subtitle_text_by_clip) != len(ids)
+            or any(not isinstance(value, str) or len(value) > 200000
+                   for value in subtitle_text_by_clip)
+            or subtitle_cues_by_clip is not None
+        ):
+            return failure(
+                "invalid_subtitle_text",
+                "Provide one SRT/WebVTT text string (max 200000 characters) per clip, or use structured cues, not both."
+            )
         analyses = []
         with tempfile.TemporaryDirectory(prefix="oveixshow-smart-analysis-") as workdir:
             for index, row in enumerate(ordered):
@@ -2588,10 +2600,19 @@ def analyze_edit_sources(
                     protected_intervals_by_clip[index]
                     if protected_intervals_by_clip is not None else []
                 )
-                if subtitle_cues_by_clip is not None:
-                    from subtitle_timing import protected_intervals_from_cues
+                if subtitle_cues_by_clip is not None or subtitle_text_by_clip is not None:
+                    from subtitle_timing import (
+                        parse_subtitle_timestamps,
+                        protected_intervals_from_cues,
+                    )
+                    if subtitle_cues_by_clip is not None:
+                        cues = subtitle_cues_by_clip[index]
+                    else:
+                        cues = parse_subtitle_timestamps(
+                            subtitle_text_by_clip[index], analysis["duration_seconds"]
+                        )
                     protected.extend(protected_intervals_from_cues(
-                        subtitle_cues_by_clip[index], analysis["duration_seconds"]
+                        cues, analysis["duration_seconds"]
                     ))
                 # The planner accepts at most 200 raw protected intervals.
                 # Validate the combined explicit + subtitle-derived inputs

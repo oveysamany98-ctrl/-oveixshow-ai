@@ -10,7 +10,8 @@ The private Telegram bot now has a button-first clip collection flow.
 4. Tap **📋 نمایش و مرتب‌سازی کلیپ‌ها** to view the received clips.
 5. Use the up/down controls to change order or the delete control to remove a clip from the collection.
 6. Tap **🏁 پایان دریافت کلیپ‌ها** to mark the collection ready.
-7. Tap **🎬 ساخت مونتاژ اولیه** to enqueue the ordered clips in the existing FFmpeg worker. The bot prevents duplicate queue submissions for the same collection.
+7. Tap **🧠 تحلیل هوشمند تدوین** to inspect scene changes, silence, and pacing. The bot returns a draft EDL with segment timing and camera-motion suggestions for review; this step does not queue or render the edit.
+8. Tap **🎬 ساخت مونتاژ اولیه** to enqueue the ordered clips in the existing FFmpeg worker. The bot prevents duplicate queue submissions for the same collection.
 
 ## Storage and safety
 
@@ -20,8 +21,9 @@ The private Telegram bot now has a button-first clip collection flow.
 - Starting a new collection closes any prior active collection for that owner/chat.
 - The ready collection can enqueue one owner-scoped, ordered FFmpeg rough-cut assembly job. The queue stores the task ID on the collection to avoid duplicate submissions.\n- The rough cut is a basic concatenation/normalization pass, not AI-directed editing, reaction composition, narration, subtitles, or a finished publishable video.
 
-## Next stages
+## Current smart-edit boundary
 
-- Add a review screen with per-clip preview metadata and explicit confirmation.
-- Add a queued rough-cut action using the existing FFmpeg worker.
-- Add the reaction/try-not-to-laugh script and virtual-host performance pipeline.
+- Smart analysis is available from the ready collection keyboard and returns a draft EDL.
+- It uses FFmpeg scene/silence signals and timing-based dialogue protection; it does not understand narrative meaning or choose semantic highlights.
+- The draft intentionally does not insert Parisa's intro or the logo-motion segment. Those must be explicitly represented and validated before a long-form render; the approved logo-motion asset also still needs its private B2 setup.
+- The rough-cut action remains a simple concatenation fallback, not a finished publishable edit.

@@ -4268,6 +4268,8 @@ class MediaTaskLeaseLost(RuntimeError):
 def finish_media_task_sync(task_id, status, result=None, error=None, lease_token=None):
     if status not in {"completed", "queued", "failed"}:
         raise ValueError("Invalid media task completion status.")
+    if not lease_token:
+        raise ValueError("A current worker lease token is required to finish a media task.")
     with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -4891,6 +4893,14 @@ async def telegram_webhook(request: Request):
     except Exception:
         return JSONResponse({"ok": False}, status_code=400)
     if update_id is None:
+        return await telegram_webhook_impl(request)
+    incoming_message = (
+        (update.get("callback_query") or {}).get("message")
+        or update.get("message")
+        or {}
+    )
+    incoming_chat = incoming_message.get("chat") or {}
+    if incoming_chat and incoming_chat.get("type") != "private":
         return await telegram_webhook_impl(request)
     try:
         await asyncio.to_thread(ensure_schema_sync)

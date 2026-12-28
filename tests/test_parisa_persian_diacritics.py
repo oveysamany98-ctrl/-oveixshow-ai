@@ -5,6 +5,9 @@ class PersianDiacriticsTests(unittest.TestCase):
  def test_common_words(self):
   result=auto_diacritize_persian("سلام بچه‌ها، من پریسا هستم. امروز قراره یه موضوع جالب رو بررسی کنیم.")
   for word in ("سَلام","بَچّه‌ها","مَن","پَریسا","هَستَم","اِمروز","قَراره","یِه","جالِب","بَرِّسی"): self.assertIn(word,result)
+ def test_context_adds_ezafe_and_colloquial_object_marker(self):
+  result=auto_diacritize_persian("سلام بچه‌ها، تا آخر این ویدیو رو در کنارم بمونید.")
+  self.assertIn("آخَرِ این ویدیو رُو دَر کِنارَم",result)
  def test_manual_marks_win(self):
   source="سَلام، بَچّه‌ها؛ مَن پَریسا هَستَم."
   self.assertEqual(auto_diacritize_persian(source),source)

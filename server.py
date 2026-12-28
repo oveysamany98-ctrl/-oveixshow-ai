@@ -7055,6 +7055,69 @@ async def telegram_webhook_impl(request: Request):
             )
             await telegram_send(chat_id, f"درخواست نریشن #{task_id} در صف پایدار ثبت شد. نتیجه پس از پردازش همین‌جا ارسال می‌شود.")
             return JSONResponse({"ok": True})
+        if command_name.startswith("script_shortseo:"):
+            raw_id = command_name.split(":", 1)[1]
+            if not raw_id.isdigit() or int(raw_id) <= 0:
+                await telegram_send(chat_id, "شناسهٔ اسکریپت معتبر نیست.")
+                return JSONResponse({"ok": True})
+            script_id = int(raw_id)
+            await telegram_send_long(chat_id, "برای ساخت بستهٔ سئوی شورت، این قالب را کامل کن و بفرست:\n"
+                f"/shortseo {script_id} 35 65 | متن دقیق بخش تأییدشده را اینجا قرار بده\n\n"
+                "زمان‌ها بر حسب ثانیه‌اند و بازه باید ۱۵ تا ۶۰ ثانیه باشد. متن بعد از | باید دقیقاً از بخش تأییدشدهٔ ویدیو باشد.")
+            return JSONResponse({"ok": True})
+        if command_name == "/shortseo":
+            command_body = command_text.split(maxsplit=1)
+            if len(command_body) != 2 or "|" not in command_body[1]:
+                await telegram_send_long(chat_id, "قالب صحیح:\n/shortseo SCRIPT_ID START_SECONDS END_SECONDS | EXACT_APPROVED_EXCERPT\nنمونه:\n/shortseo 12 35 65 | متن دقیق بخش تأییدشده")
+                return JSONResponse({"ok": True})
+            header, excerpt = command_body[1].split("|", 1)
+            fields = header.split()
+            excerpt = excerpt.strip()
+            if len(fields) != 3 or not excerpt:
+                await telegram_send(chat_id, "شناسه، زمان شروع، زمان پایان و متن دقیق بخش را کامل وارد کن.")
+                return JSONResponse({"ok": True})
+            try:
+                script_id = int(fields[0])
+                start_seconds = float(fields[1])
+                end_seconds = float(fields[2])
+            except (TypeError, ValueError):
+                await telegram_send(chat_id, "شناسه و زمان‌ها باید عدد معتبر باشند.")
+                return JSONResponse({"ok": True})
+            if script_id <= 0 or start_seconds < 0 or not 15 <= end_seconds - start_seconds <= 60:
+                await telegram_send(chat_id, "شناسه باید مثبت و بازهٔ شورت بین ۱۵ تا ۶۰ ثانیه باشد.")
+                return JSONResponse({"ok": True})
+            await telegram_send(chat_id, "در حال ساخت بستهٔ سئوی شورت؛ این کار یک درخواست Gemini مصرف می‌کند...")
+            result = await generate_seo_package(script_id, short_excerpt=excerpt, short_start_seconds=start_seconds, short_end_seconds=end_seconds)
+            if not result.get("success"):
+                await telegram_send_long(chat_id, "ساخت بستهٔ سئوی شورت انجام نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")[:700])
+                return JSONResponse({"ok": True})
+            package = result.get("package") or {}
+            if isinstance(package, str):
+                try:
+                    package = json.loads(package)
+                except (TypeError, ValueError):
+                    await telegram_send(chat_id, "پاسخ بستهٔ سئو قابل‌خواندن نیست.")
+                    return JSONResponse({"ok": True})
+            short_pack = package.get("short") or {}
+            if not short_pack:
+                await telegram_send(chat_id, "بستهٔ شورت در پاسخ مدل موجود نبود؛ چیزی منتشر نشده است.")
+                return JSONResponse({"ok": True})
+            lines = [
+                f"📦 بستهٔ سئوی شورت ذخیره شد — شناسه #{result.get('seo_package_id')}",
+                f"اسکریپت #{result.get('script_id')} — {result.get('topic', '')}",
+                "", "🎯 عنوان‌های پیشنهادی:",
+                *[f"{index}. {title}" for index, title in enumerate(short_pack.get("title_options") or [], 1)],
+                "", "⭐ عنوان منتخب: " + str(short_pack.get("recommended_title") or "—"),
+                "📝 توضیحات: " + str(short_pack.get("description") or "—"),
+                "🏷 هشتگ‌ها: " + " ".join(short_pack.get("hashtags") or []),
+                "🔑 کلمات کلیدی: " + "، ".join(short_pack.get("keywords") or []),
+                "🖼 ایدهٔ کاور: " + str(short_pack.get("thumbnail_concept") or "—"),
+                "", "⚠️ خروجی نیازمند بازبینی انسانی است؛ تصویر کاور ساخته نشده و چیزی در یوتیوب منتشر نشده است.",
+            ]
+            await telegram_send_long(chat_id, "\n".join(lines))
+            if short_pack.get("thumbnail_prompt"):
+                await telegram_send_long(chat_id, "پرامپت انگلیسی آمادهٔ کپی برای کاور شورت 9:16:\n" + str(short_pack["thumbnail_prompt"]))
+            return JSONResponse({"ok": True})
         if command_name == "/scripts":
             with connect_db() as conn:
                 with conn.cursor() as cur:
@@ -7078,6 +7141,7 @@ async def telegram_webhook_impl(request: Request):
                         {"text": f"🔄 ساخت مجدد #{script_id}", "callback_data": f"script_seo_refresh:{script_id}"},
                     ])
                     buttons.append([
+                        {"text": f"🎬 بستهٔ سئوی شورت #{script_id}", "callback_data": f"script_shortseo:{script_id}"},
                         {"text": f"📖 متن #{script_id}", "callback_data": f"script_full:{script_id}"},
                     ])
                 await telegram_send(

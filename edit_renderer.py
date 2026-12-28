@@ -32,7 +32,7 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
 
     allowed_purposes = {
         "main_content", "short_highlight", "parisa_on_screen_intro", "parisa_voice_intro",
-        "parisa_on_screen_outro", "brand_intro"
+        "parisa_on_screen_outro", "parisa_on_screen", "brand_intro"
     }
     brand_positions = []
     parisa_positions = []
@@ -62,6 +62,9 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
             if end - start < 1.0 or end - start > 30.0:
                 raise EditRenderError("Parisa's introduction segment must be between 1 and 30 seconds.")
             presenter_clip_indices.append(segment.get("clip_index"))
+        if purpose == "parisa_on_screen":
+            if aspect != "16:9":
+                raise EditRenderError("Visible Parisa body scenes are allowed only in 16:9 long-form videos.")
         if purpose == "parisa_on_screen_outro":
             outro_positions.append(index)
             if aspect != "16:9":
@@ -327,7 +330,8 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
             preserve_audio=preserve_audio,
             camera_motion=(segment.get("camera_motion", "none")
                            if purpose not in {"brand_intro", "parisa_on_screen_intro",
-                                               "parisa_voice_intro", "parisa_on_screen_outro"}
+                                               "parisa_voice_intro", "parisa_on_screen_outro",
+                                               "parisa_on_screen"}
                            else "none"),
         )
         result = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)

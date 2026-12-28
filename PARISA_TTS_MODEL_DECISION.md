@@ -112,3 +112,23 @@ Next Draft-only improvement:
 5. Request human listening approval before fixing a permanent Parisa delivery profile.
 
 No production default was changed. No merge, deployment, production worker activation, or permanent asset provisioning was performed.
+
+
+## Warm-profile controlled tuning sweep — 2026-12-28
+
+The five-way one-factor-at-a-time tuning sweep completed successfully on Draft workflow run 52345182458:
+https://github.com/oveysamany98-ctrl/-oveixshow-ai/actions/runs/52345182458
+
+All five 24 kHz mono WAV files passed technical validation and were audited with the same faster-whisper multilingual small / Persian / CPU-int8 setup.
+
+| Variant | Speed | Pitch shift | Pitch range | WER | CER |
+|---|---:|---:|---:|---:|---:|
+| warm baseline | 0.96 | 0.02 | 1.12 | 0.4062 | 0.1453 |
+| warm slower | 0.94 | 0.02 | 1.12 | 0.3438 | 0.1282 |
+| warm faster | 0.98 | 0.02 | 1.12 | 0.3125 | 0.1026 |
+| warm lower pitch | 0.96 | 0.00 | 1.12 | 0.3438 | 0.1111 |
+| warm higher pitch | 0.96 | 0.04 | 1.12 | 0.3125 | 0.0940 |
+
+In this individual run, warm-higher-pitch had the lowest CER and tied warm-faster for lowest WER. However, the previous warm run scored materially better than the repeated warm baseline here. This variation means a single ASR pass is not stable enough to lock a permanent profile. Do not infer naturalness from these metrics.
+
+Next step: repeat warm baseline, warm-faster, and warm-higher-pitch multiple times using identical text and settings, then compare score distributions and acoustic consistency. Human listening is still required before permanent voice approval. No production default was changed; no merge, deployment, or production worker activation occurred.

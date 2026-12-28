@@ -18,6 +18,9 @@ from parisa_video_pipeline import compose_parisa_narration
 from parisa_subtitles import build_parisa_srt
 from subtitle_timing import parse_subtitle_timestamps
 from subtitle_burnin import build_persian_subtitle_filter, find_persian_font_dir
+from media_quality_control import (
+    validate_audio_levels, validate_black_frame_diagnostics, validate_probe_report,
+)
 
 
 def run(command: list[str], *, timeout: int = 180) -> subprocess.CompletedProcess:
@@ -118,6 +121,29 @@ This visual prompt must never be spoken.
         raise RuntimeError("Final MP4 does not contain a selectable mov_text subtitle track.")
     if output.stat().st_size < 20_000:
         raise RuntimeError("Final MP4 is unexpectedly small.")
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        raise RuntimeError("ffprobe is required for final media quality validation.")
+    probe_result = run([
+        ffprobe, "-v", "error", "-show_format", "-show_streams", "-of", "json", str(output),
+    ])
+    media_qc = validate_probe_report(
+        json.loads(probe_result.stdout), expected_width=640, expected_height=360,
+        subtitles_required=True, expected_duration=video_duration,
+    )
+    decode_result = run([
+        ffmpeg, "-hide_banner", "-i", str(output),
+        "-map", "0:v:0", "-map", "0:a:0",
+        "-vf", "blackdetect=d=1:pix_th=0.10", "-af", "volumedetect",
+        "-f", "null", "-",
+    ])
+    media_qc.update({
+        "audio_levels": validate_audio_levels(decode_result.stderr),
+        "visual_black_frame_check": validate_black_frame_diagnostics(
+            decode_result.stderr, media_qc["duration_seconds"],
+        ),
+        "full_decode": "passed",
+    })
     # Prove the first Persian cue was rendered into video pixels, not merely
     # attached as a selectable text stream.
     frame = subprocess.run(
@@ -161,6 +187,7 @@ This visual prompt must never be spoken.
         "subtitle_burned_into_video": True,
         "caption_frame_changed_pixels": changed_pixels,
         "subtitle_font": "Noto Sans Arabic",
+        "final_media_quality_control": media_qc,
     }, ensure_ascii=False))
 
 

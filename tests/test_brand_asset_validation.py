@@ -46,6 +46,7 @@ class BrandAssetValidationTests(unittest.TestCase):
         self.assertIn("brand_assets", queue)
         self.assertIn("brand_motion_media_id=0", render)
         self.assertIn("WHERE id=%s AND user_id=%s AND chat_id=%s", render)
+        self.assertIn('"Audio:" not in (brand_probe.stderr or "")', render)
         self.assertIn('payload.get("brand_motion_media_id", 0)', worker)
 
     def test_rejects_non_landscape_or_non_sixteen_nine_dimensions(self):

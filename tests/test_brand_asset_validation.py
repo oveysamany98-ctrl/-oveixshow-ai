@@ -39,6 +39,8 @@ class BrandAssetValidationTests(unittest.TestCase):
         worker = ast.get_source_segment(source, functions["process_media_task"])
         self.assertIn("telegram_owner WHERE singleton=TRUE", register)
         self.assertIn("validate_logo_motion_metadata", register)
+        self.assertIn('"Audio:" not in stderr', register)
+        self.assertIn('"Video:" not in stderr', register)
         self.assertIn("ON CONFLICT (user_id, chat_id, asset_type)", register)
         self.assertIn("brand_motion_media_id", queue)
         self.assertIn("brand_assets", queue)

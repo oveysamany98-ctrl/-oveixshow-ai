@@ -6421,6 +6421,8 @@ async def telegram_webhook(request: Request):
             async with httpx.AsyncClient(timeout=60) as client:
                 downloaded = await client.get(TELEGRAM_API + "/file/bot" + token + "/" + path)
                 downloaded.raise_for_status()
+            if file_size and len(downloaded.content) != file_size:
+                raise RuntimeError("Telegram download size did not match the update metadata.")
             file_name = Path(str(media.get("file_name") or ("video" + Path(path).suffix))).name[:180]
             content_type = str(media.get("mime_type") or ("video/mp4" if (message.get("video") or {}).get("file_id") else "application/octet-stream"))[:120]
             object_key = "incoming/" + uuid.uuid4().hex + Path(file_name).suffix[:12]
@@ -6431,6 +6433,13 @@ async def telegram_webhook(request: Request):
                 Body=downloaded.content,
                 ContentType=content_type,
             )
+            stored = storage.head_object(Bucket=bucket, Key=object_key)
+            if int(stored.get("ContentLength") or 0) != len(downloaded.content):
+                try:
+                    storage.delete_object(Bucket=bucket, Key=object_key)
+                except Exception:
+                    logging.warning("Could not clean up one unverified Telegram upload object.")
+                raise RuntimeError("B2 object size verification failed after upload.")
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
@@ -6456,6 +6465,19 @@ async def telegram_webhook(request: Request):
             stage,
             type(exc).__name__,
         )
+        # Telegram receives a successful webhook acknowledgement above this
+        # boundary, so make failures visible instead of silently dropping them.
+        # The user can inspect /media before retrying if the DB commit outcome
+        # was ambiguous.
+        try:
+            await telegram_send(
+                chat_id,
+                "در پردازش پیام خطا رخ داد (مرحله: "
+                + str(stage)[:60]
+                + "). برای جلوگیری از فایل تکراری، ابتدا «نمایش فایل‌ها» یا دستور /media را بررسی کن؛ اگر فایل ثبت نشده بود دوباره ارسالش کن.",
+            )
+        except Exception:
+            logging.warning("Telegram failure notice could not be delivered.")
         return JSONResponse({"ok": True})
     return JSONResponse({"ok": True})
 

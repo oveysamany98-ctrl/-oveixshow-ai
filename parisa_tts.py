@@ -230,7 +230,7 @@ def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|N
     import numpy as np
     try:import soundfile as sf
     except ImportError as exc:raise RuntimeError("Install soundfile from requirements-tts.txt.") from exc
-    waves=[];phones=[];g2p_s=0.;tts_s=0.;started=time.perf_counter()
+    waves=[];phones=[];caption_chunks=[];g2p_s=0.;tts_s=0.;started=time.perf_counter()
     for sentence in split_sentences(text):
         t0=time.perf_counter();ph=phonemize_sentence(sentence,enc,dec);g2p_s+=time.perf_counter()-t0
         if not ph:continue
@@ -247,6 +247,7 @@ def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|N
         peak=float(np.max(np.abs(wave)))
         if peak>0.99:wave=wave*(0.99/peak)
         waves.append(wave);phones.append(" ".join(ph["symbols"]))
+        caption_chunks.append({"text":sentence,"duration_seconds":round(wave.size/SAMPLE_RATE,6),"gap_after_seconds":0.10})
     if not waves:raise RuntimeError("Nothing pronounceable found in Persian narration.")
     gap=np.zeros(round(SAMPLE_RATE*.10),dtype=np.float32)
     parts=[]
@@ -264,7 +265,7 @@ def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|N
       "channels":1,"duration_seconds":round(duration,3),"speaker_id":VOICE_ID,"voice":"parisa",
       "engine":"tiny-ava-v2-onnxruntime-cpu","g2p_seconds":round(g2p_s,3),"tts_seconds":round(tts_s,3),
       "total_seconds":round(elapsed,3),"real_time_factor":round(duration/max(elapsed,1e-6),2),
-      "phoneme_chunks":len(waves),"phonemes":phones,"normalization_mode":os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override"),
+      "phoneme_chunks":len(waves),"phonemes":phones,"caption_chunks":caption_chunks,"normalization_mode":os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override"),
       "attribution":"Powered by tiny-ava (Mehdi Allahyari / OncillaAI)","model_license":"CC BY 4.0"}
 
 def main()->int:

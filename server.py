@@ -2750,6 +2750,7 @@ def analyze_edit_sources(
     protected_intervals_by_clip: list[list[dict]] | None = None,
     subtitle_cues_by_clip: list[list[dict]] | None = None,
     subtitle_text_by_clip: list[str] | None = None,
+    subtitle_media_ids_by_clip: list[int | None] | None = None,
     target_aspect_ratio: str = "16:9",
 ) -> dict:
     """Analyze clips and return a ready-to-review EDL; no paid AI calls."""
@@ -2816,11 +2817,51 @@ def analyze_edit_sources(
             or any(not isinstance(value, str) or len(value) > 200000
                    for value in subtitle_text_by_clip)
             or subtitle_cues_by_clip is not None
+            or subtitle_media_ids_by_clip is not None
         ):
             return failure(
                 "invalid_subtitle_text",
-                "Provide one SRT/WebVTT text string (max 200000 characters) per clip, or use structured cues, not both."
+                "Provide one SRT/WebVTT text string per clip, or use timed cues/sidecar IDs, not multiple formats."
             )
+        if subtitle_media_ids_by_clip is not None and (
+            not isinstance(subtitle_media_ids_by_clip, list)
+            or len(subtitle_media_ids_by_clip) != len(ids)
+            or any(value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value <= 0
+            ) for value in subtitle_media_ids_by_clip)
+            or subtitle_cues_by_clip is not None
+            or subtitle_text_by_clip is not None
+        ):
+            return failure(
+                "invalid_subtitle_media_ids",
+                "Provide one optional positive subtitle media ID per source clip, or use another subtitle input format."
+            )
+        subtitle_rows = {}
+        subtitle_ids = sorted({value for value in (subtitle_media_ids_by_clip or []) if value is not None})
+        if subtitle_ids:
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, user_id, chat_id, object_key, file_name, file_size "
+                        "FROM media_objects WHERE id = ANY(%s)",
+                        (subtitle_ids,),
+                    )
+                    subtitle_rows = {int(row["id"]): row for row in cur.fetchall()}
+            if any(value not in subtitle_rows for value in subtitle_ids):
+                return failure("subtitle_media_not_found", "A matched subtitle sidecar was not found.")
+            for value in subtitle_ids:
+                row = subtitle_rows[value]
+                suffix = Path(str(row["file_name"] or "")).suffix.lower()
+                if (
+                    int(row["user_id"]) != int(owner["user_id"])
+                    or int(row["chat_id"]) != int(owner["chat_id"])
+                    or suffix not in {".srt", ".vtt"}
+                    or not 1 <= int(row["file_size"] or 0) <= 200000
+                ):
+                    return failure(
+                        "invalid_subtitle_media",
+                        f"Subtitle file #{value} must be an owner-owned SRT/WebVTT file no larger than 200 KB."
+                    )
         analyses = []
         edit_segments = []
         with tempfile.TemporaryDirectory(prefix="oveixshow-smart-analysis-") as workdir:
@@ -2834,20 +2875,38 @@ def analyze_edit_sources(
                     protected_intervals_by_clip[index]
                     if protected_intervals_by_clip is not None else []
                 )
-                if subtitle_cues_by_clip is not None or subtitle_text_by_clip is not None:
+                if (
+                    subtitle_cues_by_clip is not None
+                    or subtitle_text_by_clip is not None
+                    or subtitle_media_ids_by_clip is not None
+                ):
                     from subtitle_timing import (
                         parse_subtitle_timestamps,
                         protected_intervals_from_cues,
                     )
                     if subtitle_cues_by_clip is not None:
                         cues = subtitle_cues_by_clip[index]
-                    else:
+                    elif subtitle_text_by_clip is not None:
                         cues = parse_subtitle_timestamps(
                             subtitle_text_by_clip[index], analysis["duration_seconds"]
                         )
-                    protected.extend(protected_intervals_from_cues(
-                        cues, analysis["duration_seconds"]
-                    ))
+                    else:
+                        subtitle_media_id = subtitle_media_ids_by_clip[index]
+                        cues = []
+                        if subtitle_media_id is not None:
+                            subtitle_row = subtitle_rows[subtitle_media_id]
+                            subtitle_path = Path(workdir) / f"subtitle_{index:03d}{Path(subtitle_row['file_name']).suffix.lower()}"
+                            storage.download_file(bucket, subtitle_row["object_key"], str(subtitle_path))
+                            if not subtitle_path.is_file() or subtitle_path.stat().st_size != int(subtitle_row["file_size"]):
+                                return failure("subtitle_download_failed", f"Could not verify subtitle sidecar #{subtitle_media_id}.")
+                            subtitle_text = subtitle_path.read_text(encoding="utf-8-sig")
+                            cues = parse_subtitle_timestamps(
+                                subtitle_text, analysis["duration_seconds"]
+                            )
+                    if cues:
+                        protected.extend(protected_intervals_from_cues(
+                            cues, analysis["duration_seconds"]
+                        ))
                 # The planner accepts at most 200 raw protected intervals.
                 # Validate the combined explicit + subtitle-derived inputs
                 # here so callers receive a clear error instead of a generic
@@ -2883,6 +2942,9 @@ def analyze_edit_sources(
         return {
             "success": True,
             "analysis_engine": "ffmpeg_signals_plus_explainable_pacing",
+            "subtitle_sidecars_used": sum(
+                1 for value in (subtitle_media_ids_by_clip or []) if value is not None
+            ),
             "pace_profile": pace,
             "music_bpm": bpm,
             "paid_ai_used": False,

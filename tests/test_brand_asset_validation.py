@@ -24,7 +24,7 @@ class BrandAssetValidationTests(unittest.TestCase):
 
     def test_media_probe_parses_fractional_seconds(self):
         source = SERVER.read_text(encoding="utf-8")
-        self.assertIn(r'Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)', source)
+        self.assertIn(r'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)', source)
 
     def test_telegram_registration_and_worker_use_owner_scoped_asset_id(self):
         source = SERVER.read_text(encoding="utf-8")

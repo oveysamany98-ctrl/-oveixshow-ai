@@ -5501,7 +5501,7 @@ async def telegram_webhook(request: Request):
                     chat_id,
                     f"✅ مدل {result['model_type'].upper()} به‌صورت خصوصی ثبت شد.\n"
                     f"حجم: {result['file_size']:,} بایت | SHA-256: {result['sha256'][:16]}…\n"
-                    "بعد از ثبت هر دو مدل YuNet و SFace، کنترل هویت محلی می‌تواند اجرا شود؛ برای اجرای واقعی، وابستگی OpenCV باید روی worker نصب باشد.",
+                    "هر دو مدل YuNet و SFace که ثبت شوند، کنترل هویت قبل از تدوین کلیپ‌های تصویری پریسا اجرا می‌شود. کارگر پردازش GitHub Actions وابستگی OpenCV را از فایل اختیاری نصب می‌کند؛ نبود مدل یا خطای کنترل، تدوین تصویری را متوقف می‌کند.",
                     reply_markup={"inline_keyboard": [
                         [{"text": "📂 نمایش فایل‌ها", "callback_data": "/media"}],
                         [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],
@@ -5527,7 +5527,7 @@ async def telegram_webhook(request: Request):
                     chat_id,
                     "✅ عکس مرجع پریسا به‌صورت خصوصی ثبت شد.\n"
                     f"فرمت: {result['image_format'].upper()} | حجم: {result['file_size']:,} بایت\n"
-                    "توجه: ثبت عکس انجام شد؛ تشخیص چهره و تطبیق واقعی هنوز تا اتصال مدل محلی فعال نیست.",
+                    "برای کنترل هویت کلیپ‌های تصویری، هر دو مدل رسمی YuNet و SFace را هم از طریق /upload بارگذاری و در /media ثبت کن. پس از ثبت عکس و هر دو مدل، کنترل هویت قبل از تدوین اجرا می‌شود؛ حالت فقط‌صدا به این کنترل نیاز ندارد.",
                     reply_markup={"inline_keyboard": [
                         [{"text": "📂 نمایش فایل‌ها", "callback_data": "/media"}],
                         [{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}],

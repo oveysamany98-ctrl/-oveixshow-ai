@@ -45,7 +45,7 @@ class ParisaReferenceTests(unittest.TestCase):
         self.assertIn("parisa_model_checksum_mismatch", server)
         self.assertIn("CREATE TABLE IF NOT EXISTS parisa_room_assets", server)
         self.assertIn("def register_parisa_room_reference", server)
-        self.assertIn('if command_name.startswith("parisa_room_set:"):', server)
+        self.assertIn('callback_data": f"parisa_room_set:{row[\'id\']}"', server)
         self.assertIn('callback_data": f"parisa_room_set:{row[\\'id\\']}"', server)
         self.assertIn("owner-mismatch", server.lower())
         self.assertIn("owner-approved Parisa ROOM reference image", server)

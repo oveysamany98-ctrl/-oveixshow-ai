@@ -26,6 +26,8 @@ class ThumbnailGenerationWorkflowTests(unittest.TestCase):
         self.assertIn('"image_size": "1K"', source)
         self.assertIn('purpose="thumbnail_image"', source)
         self.assertIn("call_gemini(", source)
+        self.assertIn("storage.head_bucket", source)
+        self.assertLess(source.index("storage.head_bucket"), source.index("call_gemini("))
 
     def test_private_storage_is_verified_and_owner_scoped(self):
         source = ast.get_source_segment(

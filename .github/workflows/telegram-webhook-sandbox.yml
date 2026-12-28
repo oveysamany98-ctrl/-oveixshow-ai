@@ -7,6 +7,7 @@ on:
       - "server.py"
       - "tests/test_telegram_webhook_sandbox.py"
       - "tests/test_telegram_worker_integration.py"
+      - "tests/test_media_upload_recovery.py"
       - ".github/workflows/telegram-webhook-sandbox.yml"
 
 permissions:
@@ -33,3 +34,4 @@ jobs:
         run: |
           python -m unittest tests.test_telegram_webhook_sandbox -v
           python -m unittest tests.test_telegram_worker_integration -v
+          python -m unittest tests.test_media_upload_recovery -v

@@ -107,6 +107,15 @@ jobs:
               print(f"Verified {name}: {len(raw):,} bytes")
           PY
 
+      - name: Install libass FFmpeg and Persian font
+        if: steps.secrets-check.outputs.ready == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
+          sudo fc-cache -f
+          fc-match "Noto Sans Arabic"
+          ffmpeg -hide_banner -filters | grep -E "subtitles[[:space:]]+V->V"
+
       - name: Install worker dependencies
         if: steps.secrets-check.outputs.ready == 'true'
         run: |

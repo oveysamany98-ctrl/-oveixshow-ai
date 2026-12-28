@@ -2513,7 +2513,7 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                 brand_probe = subprocess.run(
                     [ffmpeg, "-hide_banner", "-i", brand_intro_path],
                     capture_output=True, text=True, timeout=60, check=False)
-                brand_match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", brand_probe.stderr or "")
+                brand_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", brand_probe.stderr or "")
                 if not brand_match:
                     return failure("brand_asset_probe_failed", "The approved logo-motion duration could not be verified.")
                 bh, bm, bs = brand_match.groups()

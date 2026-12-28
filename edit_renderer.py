@@ -70,6 +70,14 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
     aspect = edit_plan.get("target_aspect_ratio")
     if aspect not in {"16:9", "9:16"}:
         raise EditRenderError("Unsupported target aspect ratio.")
+    brand_positions = [
+        index for index, item in enumerate(segments)
+        if isinstance(item, dict) and item.get("purpose") == "brand_intro"
+    ]
+    if len(brand_positions) > 1:
+        raise EditRenderError("Only one approved brand-intro segment is allowed.")
+    if brand_positions and (aspect != "16:9" or brand_positions[0] == 0):
+        raise EditRenderError("The brand intro is allowed only in landscape long-form edits, after the host intro.")
     work = Path(workdir)
     work.mkdir(parents=True, exist_ok=True)
     rendered, total_duration = [], 0.0

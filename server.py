@@ -2531,8 +2531,9 @@ def analyze_edit_sources(
     protected_intervals_by_clip: list[list[dict]] | None = None,
     subtitle_cues_by_clip: list[list[dict]] | None = None,
     subtitle_text_by_clip: list[str] | None = None,
+    target_aspect_ratio: str = "16:9",
 ) -> dict:
-    """Analyze owner-uploaded clips for scene changes and silence; no paid AI calls."""
+    """Analyze clips and return a ready-to-review EDL; no paid AI calls."""
     try:
         if not media_ids or len(media_ids) > 20 or any(
             isinstance(value, bool) or int(value) <= 0 for value in media_ids
@@ -2553,6 +2554,8 @@ def analyze_edit_sources(
         from editorial_planner import suggest_editorial_cuts
         if pace not in {"calm", "balanced", "energetic"}:
             return failure("invalid_pace", "Pace must be calm, balanced, or energetic.")
+        if target_aspect_ratio not in {"16:9", "9:16"}:
+            return failure("invalid_aspect_ratio", "Target aspect ratio must be 16:9 or 9:16.")
         bpm = float(music_bpm) if music_bpm else None
         with connect_db() as conn:
             with conn.cursor() as cur:
@@ -2600,6 +2603,7 @@ def analyze_edit_sources(
                 "Provide one SRT/WebVTT text string (max 200000 characters) per clip, or use structured cues, not both."
             )
         analyses = []
+        edit_segments = []
         with tempfile.TemporaryDirectory(prefix="oveixshow-smart-analysis-") as workdir:
             for index, row in enumerate(ordered):
                 local_path = Path(workdir) / f"analysis_source_{index:03d}.mp4"
@@ -2634,12 +2638,23 @@ def analyze_edit_sources(
                         "too_many_protected_intervals",
                         f"Source clip #{row['id']} has more than 200 combined protected intervals after subtitle cue merging."
                     )
+                remaining_sources = len(ids) - index
+                segment_budget = max(1, min(10, (100 - len(edit_segments)) // remaining_sources))
                 pacing = suggest_editorial_cuts(
-                    analysis, pace=pace, music_bpm=bpm, max_segments=50,
+                    analysis, pace=pace, music_bpm=bpm, max_segments=segment_budget,
                     protected_intervals=protected or None)
                 for suggestion in pacing["segments"]:
                     suggestion["clip_index"] = index
                     suggestion["media_id"] = int(row["id"])
+                    edit_segments.append({
+                        "clip_index": index,
+                        "start_seconds": suggestion["start_seconds"],
+                        "end_seconds": suggestion["end_seconds"],
+                        "purpose": "main_content",
+                        "camera_motion": suggestion.get("camera_motion", "none"),
+                        "cut_reason": suggestion.get("cut_reason", "pacing"),
+                        "confidence": suggestion.get("confidence", 0.0),
+                    })
                 analyses.append({
                     "media_id": int(row["id"]),
                     "file_name": str(row["file_name"] or f"clip_{index + 1}")[:120],
@@ -2654,7 +2669,14 @@ def analyze_edit_sources(
             "paid_ai_used": False,
             "clip_count": len(analyses),
             "clips": analyses,
-            "note": "Scene changes and silence are advisory signals. They are not semantic understanding; review dialogue, story continuity, and emotional context before applying cuts.",
+            "edit_plan": {
+                "target_aspect_ratio": target_aspect_ratio,
+                "segments": edit_segments,
+                "review_required": True,
+                "contains_parisa_intro": False,
+                "contains_brand_intro": False,
+            },
+            "note": "The returned EDL is a draft built from FFmpeg scene/silence signals and optional subtitle timing. It does not understand story meaning. Review continuity and add the required Parisa intro before adding the approved logo motion to a long-form edit.",
         }
     except Exception as exc:
         return failure("smart_analysis_error", "Could not analyze the selected clips.", detail=str(exc)[:300])

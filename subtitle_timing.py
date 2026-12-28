@@ -4,9 +4,9 @@ from __future__ import annotations
 import re
 
 
-_TIMESTAMP_TOKEN = r"(?:(\\d{1,}):)?([0-5]?\\d):([0-5]?\\d)[,.](\\d{1,3})"
+_TIMESTAMP_TOKEN = r"(?:(\d{1,}):)?([0-5]?\d):([0-5]?\d)[,.](\d{1,3})"
 _TIMESTAMP_LINE = re.compile(
-    rf"^\\s*({_TIMESTAMP_TOKEN})\\s*-->\\s*({_TIMESTAMP_TOKEN})(?:\\s+.*)?$"
+    rf"^\s*({_TIMESTAMP_TOKEN})\s*-->\s*({_TIMESTAMP_TOKEN})(?:\s+.*)?$"
 )
 
 
@@ -39,7 +39,7 @@ def parse_subtitle_timestamps(
         raise SubtitleTimingError("max_cues must be between 1 and 500.")
 
     cues = []
-    for line_number, line in enumerate(subtitle_text.lstrip("\\ufeff").splitlines(), start=1):
+    for line_number, line in enumerate(subtitle_text.lstrip("\ufeff").splitlines(), start=1):
         if "-->" not in line:
             continue
         match = _TIMESTAMP_LINE.fullmatch(line)

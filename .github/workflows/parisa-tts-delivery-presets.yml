@@ -22,7 +22,8 @@ jobs:
     timeout-minutes: 45
     env:
       PARISA_TTS_MODEL_DIR: ${{ github.workspace }}/.cache/parisa-tts-assets
-      PARISA_TTS_THREADS: "2"\n      HF_HOME: ${{ github.workspace }}/.cache/huggingface
+      PARISA_TTS_THREADS: "2"
+      HF_HOME: ${{ github.workspace }}/.cache/huggingface
     steps:
       - name: Check out Draft branch
         uses: actions/checkout@v4

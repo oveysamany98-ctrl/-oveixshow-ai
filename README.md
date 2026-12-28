@@ -40,7 +40,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/ideas`, `/auto`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]`.
 
 - The 16:9 long-form EDL renderer preserves audio only from explicitly marked Parisa introduction and approved logo-motion segments; ordinary source footage is made silent before narration is mixed. The 9:16 `short_highlight` renderer preserves the selected source video's original audio so Shorts are not rendered silently.
-- `queue_edit_render` accepts optional owner-uploaded `narration_media_id` and `subtitle_media_id`. When narration is supplied, the worker automatically muxes it with the retained Parisa/logo audio and optional selectable SRT/WebVTT track. The full-timeline narration must be silent during the Parisa-intro/logo interval; the worker verifies that opening silence with FFmpeg before muxing to prevent duplicate speech.
+- `queue_edit_render` accepts optional owner-uploaded `narration_media_id` and `subtitle_media_id`. When narration is supplied, the worker automatically muxes it with the retained Parisa/logo audio. Persian SRT/WebVTT captions are styled with Noto Sans Arabic, burned into the video pixels, and retained as a selectable MP4 text track. The full-timeline narration must be silent during the Parisa-intro/logo interval; the worker verifies that opening silence with FFmpeg before muxing to prevent duplicate speech.
 - Logo motion is allowed only immediately after `parisa_on_screen_intro` or `parisa_voice_intro` in a 16:9 long-form EDL. Shorts and videos without either Parisa introduction must omit it.
 
 - MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `analyze_edit_sources` (FFmpeg scene/silence analysis and EDL planning), `queue_edit_render` (owner-scoped EDL render), `queue_daily_shorts_render` (two reviewed Shorts), `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds an existing narration track and optional selectable SRT/WebVTT subtitle track; no background music). Telegram exposes the owner workflows through Persian inline buttons; tasks are persisted in the PostgreSQL-backed worker queue and can be inspected with `/queue`.
@@ -50,8 +50,8 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 
 - Automatic semantic highlight detection from video/audio and full story-continuity understanding; current cut planning is based on FFmpeg signals and supplied subtitle timing.
 - Automated narration generation and stable Parisa voice-provider/voice-ID configuration.
-- Licensed background-music selection/mixing and burned-in subtitle styling. Current SRT/WebVTT captions are selectable MP4 text tracks.
-- Full finishing pipeline that combines EDL render, narration, subtitles, and approved licensed music into a quality-checked master.
+- Licensed background-music selection/mixing. Music remains omitted unless monetized YouTube synchronization rights are verified.
+- Full finishing pipeline that combines EDL render, narration, burned-in/selectable subtitles, and approved licensed music into a quality-checked master.
 - Automated SEO and thumbnail generation.
 - YouTube upload, scheduling, and analytics integration.
 - Owner upload of the approved logo-motion file to B2 and the first end-to-end branded render test on the deployed service.

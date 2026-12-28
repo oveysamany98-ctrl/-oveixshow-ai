@@ -249,6 +249,8 @@ def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|N
         waves.append(wave);phones.append(" ".join(ph["symbols"]))
         caption_chunks.append({"text":sentence,"duration_seconds":round(wave.size/SAMPLE_RATE,6),"gap_after_seconds":0.10})
     if not waves:raise RuntimeError("Nothing pronounceable found in Persian narration.")
+    # The WAV has gaps only between chunks, never after the final sentence.
+    caption_chunks[-1]["gap_after_seconds"]=0.0
     gap=np.zeros(round(SAMPLE_RATE*.10),dtype=np.float32)
     parts=[]
     for i,w in enumerate(waves):

@@ -101,7 +101,8 @@ jobs:
 
       - name: Run extractor and timeline unit tests
         run: |
-          python -m unittest tests/test_parisa_script_extractor.py tests/test_parisa_video_pipeline.py -v
+          python -m unittest discover -s tests -p "test_parisa_script_extractor.py" -v
+          python -m unittest discover -s tests -p "test_parisa_video_pipeline.py" -v
 
       - name: Generate Parisa narration and mux a real MP4
         run: python -u parisa_video_e2e_smoke.py

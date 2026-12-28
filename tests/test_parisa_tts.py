@@ -26,6 +26,27 @@ class ParisaTtsTests(unittest.TestCase):
  def test_sentences(self): self.assertEqual(split_sentences("سلام. خوبی؟"),["سلام.","خوبی؟"])
  def test_long_clauses(self): self.assertEqual(len(split_sentences("الف"*50+"، "+"ب"*50)),2)
  def test_punctuation(self):
-  self.assertEqual(split_punctuation_chunks("سلام، دنیا!"),[(False,"سلام"),(True,","),(False,"دنیا"),(True,"!")])
+  self.assertEqual(split_punctuation_chunks(normalize_text("سلام، دنیا!")),[(False,"سلام"),(True,","),(False,"دنیا"),(True,"!")])
+
+ def test_g2p_greedy_decoder_tensor_contract(self):
+  import numpy as np
+  from parisa_tts import run_fa_g2p
+  class Tensor:
+   def __init__(self,dtype,data,shape): self.dtype=dtype; self.data=data; self.shape=shape
+  class Encoder:
+   def run(self,names,inputs):
+    self.inputs=inputs
+    return [np.zeros((1,inputs["input_ids"].shape[1],4),dtype=np.float32)]
+  class Decoder:
+   def __init__(self): self.calls=0
+   def run(self,names,inputs):
+    self.calls+=1
+    logits=np.full((1,inputs["decoder_input_ids"].shape[1],259),-10,dtype=np.float32)
+    logits[0,-1,100 if self.calls==1 else 1]=10
+    return [logits]
+  enc=Encoder(); dec=Decoder()
+  self.assertEqual(run_fa_g2p("ا",enc,dec,Tensor),"a")
+  self.assertEqual(set(enc.inputs),{"input_ids","attention_mask"})
+  self.assertEqual(dec.calls,2)
 
 if __name__=="__main__": unittest.main()

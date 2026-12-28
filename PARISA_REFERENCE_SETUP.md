@@ -11,12 +11,17 @@ media storage before Render can access it.
 5. The bot verifies the owner, image signature, successful FFmpeg decode, and at least
    256×256 dimensions before saving the owner-scoped reference pointer.
 
-The upload flow does not process face embeddings. The reference is only registered as a
-private media asset; identity comparison remains disabled until a local face detector,
-embedding model, frame sampler, and render-worker gate are integrated and tested.
+The upload flow registers the image as a private owner-scoped media asset. The render worker
+now uses the optional local OpenCV YuNet + SFace provider to sample visible Parisa clips and
+compare them against this reference before rendering. Voice-only presentation bypasses face
+matching; visible Parisa footage fails closed if the reference, either model, or local runtime
+is unavailable. The gate is implemented on the feature branch and still needs real approved
+reference/model files plus end-to-end validation on representative clips before production use.
 
 Never use a public URL or third-party face-recognition API for this reference. The current
 workflow keeps the image in the configured private B2 bucket.
 
 
-For visible Parisa identity QC, upload the official YuNet and SFace ONNX files as well. In `/media`, register each with its matching model button (**🧠 ثبت مدل YuNet** or **🧠 ثبت مدل SFace**). See [PARISA_LOCAL_FACE_QC.md](PARISA_LOCAL_FACE_QC.md) for model sources and worker dependency details.
+For visible Parisa identity QC, upload the official YuNet and SFace ONNX files as well. In `/media`, register each with its matching model button (**🧠 ثبت مدل YuNet** or **🧠 ثبت مدل SFace**). The scheduled GitHub Actions media worker installs `requirements-face-qc.txt` alongside the
+main requirements. See [PARISA_LOCAL_FACE_QC.md](PARISA_LOCAL_FACE_QC.md) for model sources,
+checksums, thresholds, and runtime behavior.

@@ -2175,7 +2175,8 @@ def mux_narration_and_subtitles(
     """Mix the full Parisa narration with the approved logo-motion source audio.
 
     Narration must be silent only over the logo-motion audio interval. Presenter
-    video clips and ordinary footage are silent. Subtitles remain selectable.
+    video clips and ordinary footage are silent. Persian subtitles are burned into
+    the video image and retained as a selectable text track.
     """
     try:
         video_id = int(video_media_id)
@@ -2413,7 +2414,7 @@ def mux_narration_and_subtitles(
                            VALUES (%s,%s,%s) RETURNING id""",
                         (
                             output_row["id"],
-                            "Narrated MP4 with selectable subtitles" if subtitle_id else "Narrated MP4",
+                            "Narrated MP4 with burned-in and selectable Persian subtitles" if subtitle_id else "Narrated MP4",
                             f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; no background music added.",
                         ),
                     )

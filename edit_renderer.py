@@ -51,10 +51,13 @@ def build_concat_command(ffmpeg: str, concat_list: str, output_path: str) -> lis
 def render_edit_plan(ffmpeg: str, source_paths: list[str],
                      clip_durations_seconds: list[float],
                      edit_plan: dict[str, Any], workdir: str,
-                     output_name: str = "oveixshow_edit.mp4") -> dict[str, Any]:
+                     output_name: str = "oveixshow_edit.mp4",
+                     brand_intro_path: str | None = None) -> dict[str, Any]:
     """Render ordered segments from a locally validated edit plan.
 
     source_paths must use the same order as the clips passed to the validator.
+    A single purpose="brand_intro" segment may use the separately supplied,
+    verified brand_intro_path; it is never treated as a user clip.
     This function never downloads media and deliberately renders silent video.
     """
     segments = edit_plan.get("segments")
@@ -71,16 +74,29 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
     work.mkdir(parents=True, exist_ok=True)
     rendered, total_duration = [], 0.0
     for index, segment in enumerate(segments):
-        clip_index = segment.get("clip_index")
-        if not isinstance(clip_index, int) or isinstance(clip_index, bool) or not 0 <= clip_index < len(source_paths):
-            raise EditRenderError(f"Segment {index + 1} references an unknown source clip.")
+        purpose = segment.get("purpose")
         start, end = float(segment.get("start_seconds", -1)), float(segment.get("end_seconds", 0))
-        duration = float(clip_durations_seconds[clip_index])
-        if duration <= 0 or start < 0 or end <= start or end - start > 1800 or end > duration + 0.05:
+        if purpose == "brand_intro":
+            if brand_intro_path is None:
+                raise EditRenderError("The approved brand logo-motion asset is not configured.")
+            if start != 0 or abs(end - 8.04) > 0.10:
+                raise EditRenderError("The brand intro must use the approved 8.04-second duration.")
+            source = Path(brand_intro_path)
+            if not source.is_file() or source.stat().st_size == 0:
+                raise EditRenderError("The approved brand logo-motion asset is missing or empty.")
+            duration = 8.04
+        else:
+            clip_index = segment.get("clip_index")
+            if not isinstance(clip_index, int) or isinstance(clip_index, bool) or not 0 <= clip_index < len(source_paths):
+                raise EditRenderError(f"Segment {index + 1} references an unknown source clip.")
+            duration = float(clip_durations_seconds[clip_index])
+            source = Path(source_paths[clip_index])
+            if duration <= 0 or end > duration + 0.05:
+                raise EditRenderError(f"Segment {index + 1} has invalid or out-of-range timing.")
+        if start < 0 or end <= start or end - start > 1800 or end > duration + 0.05:
             raise EditRenderError(f"Segment {index + 1} has invalid or out-of-range timing.")
-        source = Path(source_paths[clip_index])
         if not source.is_file() or source.stat().st_size == 0:
-            raise EditRenderError(f"Source clip {clip_index + 1} is missing or empty.")
+            raise EditRenderError(f"Source for segment {index + 1} is missing or empty.")
         target = work / f"edit_segment_{index:03d}.mp4"
         command = build_segment_command(ffmpeg, str(source), str(target), start, end, aspect)
         result = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
@@ -99,7 +115,7 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
     return {
         "success": True, "output_path": str(output), "file_name": safe_name,
         "file_size": output.stat().st_size, "segment_count": len(rendered),
-        "source_clip_count": len({int(item["clip_index"]) for item in segments}),
+        "source_clip_count": len({int(item["clip_index"]) for item in segments if item.get("purpose") != "brand_intro"}),
         "duration_seconds": round(total_duration, 3),
         "resolution": "1280x720" if aspect == "16:9" else "720x1280",
         "frame_rate": 30, "audio": "none",

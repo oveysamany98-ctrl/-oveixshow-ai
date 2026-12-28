@@ -1398,9 +1398,14 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
     with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """SELECT a.media_object_id, m.file_name, m.user_id, m.chat_id
+                """SELECT a.media_object_id, m.file_name, m.user_id, m.chat_id,
+                          CASE WHEN a.target='long_video'
+                               THEN p.package->'long_video'->>'recommended_title'
+                               ELSE p.package->'short'->>'recommended_title'
+                          END AS title
                    FROM seo_thumbnail_assets a
                    JOIN media_objects m ON m.id=a.media_object_id
+                   JOIN seo_packages p ON p.id=a.seo_package_id
                    WHERE a.seo_package_id=%s AND a.target=%s""",
                 (package_id, target),
             )
@@ -1408,7 +1413,7 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
             if existing:
                 if int(existing["user_id"]) != owner_id or int(existing["chat_id"]) != owner_chat:
                     return failure("forbidden", "This thumbnail asset belongs to another owner.")
-                return {"success": True, "reused": True, "media_object_id": existing["media_object_id"], "file_name": existing["file_name"]}
+                return {"success": True, "reused": True, "media_object_id": existing["media_object_id"], "file_name": existing["file_name"], "title": existing["title"]}
             cur.execute(
                 """SELECT p.package, p.script_id, s.topic
                    FROM seo_packages p JOIN scripts s ON s.id=p.script_id
@@ -1531,10 +1536,15 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
                 inserted = cur.fetchone()
                 if not inserted:
                     cur.execute(
-                        """SELECT a.media_object_id, m.file_name, m.user_id, m.chat_id
-                           FROM seo_thumbnail_assets a
-                           JOIN media_objects m ON m.id=a.media_object_id
-                           WHERE a.seo_package_id=%s AND a.target=%s""",
+                        """SELECT a.media_object_id, m.file_name, m.user_id, m.chat_id,
+                          CASE WHEN a.target='long_video'
+                               THEN p.package->'long_video'->>'recommended_title'
+                               ELSE p.package->'short'->>'recommended_title'
+                          END AS title
+                   FROM seo_thumbnail_assets a
+                   JOIN media_objects m ON m.id=a.media_object_id
+                   JOIN seo_packages p ON p.id=a.seo_package_id
+                   WHERE a.seo_package_id=%s AND a.target=%s""",
                         (package_id, target),
                     )
                     winner = cur.fetchone()
@@ -1547,7 +1557,7 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
                     )
                     if int(winner["user_id"]) != owner_id or int(winner["chat_id"]) != owner_chat:
                         return failure("forbidden", "This thumbnail asset belongs to another owner.")
-                    return {"success": True, "reused": True, "media_object_id": winner["media_object_id"], "file_name": winner["file_name"]}
+                    return {"success": True, "reused": True, "media_object_id": winner["media_object_id"], "file_name": winner["file_name"], "title": winner["title"]}
                 cur.execute(
                     """DELETE FROM seo_thumbnail_generation_locks
                        WHERE seo_package_id=%s AND target=%s AND user_id=%s AND chat_id=%s""",

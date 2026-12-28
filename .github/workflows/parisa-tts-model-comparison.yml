@@ -28,12 +28,13 @@ concurrency:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       PARISA_TTS_MODEL_DIR: ${{ github.workspace }}/.cache/tiny-ava
       PARISA_AVA_MODEL_DIR: ${{ github.workspace }}/.cache/ava-82m
       HF_HOME: ${{ github.workspace }}/.cache/huggingface
       HF_HUB_DISABLE_TELEMETRY: "1"
+      CUDA_VISIBLE_DEVICES: ""
       PARISA_TTS_THREADS: "2"
       PARISA_TTS_SPEED: "1.0"
     steps:
@@ -57,7 +58,7 @@ jobs:
             .cache/tiny-ava
             .cache/ava-82m
             .cache/huggingface
-          key: parisa-tts-compare-${{ runner.os }}-tinyava-ee49d4f5-ava-24160e4
+          key: parisa-tts-compare-${{ runner.os }}-tinyava-ee49d4f5-ava-24160e4-whisper-tiny
 
       - name: Download and verify tiny-ava v2 and G2P assets
         if: steps.models-cache.outputs.cache-hit != 'true'
@@ -105,20 +106,13 @@ jobs:
           print("Ava model snapshot:", path)
           PY
 
-      - name: Generate identical Persian WAVs (tiny-ava and Ava)
-        run: |
-          python parisa_tts_compare.py \
-            --output-dir "${{ runner.temp }}/parisa-tts-comparison" \
-            --tiny-model-dir "$PARISA_TTS_MODEL_DIR" \
-            --ava-model-dir "$PARISA_AVA_MODEL_DIR"
-
       - name: Optional Cilla Lite commercial-license gate
         if: github.event_name == 'workflow_dispatch' && inputs.enable_cilla_commercial
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -z "\${HF_TOKEN:-}" ]; then
+          if [ -z "$HF_TOKEN" ]; then
             echo "::error::HF_TOKEN is missing. No Cilla model was downloaded."
             exit 1
           fi
@@ -126,22 +120,32 @@ jobs:
           python -m pip install "pocket-tts @ git+https://github.com/mallahyari/pocket-tts@main"
           python -m pip install --upgrade "huggingface_hub[cli]"
           hf auth login --token "$HF_TOKEN"
-          mkdir -p "${{ runner.temp }}/cilla-lite"
+          mkdir -p "${{ runner.temp }}/cilla-lite" "${{ runner.temp }}/parisa-tts-comparison"
           hf download mehdi-hf/cilla-lite --exclude "model.safetensors" --local-dir "${{ runner.temp }}/cilla-lite"
-          cd "${{ runner.temp }}/cilla-lite"
-          python speak_fa.py \
-            --voice prompts/voice1.wav \
-            --text "سلام بچه‌ها! حالتون چطوره؟ خوش اومدین به اویکس‌شو. من پریسا هستم و امروز قراره با هم یه موضوع جالب و متفاوت رو بررسی کنیم. پس تا آخر ویدیو کنارم بمونین!" \
-            --out "${{ runner.temp }}/parisa-tts-comparison/parisa-cilla-lite.wav"
+          python - <<'PY'
+          import pathlib, subprocess, time
+          root=pathlib.Path("${{ runner.temp }}/cilla-lite")
+          out=pathlib.Path("${{ runner.temp }}/parisa-tts-comparison/parisa-cilla-lite.wav")
+          text="سلام بچه‌ها! حالتون چطوره؟ خوش اومدین به اویکس‌شو. من پریسا هستم و امروز قراره با هم یه موضوع جالب و متفاوت رو بررسی کنیم. پس تا آخر ویدیو کنارم بمونین!"
+          start=time.perf_counter()
+          subprocess.run(["python","speak_fa.py","--voice","prompts/voice1.wav","--text",text,"--out",str(out)],cwd=root,check=True)
+          pathlib.Path("${{ runner.temp }}/parisa-tts-comparison/cilla-seconds.txt").write_text(str(time.perf_counter()-start))
+          PY
 
-      - name: Rebuild report including optional Cilla sample
-        if: github.event_name == 'workflow_dispatch' && inputs.enable_cilla_commercial
+      - name: Generate identical Persian WAVs and ASR pronunciation audit
         run: |
+          set -euo pipefail
+          ARGS=()
+          CILLA_WAV="${{ runner.temp }}/parisa-tts-comparison/parisa-cilla-lite.wav"
+          if [ -f "$CILLA_WAV" ]; then
+            ARGS+=(--cilla-wav "$CILLA_WAV" --cilla-seconds "$(cat "${{ runner.temp }}/parisa-tts-comparison/cilla-seconds.txt")")
+          fi
           python parisa_tts_compare.py \
             --output-dir "${{ runner.temp }}/parisa-tts-comparison" \
             --tiny-model-dir "$PARISA_TTS_MODEL_DIR" \
             --ava-model-dir "$PARISA_AVA_MODEL_DIR" \
-            --cilla-wav "${{ runner.temp }}/parisa-tts-comparison/parisa-cilla-lite.wav"
+            --asr-cache-dir "$HF_HOME/whisper" \
+            "\${ARGS[@]}"
 
       - name: Upload comparison WAVs and report
         uses: actions/upload-artifact@v4

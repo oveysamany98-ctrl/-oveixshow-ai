@@ -76,6 +76,34 @@ class EditorialPlannerTests(unittest.TestCase):
         self.assertTrue(all(s["camera_motion"] == "none" for s in calm["segments"]))
 
 
+    def test_protected_dialogue_interval_is_not_split(self):
+        result = suggest_editorial_cuts(
+            self.analysis(duration=18, scenes=[4.8, 7.0, 10.0, 15.0]),
+            protected_intervals=[{"start_seconds": 4.0, "end_seconds": 8.0}],
+        )
+        boundaries = [segment["end_seconds"] for segment in result["segments"][:-1]]
+        self.assertFalse(any(4.03 < point < 7.97 for point in boundaries))
+
+    def test_protected_interval_edges_can_be_used_as_cut_points(self):
+        result = suggest_editorial_cuts(
+            self.analysis(duration=18, scenes=[]),
+            protected_intervals=[{"start_seconds": 4.0, "end_seconds": 8.0}],
+        )
+        boundaries = [segment["end_seconds"] for segment in result["segments"][:-1]]
+        self.assertIn(8.0, boundaries)
+
+    def test_rejects_invalid_protected_intervals(self):
+        for intervals in (
+            [{"start_seconds": 5, "end_seconds": 4}],
+            [{"start_seconds": -1, "end_seconds": 2}],
+            [{"start_seconds": 1}],
+        ):
+            with self.subTest(intervals=intervals):
+                with self.assertRaises(EditorialPlanningError):
+                    suggest_editorial_cuts(
+                        self.analysis(duration=10), protected_intervals=intervals
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

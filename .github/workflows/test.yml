@@ -3,6 +3,9 @@ name: Oveixshow System Test
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -45,7 +48,11 @@ jobs:
 
       - name: Check Python syntax
         run: |
-          python -m py_compile server.py
+          python -m compileall -q .
+
+      - name: Run complete unit test suite
+        run: |
+          python -m unittest discover -s tests -v
 
       - name: Check MCP server
         run: |

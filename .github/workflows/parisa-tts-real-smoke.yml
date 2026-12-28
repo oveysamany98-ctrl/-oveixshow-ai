@@ -6,6 +6,10 @@ on:
       - feature/parisa-persian-tts
     paths:
       - "parisa_tts.py"
+      - "parisa_script_extractor.py"
+      - "parisa_video_pipeline.py"
+      - "tests/test_parisa_script_extractor.py"
+      - "tests/test_parisa_video_pipeline.py"
       - "requirements-tts.txt"
       - "tiny-ava-v2.json"
       - "tests/test_parisa_tts.py"
@@ -33,9 +37,9 @@ jobs:
     env:
       PARISA_TTS_MODEL_DIR: ${{ github.workspace }}/.cache/parisa-tts-assets
       PARISA_TTS_THREADS: "2"
-      PARISA_TTS_SPEED: "1.0"
-      PARISA_TTS_PITCH_SHIFT: "0.0"
-      PARISA_TTS_PITCH_RANGE: "1.05"
+      PARISA_TTS_SPEED: "0.96"
+      PARISA_TTS_PITCH_SHIFT: "0.02"
+      PARISA_TTS_PITCH_RANGE: "1.12"
     steps:
       - name: Check out PR code
         uses: actions/checkout@v4

@@ -130,3 +130,10 @@ The recurring virtual host's mandatory identity, voice, studio, natural-motion a
 ## Parisa identity quality control
 
 The owner can register the canonical Parisa reference image from Telegram `/media` after uploading it via `/upload`. Image registration validates file signature, decode, size, and resolution. An optional local OpenCV YuNet + SFace provider is available for CPU inference. Visible Parisa intro/outro EDL clips are blocked unless the local provider passes; voice-only intro mode does not require face matching. Real-video validation still depends on provisioning model files and calibrating the threshold. See [PARISA_REFERENCE_SETUP.md](PARISA_REFERENCE_SETUP.md), [PARISA_LOCAL_FACE_QC.md](PARISA_LOCAL_FACE_QC.md), and [PARISA_IDENTITY_QC.md](PARISA_IDENTITY_QC.md).
+
+
+## Rights-gated background music (Draft)
+
+Background music is disabled by default. The optional long-form render path accepts an owner-uploaded audio asset only after `register_background_music_rights` records an explicit owner attestation, a traceable evidence reference, covered territory, monetized-YouTube synchronization permission, and (when applicable) an expiry date. CC BY assets also require the exact attribution text. Expired, unregistered, unsupported, non-monetized, or evidence-free tracks fail closed.
+
+When approved music is selected in `queue_edit_render(background_music_media_id=...)`, the final FFmpeg mux loops it to the video duration, applies a conservative 10% bed level, and sidechain-ducks it under Parisa's narration while preserving the existing logo-motion audio mix. No music is selected automatically and no catalog is scraped. Rights metadata is an owner attestation, not independent legal verification; keep the original license/receipt/permission proof. See `background_music.py` and `tests/test_background_music.py`.

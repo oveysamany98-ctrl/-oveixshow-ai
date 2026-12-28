@@ -67,6 +67,7 @@ class TelegramClipCollectionTests(unittest.TestCase):
     def test_smart_edit_render_rejects_stale_collection_drafts(self):
         self.assertIn("current_media_ids", self.source)
         self.assertIn("parisa_intro_media_id", self.source)
+        self.assertIn("parisa_outro_media_id", self.source)
         self.assertIn("کلیپ‌ها یا معرفی پریسا تغییر کرده‌اند", self.source)
 
     def test_smart_edit_render_submission_is_idempotent(self):
@@ -114,6 +115,7 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn('"callback_data": "clip_storyboard_menu"', self.source)
         self.assertIn("storyboard_text=storyboard_text_for_analysis", self.source)
         self.assertIn("storyboard_excluded_media_ids", self.source)
+        self.assertIn('collection.get("parisa_outro_media_id")', self.source)
         self.assertIn('analysis_result.get("source_media_ids")', self.source)
 
     def test_ready_collection_can_queue_owner_scoped_rough_cut_once(self):

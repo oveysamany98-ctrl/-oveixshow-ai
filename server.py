@@ -427,6 +427,9 @@ ALTER TABLE media_processing_tasks ADD COLUMN IF NOT EXISTS available_at TIMESTA
 CREATE INDEX IF NOT EXISTS media_processing_tasks_queue_idx
     ON media_processing_tasks (status, created_at)
     WHERE status IN ('queued','running');
+CREATE INDEX IF NOT EXISTS media_processing_tasks_available_idx
+    ON media_processing_tasks (available_at, created_at)
+    WHERE status = 'queued';
 
 ALTER TABLE telegram_clip_collections
     ADD COLUMN IF NOT EXISTS rough_cut_task_id BIGINT

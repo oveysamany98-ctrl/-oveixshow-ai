@@ -53,6 +53,7 @@ class MediaTaskLeaseTests(unittest.TestCase):
         self.assertEqual(task["lease_token"], "fenced-token")
         self.assertIn("lease_token = %s::uuid", cursor.query)
         self.assertIn("FOR UPDATE SKIP LOCKED", cursor.query)
+        self.assertIn("available_at <= NOW()", cursor.query)
         self.assertEqual(cursor.params, ("fenced-token",))
 
     def test_finish_requires_current_running_lease_and_clears_token(self):
@@ -65,6 +66,17 @@ class MediaTaskLeaseTests(unittest.TestCase):
         self.assertIn("lease_token=%s::uuid", cursor.query)
         self.assertIn("lease_token=NULL", cursor.query)
         self.assertEqual(cursor.params[-1], "current-token")
+
+    def test_retry_requeue_uses_bounded_exponential_backoff(self):
+        cursor = Cursor(rowcount=1)
+        with patch.object(server, "connect_db", return_value=Connection(cursor)):
+            server.finish_media_task_sync(
+                7, "queued", {"success": False}, "temporary failure", "current-token"
+            )
+        self.assertIn("available_at=CASE", cursor.query)
+        self.assertIn("make_interval", cursor.query)
+        self.assertEqual(cursor.params[0], "queued")
+        self.assertEqual(cursor.params[4], "queued")
 
     def test_stale_worker_cannot_commit_after_lease_was_reclaimed(self):
         cursor = Cursor(rowcount=0)

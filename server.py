@@ -2428,6 +2428,18 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
         if not safe_name.lower().endswith(".mp4"):
             safe_name += ".mp4"
         ensure_schema_sync()
+        if task_id is not None:
+            checkpoint = get_media_task_output_sync(task_id, lease_token, "assemble", 0)
+            if checkpoint:
+                replay = media_task_output_result(checkpoint, "assemble")
+                replay.update({
+                    "idempotent_replay": True,
+                    "source_media_ids_in_order": ids,
+                    "resolution": f"{width}x{height}",
+                    "frame_rate": 30,
+                    "audio": "none",
+                })
+                return replay
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -2581,6 +2593,8 @@ def assemble_video_from_media(media_ids: list[int], output_name: str = "oveixsho
             "status": "received",
             "note": "This is a silent visual rough cut, not a finished or publish-ready video. Add narration, subtitles, and licensed music, then perform quality checks.",
         }
+    except MediaTaskLeaseLost:
+        raise
     except Exception as exc:
         return failure("assembly_error", "Video assembly failed. Check B2 configuration and source files.", detail=str(exc)[:300])
 
@@ -2615,6 +2629,18 @@ def mux_narration_and_subtitles(
             safe_name += ".mp4"
         wanted = [video_id, audio_id] + ([subtitle_id] if subtitle_id else []) + ([music_id] if music_id else [])
         ensure_schema_sync()
+        if task_id is not None:
+            checkpoint = get_media_task_output_sync(task_id, lease_token, "mux", 0)
+            if checkpoint:
+                replay = media_task_output_result(checkpoint, "mux")
+                replay.update({
+                    "idempotent_replay": True,
+                    "source_video_id": video_id,
+                    "narration_media_id": audio_id,
+                    "subtitle_media_id": subtitle_id or None,
+                    "background_music": "mixed_and_ducked" if music_id else "disabled",
+                })
+                return replay
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -2946,6 +2972,8 @@ def mux_narration_and_subtitles(
             "status": "received",
             "note": "Parisa's complete spoken script comes from the narration track; only logo-motion source audio is mixed from the video. Keep the narration silent over the logo interval. Persian captions are burned into the picture and retained as a selectable MP4 text track. Review synchronization and playback.",
         }
+    except MediaTaskLeaseLost:
+        raise
     except Exception as exc:
         return failure("mux_error", "Could not add narration and subtitles. Check B2 configuration and source files.", detail=str(exc)[:300])
 

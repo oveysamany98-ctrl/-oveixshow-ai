@@ -2851,7 +2851,7 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
             return failure("invalid_edit_plan", str(exc)[:400])
         required_silence_seconds = 0.0
         required_silence_intervals = []
-        if narration_id:
+        if narration_id or narration_text:
             try:
                 from audio_validation import required_opening_silence_seconds, required_narration_silence_intervals
                 required_silence_seconds = required_opening_silence_seconds(edit_plan)

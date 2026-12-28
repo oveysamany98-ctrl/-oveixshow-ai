@@ -227,3 +227,41 @@ objects under only the `incoming/` and `outputs/` prefixes.
 The reconciliation function is covered by mocked tests for registered and
 active-upload protection, minimum age, prefix allowlisting, explicit deletion
 opt-in, bounded deletion, and fail-closed behavior on incomplete listings.
+
+
+## Worker lease fencing, retries, and Telegram idempotency
+
+The Draft branch adds two independent fencing layers:
+
+- Every media-task claim receives a fresh UUID `lease_token`. Heartbeats,
+  final status writes, retry requeues, and the EDL intermediate-output
+  checkpoint must present that exact token while the row is still
+  `running`. Stale recovery clears the token before a task can be claimed
+  again. A worker whose lease was reclaimed cannot refresh the new lease or
+  overwrite the newer worker's result.
+- Telegram webhook `update_id` values are stored in
+  `telegram_update_receipts`. Completed duplicates are acknowledged without
+  running the handler again. A concurrent in-progress duplicate receives
+  HTTP 503 so Telegram can retry; an abandoned receipt can be reclaimed after
+  30 minutes using a new UUID receipt lease. Completion and release are
+  fenced to that receipt lease.
+
+Media tasks continue to use bounded attempts (`max_attempts`) and stale
+heartbeat recovery. A task with a persisted EDL intermediate output is marked
+failed for manual recovery instead of being rendered again. A stale worker may
+finish CPU work after losing its lease, but its database checkpoint and final
+task write are rejected. Any storage object created before the fenced database
+checkpoint can remain unreferenced and is handled by the separate B2 orphan
+inventory process.
+
+The webhook receipt ledger provides duplicate suppression, not a distributed
+transaction across Telegram, Neon, and external side effects. A process crash
+after an external side effect but before the receipt is marked completed can
+still require operator review; retries are not claimed to be mathematically
+exactly-once. The 30-minute reclaim window intentionally favors avoiding
+concurrent duplicate processing over immediate recovery.
+
+CI covers fresh claims, stale-token rejection, heartbeat fencing, abandoned
+receipt reclaim, duplicate receipt suppression, and existing worker/webhook
+integration paths. These changes do not activate a worker, change production
+secrets, merge the Draft PR, or deploy the application.

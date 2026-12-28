@@ -2815,7 +2815,8 @@ def register_brand_logo_motion(media_id: int, user_id: int, chat_id: int) -> dic
 def queue_edit_render(media_ids: list[int], edit_plan: dict,
                       output_name: str = "oveixshow_edited.mp4",
                       narration_media_id: int = 0,
-                      subtitle_media_id: int = 0) -> dict:
+                      subtitle_media_id: int = 0,
+                      narration_text: str = "") -> dict:
     """Queue an EDL render for clips belonging to the configured Telegram owner."""
     try:
         if any(isinstance(value, bool) for value in media_ids):
@@ -2823,8 +2824,17 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
         ids = [int(value) for value in media_ids]
         narration_id = int(narration_media_id or 0)
         subtitle_id = int(subtitle_media_id or 0)
-        if narration_id < 0 or subtitle_id < 0 or (subtitle_id and not narration_id):
-            return failure("invalid_audio_options", "A subtitle track requires a narration audio file; media IDs must be non-negative.")
+        narration_text = str(narration_text or "").strip()
+        if narration_id < 0 or subtitle_id < 0 or (subtitle_id and not (narration_id or narration_text)):
+            return failure("invalid_audio_options", "A subtitle track requires a narration audio file or Parisa narration text; media IDs must be non-negative.")
+        if narration_id and narration_text:
+            return failure("ambiguous_narration", "Provide either an uploaded narration file or Parisa narration text, not both.")
+        if narration_text:
+            try:
+                from parisa_tts import validate_persian_text
+                narration_text = validate_persian_text(narration_text)
+            except (ImportError, ValueError) as exc:
+                return failure("invalid_parisa_narration_text", str(exc)[:400])
         segments = edit_plan.get("segments") if isinstance(edit_plan, dict) else None
         aspect = edit_plan.get("target_aspect_ratio") if isinstance(edit_plan, dict) else None
         if not ids or len(ids) > 40 or any(value <= 0 for value in ids):
@@ -2900,6 +2910,7 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
             "render_edit", {
                 "media_ids": ids, "edit_plan": edit_plan, "output_name": safe_name,
                 "narration_media_id": narration_id, "subtitle_media_id": subtitle_id,
+                "narration_text": narration_text,
                 "brand_motion_media_id": brand_motion_media_id,
                 "required_silence_seconds": required_silence_seconds,
                 "required_silence_intervals": required_silence_intervals,

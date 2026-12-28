@@ -35,11 +35,11 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - FFmpeg scene/silence analysis, pacing suggestions, dialogue-protected cut planning, and a reviewable EDL draft.
 - Telegram smart-edit workflow: designate a dedicated Parisa on-screen or voice-intro clip, place the approved 8.04-second logo motion immediately after it, save the draft, and guard render submission until the owner uploads and registers the verified logo-motion MP4 from the private media library.
 - Ordered FFmpeg EDL rendering for 16:9 and 9:16, with restrained camera-motion presets.
-- Daily Shorts planning and sequential rendering from two already-reviewed, non-overlapping highlight candidates; automatic semantic highlight detection is not claimed.
+- Daily Shorts planning and sequential rendering from two already-reviewed, non-overlapping highlight candidates; the selected source audio is retained. Automatic semantic highlight detection, hook overlays, and Shorts subtitle generation are not claimed.
 - Telegram output delivery includes owner-scoped, 15-minute private download links for completed render jobs and an inline download action for the recent media library.
 - Telegram commands: `/help`, `/upload`, `/status`, `/jobs`, `/report`, `/ideas`, `/auto`, `/create <topic>`, `/scripts`, `/script <id>`, `/media`, `/assemble <media_ids>`, and `/mux <video_id> <narration_id> [subtitle_id]`.
 
-- The EDL long-form renderer preserves audio only from explicitly marked Parisa introduction and approved logo-motion segments; ordinary source footage is made silent before concatenation.
+- The 16:9 long-form EDL renderer preserves audio only from explicitly marked Parisa introduction and approved logo-motion segments; ordinary source footage is made silent before narration is mixed. The 9:16 `short_highlight` renderer preserves the selected source video's original audio so Shorts are not rendered silently.
 - `queue_edit_render` accepts optional owner-uploaded `narration_media_id` and `subtitle_media_id`. When narration is supplied, the worker automatically muxes it with the retained Parisa/logo audio and optional selectable SRT/WebVTT track. The full-timeline narration must be silent during the Parisa-intro/logo interval; the worker verifies that opening silence with FFmpeg before muxing to prevent duplicate speech.
 - Logo motion is allowed only immediately after `parisa_on_screen_intro` or `parisa_voice_intro` in a 16:9 long-form EDL. Shorts and videos without either Parisa introduction must omit it.
 

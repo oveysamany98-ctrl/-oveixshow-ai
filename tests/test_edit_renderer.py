@@ -14,7 +14,7 @@ from edit_renderer import (
 class EditRendererCommandTests(unittest.TestCase):
     def test_preflight_accepts_valid_main_content_plan(self):
         validate_edit_plan_structure({
-            "target_aspect_ratio": "16:9",
+            "target_aspect_ratio": "9:16",
             "segments": [{"clip_index": 0, "start_seconds": 0, "end_seconds": 3}],
         }, 1)
 
@@ -29,6 +29,13 @@ class EditRendererCommandTests(unittest.TestCase):
                     validate_edit_plan_structure({
                         "target_aspect_ratio": "16:9", "segments": [segment]
                     }, 1)
+
+    def test_every_landscape_long_form_plan_requires_parisa_and_logo(self):
+        with self.assertRaisesRegex(EditRenderError, "must begin with Parisa"):
+            validate_edit_plan_structure({
+                "target_aspect_ratio": "16:9",
+                "segments": [{"clip_index": 0, "start_seconds": 0, "end_seconds": 3}],
+            }, 1)
 
     def test_preflight_requires_logo_after_any_parisa_intro(self):
         for segments in (

@@ -2235,6 +2235,62 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
         return failure("queue_error", "Could not queue the EDL render.", detail=str(exc)[:250])
 
 
+@mcp.tool()
+def queue_daily_shorts_render(media_ids: list[int], candidates: list[dict],
+                              output_name_prefix: str = "oveixshow_short") -> dict:
+    """Queue exactly two vertical Shorts from timestamped highlights in today's long videos.
+
+    Candidate timestamps must be supplied by an approved review/analysis step.
+    This tool does not guess highlights or call a paid AI service.
+    """
+    try:
+        ids = [int(value) for value in media_ids]
+        if not ids or len(ids) > 40 or any(value <= 0 for value in ids) or len(set(ids)) != len(ids):
+            return failure("invalid_media_ids", "Provide 1 to 40 unique positive source media IDs.")
+        from shorts_planner import ShortsPlanError, build_daily_shorts_plans
+        try:
+            plans = build_daily_shorts_plans(candidates, ids)
+        except ShortsPlanError as exc:
+            return failure("invalid_short_candidates", str(exc))
+        prefix = Path(str(output_name_prefix or "oveixshow_short")).name[:70]
+        if not re.fullmatch(r"[A-Za-z0-9_.\-\u0600-\u06FF ]+", prefix):
+            return failure("invalid_output_name", "Output name prefix contains unsupported characters.")
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                if owner is None:
+                    return failure("owner_not_configured", "Telegram owner is not configured.")
+                cur.execute(
+                    "SELECT id, user_id, chat_id, content_type FROM media_objects WHERE id = ANY(%s)",
+                    (ids,),
+                )
+                rows = {int(row["id"]): row for row in cur.fetchall()}
+        if any(value not in rows for value in ids):
+            return failure("media_not_found", "One or more same-day long-form source videos were not found.")
+        if any(
+            row["user_id"] != owner["user_id"] or row["chat_id"] != owner["chat_id"]
+            or not str(row["content_type"] or "").startswith("video/")
+            for row in (rows[value] for value in ids)
+        ):
+            return failure("owner_or_media_mismatch", "All source videos must belong to the configured private Telegram owner.")
+        task_id = enqueue_media_task_sync(
+            "render_shorts",
+            {"media_ids": ids, "candidates": candidates, "output_name_prefix": prefix},
+            owner["user_id"], owner["chat_id"],
+        )
+        return {
+            "success": True, "status": "queued", "task_id": task_id,
+            "short_count": len(plans), "target_aspect_ratio": "9:16",
+            "selected_candidate_ids": [plan["candidate_id"] for plan in plans],
+            "source_media_ids_in_order": ids,
+            "message": "Exactly two vertical Shorts were queued. No paid AI API is called; candidates must already contain reviewed timestamps.",
+        }
+    except Exception as exc:
+        return failure("queue_error", "Could not queue the daily Shorts render.", detail=str(exc)[:250])
+
+
 def inspect_media_for_edit_planner(media_ids, user_id, chat_id):
     """Download owner-scoped clips temporarily and return verified metadata only."""
     ids = [int(value) for value in media_ids]

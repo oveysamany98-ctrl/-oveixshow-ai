@@ -3,8 +3,6 @@
 The webhook receives synthetic Updates only. Database and outbound Telegram
 send helpers are replaced with in-memory fakes, so no real user is messaged.
 """
-import hashlib
-import json
 import os
 import unittest
 from unittest.mock import patch
@@ -33,7 +31,7 @@ class FakeCursor:
             self.row = self.db.owner
         elif normalized.startswith("insert into telegram_owner"):
             if self.db.owner is None:
-                self.db.owner = {"user_id": params[1], "chat_id": params[2]}
+                self.db.owner = {"user_id": params[0], "chat_id": params[1]}
             self.row = None
         else:
             raise AssertionError("Unexpected SQL in Telegram webhook sandbox: " + normalized)
@@ -81,7 +79,7 @@ class TelegramWebhookSandboxTests(unittest.TestCase):
         self.schema.start()
         self.addCleanup(self.schema.stop)
         self.connection = patch.object(server, "connect_db", side_effect=self.db.connect)
-        self.connection.start()
+        self.connection_mock = self.connection.start()
         self.addCleanup(self.connection.stop)
 
         async def capture_menu(chat_id, message):
@@ -100,7 +98,7 @@ class TelegramWebhookSandboxTests(unittest.TestCase):
         self.send.start()
         self.addCleanup(self.send.stop)
         self.telegram_call = patch.object(server, "telegram_call", side_effect=forbidden_real_telegram_call)
-        self.telegram_call.start()
+        self.telegram_call_mock = self.telegram_call.start()
         self.addCleanup(self.telegram_call.stop)
 
     def post_update(self, update, secret=None):
@@ -130,12 +128,12 @@ class TelegramWebhookSandboxTests(unittest.TestCase):
         self.assertEqual(self.db.owner, {"user_id": self.USER_ID, "chat_id": self.CHAT_ID})
         self.assertEqual(len(self.sent), 1)
         self.assertEqual(self.sent[0][0:2], ("menu", self.CHAT_ID))
-        self.telegram_call.assert_not_called()
+        self.telegram_call_mock.assert_not_called()
 
     def test_invalid_webhook_secret_is_rejected_before_database_access(self):
         response = self.post_update(self.private_start_update(), secret="invalid")
         self.assertEqual(response.status_code, 401)
-        self.connection.assert_not_called()
+        self.connection_mock.assert_not_called()
         self.assertEqual(self.sent, [])
 
     def test_group_update_is_ignored_without_database_or_outbound_message(self):

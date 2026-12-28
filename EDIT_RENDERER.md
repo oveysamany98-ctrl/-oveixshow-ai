@@ -128,3 +128,5 @@ The deterministic editorial planner accepts optional `protected_intervals` (sour
 
 
 Subtitle cue integration: `analyze_edit_sources` optionally accepts `subtitle_cues_by_clip`, one list per source clip, with numeric `start_seconds` and `end_seconds` values. Nearby cues (up to a 0.30-second gap by default) are merged into protected speech blocks and passed to the editorial planner. This does not transcribe audio or infer meaning; it uses timestamps supplied by an upstream subtitle/transcription stage. Cue text is not required or stored by this timing helper.
+
+The same MCP tool can instead accept `subtitle_text_by_clip`: one SRT or WebVTT text string per clip (up to 200000 characters each). The parser extracts only cue timestamps, supports comma- or period-based millisecond separators and optional WebVTT cue settings, and discards subtitle wording. Do not supply both subtitle input formats in one request. The parser validates cue bounds and caps the file at 500 cues; the combined protected-interval planner input is capped at 200 intervals per clip. This is timestamp parsing only—no speech recognition or paid transcription service is called.

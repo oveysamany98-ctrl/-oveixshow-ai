@@ -435,6 +435,20 @@ CREATE INDEX IF NOT EXISTS media_processing_tasks_available_idx
     ON media_processing_tasks (available_at, created_at)
     WHERE status = 'queued';
 
+CREATE TABLE IF NOT EXISTS media_task_outputs (
+    id BIGSERIAL PRIMARY KEY,
+    task_id BIGINT NOT NULL REFERENCES media_processing_tasks(id) ON DELETE CASCADE,
+    stage TEXT NOT NULL CHECK (stage IN ('assemble','mux','render_edit','render_shorts')),
+    output_index INTEGER NOT NULL DEFAULT 0 CHECK (output_index >= 0),
+    media_object_id BIGINT NOT NULL REFERENCES media_objects(id) ON DELETE RESTRICT,
+    production_job_id BIGINT REFERENCES production_jobs(id) ON DELETE SET NULL,
+    object_key TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(task_id, stage, output_index)
+);
+CREATE INDEX IF NOT EXISTS media_task_outputs_media_idx
+    ON media_task_outputs(media_object_id);
+
 ALTER TABLE telegram_clip_collections
     ADD COLUMN IF NOT EXISTS rough_cut_task_id BIGINT
     REFERENCES media_processing_tasks(id) ON DELETE SET NULL;
@@ -2274,6 +2288,156 @@ def _register_media_task_output(
                         f"Worker lease lost while checkpointing task #{int(task_id)}."
                     )
     return result
+
+
+def get_media_task_output_sync(task_id, lease_token, stage, output_index=0):
+    """Return a previously committed output for the current task lease, if any."""
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id FROM media_processing_tasks
+                   WHERE id=%s AND status='running' AND lease_token=%s::uuid
+                   FOR UPDATE""",
+                (int(task_id), str(lease_token or "")),
+            )
+            if not cur.fetchone():
+                raise MediaTaskLeaseLost(
+                    f"Worker lease lost for media task #{int(task_id)} before checkpoint lookup."
+                )
+            cur.execute(
+                """SELECT o.media_object_id AS output_media_id,
+                          o.production_job_id, m.file_name, m.file_size,
+                          m.content_type, o.object_key
+                   FROM media_task_outputs o
+                   JOIN media_objects m ON m.id=o.media_object_id
+                   WHERE o.task_id=%s AND o.stage=%s AND o.output_index=%s""",
+                (int(task_id), str(stage), int(output_index)),
+            )
+            return cur.fetchone()
+
+
+def persist_media_task_output_sync(
+    task_id, lease_token, stage, output_index, object_key,
+    file_name, file_size, user_id, chat_id, brief, notes,
+):
+    """Atomically register a deterministic B2 object and its task checkpoint in Neon."""
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT user_id, chat_id FROM media_processing_tasks
+                   WHERE id=%s AND status='running' AND lease_token=%s::uuid
+                   FOR UPDATE""",
+                (int(task_id), str(lease_token or "")),
+            )
+            task_owner = cur.fetchone()
+            if not task_owner:
+                raise MediaTaskLeaseLost(
+                    f"Worker lease lost for media task #{int(task_id)} before output registration."
+                )
+            if int(task_owner["user_id"]) != int(user_id) or int(task_owner["chat_id"]) != int(chat_id):
+                raise ValueError("Output owner does not match the leased task owner.")
+            cur.execute(
+                """SELECT o.media_object_id AS output_media_id,
+                          o.production_job_id, m.file_name, m.file_size,
+                          m.content_type, o.object_key
+                   FROM media_task_outputs o
+                   JOIN media_objects m ON m.id=o.media_object_id
+                   WHERE o.task_id=%s AND o.stage=%s AND o.output_index=%s""",
+                (int(task_id), str(stage), int(output_index)),
+            )
+            existing = cur.fetchone()
+            if existing:
+                return existing
+            cur.execute(
+                """SELECT id FROM media_objects WHERE object_key=%s
+                   AND user_id=%s AND chat_id=%s""",
+                (str(object_key), int(user_id), int(chat_id)),
+            )
+            existing_media = cur.fetchone()
+            if existing_media:
+                output_media_id = int(existing_media["id"])
+            else:
+                cur.execute(
+                    """INSERT INTO media_objects
+                       (user_id, chat_id, object_key, file_name, file_size, content_type)
+                       VALUES (%s,%s,%s,%s,%s,'video/mp4') RETURNING id""",
+                    (int(user_id), int(chat_id), str(object_key), str(file_name), int(file_size)),
+                )
+                output_media_id = int(cur.fetchone()["id"])
+            cur.execute(
+                """INSERT INTO production_jobs (media_object_id, brief, notes)
+                   VALUES (%s,%s,%s) RETURNING id""",
+                (output_media_id, str(brief), str(notes)),
+            )
+            production_job_id = int(cur.fetchone()["id"])
+            cur.execute(
+                """INSERT INTO media_task_outputs
+                   (task_id, stage, output_index, media_object_id,
+                    production_job_id, object_key)
+                   VALUES (%s,%s,%s,%s,%s,%s)
+                   ON CONFLICT (task_id, stage, output_index) DO NOTHING
+                   RETURNING media_object_id""",
+                (int(task_id), str(stage), int(output_index), output_media_id,
+                 production_job_id, str(object_key)),
+            )
+            if cur.fetchone() is None:
+                cur.execute(
+                    """SELECT o.media_object_id AS output_media_id,
+                              o.production_job_id, m.file_name, m.file_size,
+                              m.content_type, o.object_key
+                       FROM media_task_outputs o
+                       JOIN media_objects m ON m.id=o.media_object_id
+                       WHERE o.task_id=%s AND o.stage=%s AND o.output_index=%s""",
+                    (int(task_id), str(stage), int(output_index)),
+                )
+                return cur.fetchone()
+            cur.execute(
+                """UPDATE media_processing_tasks
+                   SET result=COALESCE(result, '{}'::jsonb) ||
+                       jsonb_build_object(
+                           'output_media_id', %s,
+                           'production_job_id', %s,
+                           'checkpoint_stage', %s,
+                           'checkpoint_outputs',
+                           COALESCE(result->'checkpoint_outputs', '{}'::jsonb) ||
+                           jsonb_build_object(%s, jsonb_build_object(
+                               'output_media_id', %s, 'production_job_id', %s,
+                               'object_key', %s
+                           ))
+                       ),
+                       updated_at=NOW()
+                   WHERE id=%s AND status='running' AND lease_token=%s::uuid""",
+                (output_media_id, production_job_id, str(stage), str(stage),
+                 output_media_id, production_job_id, str(object_key),
+                 int(task_id), str(lease_token or "")),
+            )
+            if cur.rowcount != 1:
+                raise MediaTaskLeaseLost(
+                    f"Worker lease lost while checkpointing media task #{int(task_id)}."
+                )
+            return {
+                "output_media_id": output_media_id,
+                "production_job_id": production_job_id,
+                "file_name": str(file_name),
+                "file_size": int(file_size),
+                "content_type": "video/mp4",
+                "object_key": str(object_key),
+            }
+
+
+def media_task_output_result(output, stage):
+    if not output:
+        return None
+    return {
+        "success": True,
+        "output_media_id": int(output["output_media_id"]),
+        "production_job_id": int(output["production_job_id"]) if output.get("production_job_id") else None,
+        "file_name": output.get("file_name"),
+        "file_size": int(output["file_size"]) if output.get("file_size") is not None else None,
+        "status": "received",
+        "recovered_checkpoint": True,
+        "checkpoint_stage": str(stage),
+    }
 
 
 @mcp.tool()

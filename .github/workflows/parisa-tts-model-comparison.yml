@@ -31,7 +31,6 @@ jobs:
     timeout-minutes: 60
     env:
       PARISA_TTS_MODEL_DIR: ${{ github.workspace }}/.cache/tiny-ava
-      PARISA_AVA_MODEL_DIR: ${{ github.workspace }}/.cache/ava-82m
       HF_HOME: ${{ github.workspace }}/.cache/huggingface
       HF_HUB_DISABLE_TELEMETRY: "1"
       CUDA_VISIBLE_DEVICES: ""
@@ -56,9 +55,8 @@ jobs:
         with:
           path: |
             .cache/tiny-ava
-            .cache/ava-82m
             .cache/huggingface
-          key: parisa-tts-compare-${{ runner.os }}-tinyava-ee49d4f5-ava-24160e4-whisper-tiny
+          key: parisa-tts-compare-${{ runner.os }}-tinyava-ee49d4f5-ava-main-whisper-tiny
 
       - name: Download and verify tiny-ava v2 and G2P assets
         if: steps.models-cache.outputs.cache-hit != 'true'
@@ -131,7 +129,7 @@ jobs:
             --tiny-model-dir "$PARISA_TTS_MODEL_DIR" \
             --ava-model-id "xmanii/Ava-82M" \
             --asr-cache-dir "$HF_HOME/whisper" \
-            "\${ARGS[@]}"
+            "${ARGS[@]}"
 
       - name: Upload comparison WAVs and report
         uses: actions/upload-artifact@v4

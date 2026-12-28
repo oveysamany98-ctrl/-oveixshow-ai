@@ -3099,9 +3099,9 @@ async def media_task_heartbeat(task_id):
             print(f"Media task #{task_id}: heartbeat database error: {str(exc)[:300]}", flush=True)
 
 
-async def notify_media_task(chat_id, message):
+async def notify_media_task(chat_id, message, reply_markup=None):
     try:
-        await telegram_send(chat_id, message)
+        await telegram_send(chat_id, message, reply_markup=reply_markup)
     except Exception as exc:
         print(f"Telegram notification failed: {str(exc)[:300]}", flush=True)
 
@@ -3245,7 +3245,23 @@ async def process_media_task(task):
                     f"شناسه پرونده: {result.get('production_job_id')}\n"
                     "نریشن اضافه شده؛ زیرنویس در صورت ارسال به شکل ترک قابل انتخاب است. موسیقی اضافه نشده."
                 )
-            await notify_media_task(task["chat_id"], message)
+            output_ids = []
+            if task_type == "render_shorts":
+                output_ids = [
+                    int(value) for value in result.get("output_media_ids", [])
+                    if value is not None
+                ]
+            elif result.get("output_media_id"):
+                output_ids = [int(result["output_media_id"])]
+            download_markup = None
+            if output_ids:
+                download_markup = {
+                    "inline_keyboard": [
+                        [{"text": f"⬇️ دریافت فایل {index + 1}", "callback_data": f"media_download:{media_id}"}]
+                        for index, media_id in enumerate(output_ids[:4])
+                    ]
+                }
+            await notify_media_task(task["chat_id"], message, reply_markup=download_markup)
         else:
             error = str(result.get("message") or result.get("error") or result.get("status") or "Media processing failed.")
             partial_ids = result.get("partial_output_media_ids") if isinstance(result, dict) else None

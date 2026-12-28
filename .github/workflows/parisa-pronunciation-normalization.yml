@@ -6,7 +6,11 @@ on:
       - feature/parisa-persian-tts
     paths:
       - "parisa_tts.py"
+      - "parisa_persian_diacritics.py"
+      - "parisa_script_extractor.py"
       - "parisa_tts_audit.py"
+      - "tests/test_parisa_script_extractor.py"
+      - "tests/test_parisa_persian_diacritics.py"
       - "tests/test_parisa_tts.py"
       - ".github/workflows/parisa-pronunciation-normalization.yml"
   pull_request:
@@ -37,8 +41,11 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-tts.txt
-      - name: Run Parisa G2P unit tests
-        run: python -m unittest discover -s tests -p "test_parisa_tts.py" -v
+      - name: Run Parisa pronunciation and script-preparation unit tests
+        run: |
+          python -m unittest discover -s tests -p "test_parisa_tts.py" -v
+          python -m unittest discover -s tests -p "test_parisa_script_extractor.py" -v
+          python -m unittest discover -s tests -p "test_parisa_persian_diacritics.py" -v
       - name: Restore pinned TTS assets
         id: model-cache
         uses: actions/cache@v4

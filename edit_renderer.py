@@ -185,12 +185,12 @@ def _verify_rendered_output(ffmpeg: str, output_path: Path, expected_duration: f
         raise EditRenderError(
             f"Rendered MP4 failed its decode check: {diagnostic[-800:]}"
         )
-    video_streams = re.findall(r"Stream #\\d+:\\d+.*Video:", diagnostic)
-    audio_streams = re.findall(r"Stream #\\d+:\\d+.*Audio:", diagnostic)
+    video_streams = re.findall(r"Stream #\d+:\d+.*Video:", diagnostic)
+    audio_streams = re.findall(r"Stream #\d+:\d+.*Audio:", diagnostic)
     duration_match = re.search(
-        r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", diagnostic
+        r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", diagnostic
     )
-    dimensions_match = re.search(r"(\\d{2,5})x(\\d{2,5})", diagnostic)
+    dimensions_match = re.search(r"(\d{2,5})x(\d{2,5})", diagnostic)
     if not video_streams or not audio_streams or not duration_match or not dimensions_match:
         raise EditRenderError("Rendered MP4 is missing a required audio/video stream or readable metadata.")
     hours, minutes, seconds = duration_match.groups()

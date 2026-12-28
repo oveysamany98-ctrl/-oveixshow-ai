@@ -15,7 +15,7 @@ def _timestamp(seconds: float) -> str:
 
 
 def _wrap_caption(text: str, width: int = 42) -> str:
-    words = re.sub(r"\\s+", " ", str(text or "")).strip().split(" ")
+    words = re.sub(r"\s+", " ", str(text or "")).strip().split(" ")
     lines: list[str] = []
     current = ""
     for word in words:
@@ -29,7 +29,7 @@ def _wrap_caption(text: str, width: int = 42) -> str:
             current = candidate
     if current:
         lines.append(current)
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def build_parisa_srt(
@@ -58,15 +58,15 @@ def build_parisa_srt(
         for item in chunks:
             if not isinstance(item, dict):
                 raise ValueError("TTS caption chunk must be an object.")
-            text = _wrap_caption(item.get("text", ""))
+            caption = _wrap_caption(item.get("text", ""))
             duration = float(item.get("duration_seconds", 0))
             gap = float(item.get("gap_after_seconds", 0))
-            if not text or not math.isfinite(duration) or not math.isfinite(gap) or duration <= 0 or gap < 0:
+            if not caption or not math.isfinite(duration) or not math.isfinite(gap) or duration <= 0 or gap < 0:
                 raise ValueError("TTS caption chunk has invalid text or timing.")
             end = cursor + duration
             if end > limit + 0.025:
                 raise ValueError("Caption timing exceeds its narration section.")
-            cues.append((cursor, min(end, limit), text))
+            cues.append((cursor, min(end, limit), caption))
             cursor = end + gap
         return cursor
 
@@ -80,9 +80,9 @@ def build_parisa_srt(
 
     blocks = []
     previous_end = -1.0
-    for index, (start, end, text) in enumerate(cues, 1):
+    for index, (start, end, caption) in enumerate(cues, 1):
         if start < previous_end - 0.001 or end <= start:
             raise ValueError("Generated subtitle cues overlap or have invalid duration.")
-        blocks.append(f"{index}\\n{_timestamp(start)} --> {_timestamp(end)}\\n{text}")
+        blocks.append(f"{index}\n{_timestamp(start)} --> {_timestamp(end)}\n{caption}")
         previous_end = end
-    return "\\n\\n".join(blocks) + "\\n"
+    return "\n\n".join(blocks) + "\n"

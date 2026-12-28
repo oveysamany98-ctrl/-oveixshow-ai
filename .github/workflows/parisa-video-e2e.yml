@@ -12,6 +12,7 @@ on:
       - "subtitle_burnin.py"
       - "subtitle_timing.py"
       - "tests/test_parisa_subtitles.py"
+      - "tests/test_subtitle_burnin.py"
       - "parisa_video_e2e_smoke.py"
       - "audio_validation.py"
       - "edit_plan_builder.py"
@@ -120,6 +121,7 @@ jobs:
           python -m unittest discover -s tests -p "test_parisa_script_extractor.py" -v
           python -m unittest discover -s tests -p "test_parisa_video_pipeline.py" -v
           python -m unittest discover -s tests -p "test_parisa_subtitles.py" -v
+          python -m unittest discover -s tests -p "test_subtitle_burnin.py" -v
 
       - name: Generate Parisa narration and mux a real MP4
         run: python -u parisa_video_e2e_smoke.py

@@ -403,6 +403,11 @@ ALTER TABLE telegram_clip_collections
 ALTER TABLE telegram_clip_collections
     ADD COLUMN IF NOT EXISTS parisa_intro_mode TEXT;
 ALTER TABLE telegram_clip_collections
+    ADD COLUMN IF NOT EXISTS parisa_outro_media_id BIGINT
+    REFERENCES media_objects(id) ON DELETE SET NULL;
+ALTER TABLE telegram_clip_collections
+    ADD COLUMN IF NOT EXISTS parisa_outro_mode TEXT;
+ALTER TABLE telegram_clip_collections
     ADD COLUMN IF NOT EXISTS storyboard_script_id BIGINT
     REFERENCES scripts(id) ON DELETE SET NULL;
 
@@ -438,9 +443,12 @@ CREATE TABLE IF NOT EXISTS media_audio_requirements (
     media_object_id BIGINT PRIMARY KEY REFERENCES media_objects(id) ON DELETE CASCADE,
     required_opening_silence_seconds DOUBLE PRECISION NOT NULL DEFAULT 0
         CHECK (required_opening_silence_seconds >= 0 AND required_opening_silence_seconds <= 60),
+    required_silence_intervals JSONB NOT NULL DEFAULT '[]'::jsonb,
     source_task_id BIGINT REFERENCES media_processing_tasks(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE media_audio_requirements
+    ADD COLUMN IF NOT EXISTS required_silence_intervals JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 DO $migrate$
 BEGIN
@@ -3981,6 +3989,42 @@ async def telegram_webhook(request: Request):
             )
             await telegram_send(chat_id, message)
             return JSONResponse({"ok": True})
+        if command_name.startswith("clip_outro_screen:"):
+            try:
+                outro_media_id = int(command_name.split(":", 1)[1])
+            except (TypeError, ValueError):
+                await telegram_send(chat_id, "شناسه کلیپ پایان معتبر نیست.")
+                return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT c.id FROM telegram_clip_collections c
+                           JOIN telegram_clip_collection_items i ON i.collection_id=c.id
+                           JOIN media_objects m ON m.id=i.media_object_id
+                           WHERE c.user_id=%s AND c.chat_id=%s AND c.status='ready'
+                             AND m.id=%s AND m.user_id=%s AND m.chat_id=%s
+                             AND m.content_type LIKE 'video/%%'
+                           ORDER BY c.created_at DESC LIMIT 1""",
+                        (user_id, chat_id, outro_media_id, user_id, chat_id),
+                    )
+                    collection = cur.fetchone()
+                    if collection:
+                        cur.execute(
+                            """UPDATE telegram_clip_collections
+                               SET parisa_outro_media_id=%s, parisa_outro_mode='parisa_on_screen_outro',
+                                   updated_at=NOW()
+                               WHERE id=%s AND user_id=%s AND chat_id=%s""",
+                            (outro_media_id, collection["id"], user_id, chat_id),
+                        )
+            if not collection:
+                await telegram_send(chat_id, "این کلیپ در مجموعه آمادهٔ فعلی پیدا نشد یا فایل ویدیویی نیست.")
+            else:
+                await telegram_send(chat_id, "✅ کلیپ پایانی تصویری پریسا ثبت شد و در تدوین آخرین بخش قرار می‌گیرد.",
+                    reply_markup={"inline_keyboard": [
+                        [{"text": "🧠 تحلیل هوشمند تدوین", "callback_data": "clip_pace_menu"}],
+                        [{"text": "📋 نمایش مجموعه", "callback_data": "clip_show"}],
+                    ]})
+            return JSONResponse({"ok": True})
         if command_name.startswith(("clip_intro_screen:", "clip_intro_voice:")):
             try:
                 intro_media_id = int(command_name.split(":", 1)[1])
@@ -4074,6 +4118,7 @@ async def telegram_webhook(request: Request):
                 with conn.cursor() as cur:
                     cur.execute(
                         """SELECT c.status, c.parisa_intro_media_id, c.parisa_intro_mode,
+                                  c.parisa_outro_media_id, c.parisa_outro_mode,
                                   ARRAY(
                                       SELECT i.media_object_id
                                       FROM telegram_clip_collection_items i
@@ -4094,6 +4139,10 @@ async def telegram_webhook(request: Request):
                    != int(plan.get("parisa_intro_media_id") or 0)
                 or (current_collection["parisa_intro_mode"] or "")
                    != (plan.get("parisa_intro_mode") or "")
+                or int(current_collection["parisa_outro_media_id"] or 0)
+                   != int(plan.get("parisa_outro_media_id") or 0)
+                or (current_collection["parisa_outro_mode"] or "")
+                   != (plan.get("parisa_outro_mode") or "")
             ):
                 await telegram_send(
                     chat_id,
@@ -4266,7 +4315,7 @@ async def telegram_webhook(request: Request):
                 with conn.cursor() as cur:
                     cur.execute(
                         """SELECT id, status, parisa_intro_media_id, parisa_intro_mode,
-                                  storyboard_script_id
+                                  parisa_outro_media_id, parisa_outro_mode, storyboard_script_id
                            FROM telegram_clip_collections
                            WHERE user_id=%s AND chat_id=%s
                            ORDER BY created_at DESC LIMIT 1""",
@@ -4382,6 +4431,9 @@ async def telegram_webhook(request: Request):
                     plan = add_parisa_intro_and_brand_motion(
                         plan, media_ids, analysis_result.get("clips", []),
                         intro_id, intro_mode,
+                        outro_media_id=(int(collection["parisa_outro_media_id"])
+                                        if collection.get("parisa_outro_media_id") else None),
+                        outro_mode=collection.get("parisa_outro_mode"),
                     )
                 except ValueError as exc:
                     await telegram_send(chat_id, "مقدمهٔ پریسا به طرح اضافه نشد: " + str(exc)[:500])
@@ -4389,6 +4441,7 @@ async def telegram_webhook(request: Request):
             else:
                 plan["contains_parisa_intro"] = False
                 plan["contains_brand_intro"] = False
+                plan["contains_parisa_outro"] = False
             plan["review_required"] = True
             segments = plan.get("segments") or []
             total_seconds = sum(
@@ -4446,6 +4499,8 @@ async def telegram_webhook(request: Request):
                 )
             if plan.get("contains_parisa_intro"):
                 lines.append("مقدمهٔ پریسا و لوگوموشن ۸٫۰۴ ثانیه‌ای در ابتدای طرح قرار گرفتند.")
+            if plan.get("contains_parisa_outro"):
+                lines.append("پایان تصویری پریسا به‌عنوان آخرین بخش طرح قرار گرفت.")
             else:
                 lines.append("برای فعال‌کردن رندر بلند، یکی از کلیپ‌ها را به‌عنوان معرفی تصویری یا صدای معرفی پریسا انتخاب کن.")
             await telegram_send_long(chat_id, "\n".join(lines))
@@ -4466,7 +4521,8 @@ async def telegram_webhook(request: Request):
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        """SELECT id, status, parisa_intro_media_id, parisa_intro_mode
+                        """SELECT id, status, parisa_intro_media_id, parisa_intro_mode,
+                                  parisa_outro_media_id, parisa_outro_mode
                            FROM telegram_clip_collections
                            WHERE user_id=%s AND chat_id=%s
                            ORDER BY created_at DESC LIMIT 1""",
@@ -4537,6 +4593,8 @@ async def telegram_webhook(request: Request):
             if collection.get("parisa_intro_media_id"):
                 intro_kind = "تصویری" if collection.get("parisa_intro_mode") == "parisa_on_screen_intro" else "صوتی"
                 lines.append(f"معرفی پریسا: کلیپ شناسه {collection['parisa_intro_media_id']} ({intro_kind})")
+            if collection.get("parisa_outro_media_id"):
+                lines.append(f"پایان تصویری پریسا: کلیپ شناسه {collection['parisa_outro_media_id']}")
             elif collection["status"] == "ready":
                 lines.append("برای ویدیوی بلند، یک کلیپ اختصاصی معرفی پریسا را انتخاب کن؛ لوگوموشن فقط بعد از آن قرار می‌گیرد.")
             rows = []
@@ -4551,6 +4609,9 @@ async def telegram_webhook(request: Request):
                     rows.append([
                         {"text": "👩‍🎤 معرفی تصویری پریسا", "callback_data": f"clip_intro_screen:{item['id']}"},
                         {"text": "🎧 صدای معرفی پریسا", "callback_data": f"clip_intro_voice:{item['id']}"},
+                    ])
+                    rows.append([
+                        {"text": "🎬 پایان تصویری پریسا", "callback_data": f"clip_outro_screen:{item['id']}"},
                     ])
             rows.extend([
                 [{"text": "➕ افزودن کلیپ", "callback_data": "clip_add"}],

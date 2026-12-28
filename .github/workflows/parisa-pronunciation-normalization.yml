@@ -92,8 +92,8 @@ jobs:
           root=pathlib.Path(os.environ["RUNNER_TEMP"])/"parisa-pronunciation-experiments"
           files=sorted(root.glob("parisa-*.wav"))
           assert len(files)==5, f"Expected five WAVs, got {len(files)}"
-brand=json.loads((root/"parisa-brand_v_override-generation.json").read_text(encoding="utf-8"))
-assert any("oː v eɪ k s" in chunk for chunk in brand["phonemes"]), f"Expected explicit /oːveɪks/ brand override in G2P output: {brand['phonemes']}"
+          brand=json.loads((root/"parisa-brand_v_override-generation.json").read_text(encoding="utf-8"))
+          assert any("oː v eɪ k s" in chunk for chunk in brand["phonemes"]), f"Expected explicit /oːveɪks/ brand override in G2P output: {brand['phonemes']}"
           for p in files:
             x,sr=sf.read(p,dtype="float32")
             assert sr==24000 and x.ndim==1 and len(x)>12000 and np.isfinite(x).all()

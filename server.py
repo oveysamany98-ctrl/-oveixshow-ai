@@ -4265,6 +4265,9 @@ class MediaTaskLeaseLost(RuntimeError):
     """Raised when a worker attempts to mutate a task after losing its lease."""
 
 
+# All task state transitions below are fenced by the UUID returned at claim time.
+
+
 def finish_media_task_sync(task_id, status, result=None, error=None, lease_token=None):
     if status not in {"completed", "queued", "failed"}:
         raise ValueError("Invalid media task completion status.")

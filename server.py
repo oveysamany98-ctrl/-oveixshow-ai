@@ -4054,7 +4054,7 @@ def enqueue_media_task_sync(task_type, payload, user_id, chat_id):
     return int(row["id"])
 
 
-def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_name, brand_motion_media_id=0, task_id=None, lease_token=None):
+def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_name, brand_motion_media_id=0, task_id=None, lease_token=None, checkpoint_mode="intermediate"):
     """Render an owner-scoped EDL from private B2 clips and save the output."""
     try:
         from edit_renderer import EditRenderError, render_edit_plan
@@ -4197,7 +4197,42 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                                          created_at=NOW()""",
                         (output_row["id"], required_silence, json.dumps(required_intervals)),
                     )
-                    if task_id is not None:
+                    if task_id is not None and checkpoint_mode == "shorts":
+                        cur.execute(
+                            """SELECT result FROM media_processing_tasks
+                               WHERE id=%s AND status='running' AND lease_token=%s::uuid
+                               FOR UPDATE""",
+                            (int(task_id), str(lease_token or "")),
+                        )
+                        task_row = cur.fetchone()
+                        if not task_row:
+                            raise MediaTaskLeaseLost(
+                                "Media task lease was lost before the Shorts output checkpoint."
+                            )
+                        checkpoint = task_row.get("result") or {}
+                        partial_ids = list(checkpoint.get("partial_output_media_ids") or [])
+                        output_id = int(output_row["id"])
+                        if output_id not in partial_ids:
+                            partial_ids.append(output_id)
+                        cur.execute(
+                            """UPDATE media_processing_tasks
+                               SET result=%s::jsonb, updated_at=NOW()
+                               WHERE id=%s AND status='running' AND lease_token=%s::uuid""",
+                            (
+                                json.dumps({
+                                    "success": False,
+                                    "partial_output_media_ids": partial_ids,
+                                    "recovery_stage": "shorts_item_persisted",
+                                }),
+                                int(task_id),
+                                str(lease_token or ""),
+                            ),
+                        )
+                        if cur.rowcount != 1:
+                            raise MediaTaskLeaseLost(
+                                "Media task lease was lost while saving the Shorts output checkpoint."
+                            )
+                    elif task_id is not None:
                         cur.execute(
                             """UPDATE media_processing_tasks
                                SET result=jsonb_build_object(
@@ -4330,22 +4365,34 @@ def recover_stale_media_tasks_sync():
             cur.execute(
                 """UPDATE media_processing_tasks
                    SET status = CASE
-                           WHEN result ? 'intermediate_output_media_id' THEN 'failed'
+                           WHEN result ? 'intermediate_output_media_id'
+                             OR (jsonb_typeof(result->'partial_output_media_ids')='array'
+                                 AND jsonb_array_length(result->'partial_output_media_ids') > 0)
+                               THEN 'failed'
                            WHEN attempts < max_attempts THEN 'queued'
                            ELSE 'failed'
                        END,
                        error = CASE
                            WHEN result ? 'intermediate_output_media_id'
                                THEN 'Worker stopped after the EDL render was saved; recover the intermediate file from /media.'
+                           WHEN jsonb_typeof(result->'partial_output_media_ids')='array'
+                             AND jsonb_array_length(result->'partial_output_media_ids') > 0
+                               THEN 'Worker stopped after one or more Shorts were saved; recover the partial files from /media.'
                            ELSE 'No worker heartbeat received; stale task recovered.'
                        END,
                        updated_at = NOW(),
                        finished_at = CASE
-                           WHEN result ? 'intermediate_output_media_id' OR attempts >= max_attempts THEN NOW()
+                           WHEN result ? 'intermediate_output_media_id'
+                             OR (jsonb_typeof(result->'partial_output_media_ids')='array'
+                                 AND jsonb_array_length(result->'partial_output_media_ids') > 0)
+                             OR attempts >= max_attempts THEN NOW()
                            ELSE NULL
                        END,
                        available_at = CASE
-                           WHEN result ? 'intermediate_output_media_id' OR attempts >= max_attempts
+                           WHEN result ? 'intermediate_output_media_id'
+                             OR (jsonb_typeof(result->'partial_output_media_ids')='array'
+                                 AND jsonb_array_length(result->'partial_output_media_ids') > 0)
+                             OR attempts >= max_attempts
                                THEN available_at
                            ELSE NOW() + INTERVAL '30 seconds'
                        END,
@@ -4609,6 +4656,7 @@ async def process_media_task(task):
                         render_edit_video_from_media,
                         payload["media_ids"], plan, task["user_id"], task["chat_id"],
                         payload.get("output_name_prefix", "oveixshow_short") + f"_{short_number}.mp4",
+                        task_id=task_id, lease_token=lease_token, checkpoint_mode="shorts",
                     )
                 except Exception as exc:
                     result = {

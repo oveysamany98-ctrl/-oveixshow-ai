@@ -81,6 +81,22 @@ class TelegramWebhookSandboxTests(unittest.TestCase):
         self.connection = patch.object(server, "connect_db", side_effect=self.db.connect)
         self.connection_mock = self.connection.start()
         self.addCleanup(self.connection.stop)
+        self.receipt_claim = patch.object(
+            server, "claim_telegram_update_sync",
+            return_value={"state": "claimed", "lease_token": "sandbox-receipt-token"},
+        )
+        self.receipt_claim.start()
+        self.addCleanup(self.receipt_claim.stop)
+        self.receipt_complete = patch.object(
+            server, "complete_telegram_update_sync", return_value=True
+        )
+        self.receipt_complete.start()
+        self.addCleanup(self.receipt_complete.stop)
+        self.receipt_release = patch.object(
+            server, "release_telegram_update_sync", return_value=True
+        )
+        self.receipt_release.start()
+        self.addCleanup(self.receipt_release.stop)
 
         async def capture_menu(chat_id, message):
             self.sent.append(("menu", chat_id, message))

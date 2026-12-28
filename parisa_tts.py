@@ -138,6 +138,13 @@ def _sha256(path:Path)->str:
         for chunk in iter(lambda:f.read(1024*1024),b""):h.update(chunk)
     return h.hexdigest()
 
+def _git_blob_sha1(path:Path)->str:
+    h=hashlib.sha1()
+    h.update(b"blob "+str(path.stat().st_size).encode("ascii")+b"\\0")
+    with path.open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""):h.update(chunk)
+    return h.hexdigest()
+
 def _asset(root:Path,name:str,env:str|None=None)->Path:
     raw=os.environ.get(env,"").strip() if env else ""
     p=Path(raw).expanduser() if raw else root/name
@@ -163,6 +170,8 @@ def _sessions(root:Path,threads:int):
     if expected and _sha256(model)!=expected:raise RuntimeError("tiny-ava v2 model SHA-256 mismatch.")
     enc=_asset(root,"g2p_encoder.onnx","PARISA_TTS_G2P_ENCODER")
     dec=_asset(root,"g2p_decoder.onnx","PARISA_TTS_G2P_DECODER")
+    if _git_blob_sha1(enc)!="4552ee4941dd67ff3e4adb26e5c47787cd947b21": raise RuntimeError("Persian G2P encoder Git blob checksum mismatch.")
+    if _git_blob_sha1(dec)!="29d7ef2f6c8ca944d9ad655625e1d194a3b757a2": raise RuntimeError("Persian G2P decoder Git blob checksum mismatch.")
     providers=["CPUExecutionProvider"]
     return ort,ort.InferenceSession(str(enc),sess_options=opts,providers=providers),ort.InferenceSession(str(dec),sess_options=opts,providers=providers),ort.InferenceSession(str(model),sess_options=opts,providers=providers)
 

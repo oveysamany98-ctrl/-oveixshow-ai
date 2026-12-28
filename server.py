@@ -2522,7 +2522,7 @@ def register_parisa_room_reference(media_id: int, user_id: int, chat_id: int) ->
             )
             if probe.returncode != 0:
                 return failure("room_reference_decode_failed", "FFmpeg could not decode the room reference image.")
-            dimensions = re.search(r"Video:.*?(\\d{2,5})x(\\d{2,5})", probe.stderr or "", re.DOTALL)
+            dimensions = re.search(r"Video:.*?(\d{2,5})x(\d{2,5})", probe.stderr or "", re.DOTALL)
             if not dimensions:
                 return failure("room_reference_dimensions_missing", "Room image dimensions could not be verified.")
             width, height = int(dimensions.group(1)), int(dimensions.group(2))
@@ -5637,7 +5637,7 @@ async def telegram_webhook(request: Request):
             else:
                 await telegram_send(
                     chat_id,
-                    "✅ مرجع اتاق پریسا به‌صورت خصوصی ثبت شد.\\n"
+                    "✅ مرجع اتاق پریسا به‌صورت خصوصی ثبت شد.\n"
                     f"اندازه: {result['width']}×{result['height']} | حجم: {result['file_size']:,} بایت\\n"
                     "این تصویر مرجع ثابت پس‌زمینه است و باید به هر پرامپتِ صحنهٔ تصویری پریسا ضمیمه شود. برای تغییر اتاق، ثبت مرجع جدید لازم است.",
                     reply_markup={"inline_keyboard": [

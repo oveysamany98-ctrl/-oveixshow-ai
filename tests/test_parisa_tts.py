@@ -99,6 +99,14 @@ class ParisaTtsTests(unittest.TestCase):
    actual=repr1_to_words("dummy",["اویکس"])
   self.assertEqual(actual,[[("oː",1),("v",0),("eɪ",0),("k",0),("s",0)]])
 
+ def test_contextual_greeting_and_conjunction_g2p_overrides(self):
+  import os
+  from unittest.mock import patch
+  with patch.dict(os.environ,{"PARISA_TTS_NORMALIZATION":"brand_v_override"}):
+   actual=repr1_to_words("salam-e bacheha va emruz",["سلام","بچه‌ها","و","امروز"])
+  self.assertEqual(actual[0],[( "s",0),("a",0),("l",0),("ɑ",1),("m",0)])
+  self.assertEqual(actual[2],[("o",1)])
+
  def test_owner_approved_pronunciation_lexicon(self):
   import os
   from unittest.mock import patch

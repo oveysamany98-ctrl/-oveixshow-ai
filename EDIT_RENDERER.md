@@ -94,3 +94,19 @@ quality review.
 The next stages can combine these signals with a transcript, storyboard,
 music beat grid, and content category to create explainable edit decisions
 before FFmpeg renders the final timeline. No new runtime dependency is added.
+
+## Explainable editorial pacing
+
+`editorial_planner.py` turns detected scene-change candidates and silence
+edges into advisory shot-boundary suggestions for three pacing profiles:
+`calm`, `balanced`, and `energetic`. It favors plausible shot lengths,
+prefers scene boundaries over arbitrary cuts, and can gently align candidate
+cuts to a BPM value supplied by an upstream editor. It does not detect BPM,
+understand story semantics, or modify the source media.
+
+The owner-scoped `analyze_edit_sources` MCP tool now returns these pacing
+suggestions alongside the technical clip analysis. Its optional `music_bpm`
+argument is only used when a measured BPM is available; zero leaves beat
+alignment disabled. Suggestions remain advisory until checked against the
+storyboard, transcript, dialogue, and continuity. No paid AI service or new
+runtime package is required for this stage.

@@ -1,96 +1,229 @@
-"""Local, API-free Persian TTS adapter for Parisa.
-Uses sherpa-onnx Matcha-TTS and a paired Vocos vocoder. Model artifacts are supplied by the operator.
+"""tiny-ava v2 Persian Parisa TTS, using ONNX Runtime CPU.
+
+Persian G2P frontend is ported from mallahyari/tiny-ava/demo/worker.js.
+Weights are operator-provisioned; this module never downloads model files.
 """
 from __future__ import annotations
-import argparse, json, os, re, sys
+import argparse, hashlib, json, os, re, sys, time, unicodedata
 from pathlib import Path
+from typing import Any
 
-def _required_file(root: Path, env_name: str, default_name: str) -> Path:
-    configured = os.environ.get(env_name, "").strip()
-    path = Path(configured) if configured else root / default_name
-    if not path.is_file() or path.stat().st_size <= 0:
-        raise FileNotFoundError(f"Required TTS asset is missing: {env_name} ({path.name})")
-    return path
+SAMPLE_RATE=24000
+VOICE_ID=0
+MODEL_SHA256="ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2"
+MAX_TEXT_CHARS=12000
+SYMBOLS=["<pad>","<bos>","<eos>","<sp>","<unk>",",",".","?","!",";",":",'"',"'", "(",")","—","…",
+"p","b","t","d","k","ɡ","f","v","θ","ð","s","z","ʃ","ʒ","h","m","n","ŋ","l","ɹ","j","w","tʃ","dʒ","ɾ","ʔ","q","x","r",
+"ə","ɐ","ɚ","ᵻ","ɪ","i","iː","ɛ","æ","ʌ","ɑː","ɔ","ɔː","ʊ","uː","ɜː","eɪ","aɪ","ɔɪ","oʊ","aʊ","iə","oː","ɑːɹ","ɔːɹ","oːɹ","ɪɹ","ɛɹ","ʊɹ","aɪɚ","aɪə","əl","n̩","a","e","o","u","ɑ"]
+SYMBOL_TO_ID={s:i for i,s in enumerate(SYMBOLS)}
+PHONE_SET=set(SYMBOLS[17:])
+VOWELS=set(SYMBOLS[46:])
+PUNCT=set([",",".","?","!",";",":",'"',"'", "(",")","—","…"])
+REPR1={"a":"a","A":"ɑ","e":"e","o":"o","i":"i","u":"u","p":"p","b":"b","t":"t","d":"d","k":"k","g":"ɡ","q":"q","?":"ʔ","f":"f","v":"v","s":"s","z":"z","S":"ʃ","Z":"ʒ",";":"ʒ","x":"x","h":"h","C":"tʃ","j":"dʒ","m":"m","n":"n","l":"l","r":"r","y":"j"}
+CHAR_MAP={"\u064a":"\u06cc","\u0649":"\u06cc","\u0643":"\u06a9","\u0629":"\u0647","\u06c0":"\u0647","\u0623":"\u0627","\u0625":"\u0627","\u0671":"\u0627","\u0640":"","\u200b":"","\u200d":"","\ufeff":"","\u00a0":" ","،":",","؟":"?","؛":";","«":'"',"»":'"',"‘":"'","’":"'","“":'"',"”":'"',"–":"—","―":"—"}
 
-def validate_persian_text(text: str) -> str:
-    value = re.sub(r"\s+", " ", str(text or "")).strip()
-    if not value:
-        raise ValueError("Narration text is empty.")
-    if len(value) > 12000:
-        raise ValueError("Narration text exceeds the 12,000-character safety limit.")
-    if not re.search(r"[\u0600-\u06FF]", value):
-        raise ValueError("Narration must contain Persian/Arabic-script text.")
+def validate_persian_text(text:str)->str:
+    value=re.sub(r"\s+"," ",str(text or "")).strip()
+    if not value: raise ValueError("Narration text is empty.")
+    if len(value)>MAX_TEXT_CHARS: raise ValueError("Narration exceeds 12,000 characters.")
+    if not re.search(r"[\u0600-\u06ff]",value): raise ValueError("Narration must contain Persian text.")
+    if re.search(r"[A-Za-z]",value): raise ValueError("Latin words are not enabled yet; write brand names phonetically in Persian.")
     return value
 
-def generate_parisa_narration(text: str, output_path: str | Path, model_dir: str | Path | None = None) -> dict:
-    text = validate_persian_text(text)
-    configured_root = model_dir or os.environ.get("PARISA_TTS_MODEL_DIR", "")
-    if not configured_root:
-        raise RuntimeError("PARISA_TTS_MODEL_DIR must point to a provisioned local model directory.")
-    root = Path(configured_root).expanduser()
-    if not root.is_dir():
-        raise RuntimeError("PARISA_TTS_MODEL_DIR does not exist or is not a directory.")
-    acoustic = _required_file(root, "PARISA_TTS_ACOUSTIC_MODEL", "acoustic-model.onnx")
-    vocoder = _required_file(root, "PARISA_TTS_VOCODER", "vocoder.onnx")
-    tokens = _required_file(root, "PARISA_TTS_TOKENS", "tokens.txt")
-    espeak_data = Path(os.environ.get("PARISA_TTS_ESPEAK_DATA", str(root / "espeak-ng-data"))).expanduser()
-    if not espeak_data.is_dir():
-        raise FileNotFoundError("PARISA_TTS_ESPEAK_DATA must point to the model's espeak-ng data directory.")
-    try:
-        import sherpa_onnx
-        import soundfile as sf
-    except ImportError as exc:
-        raise RuntimeError("Install requirements-tts.txt on the dedicated media worker.") from exc
-    threads = max(1, min(8, int(os.environ.get("PARISA_TTS_THREADS", "2"))))
-    speed = float(os.environ.get("PARISA_TTS_SPEED", "1.0"))
-    if not 0.75 <= speed <= 1.25:
-        raise ValueError("PARISA_TTS_SPEED must be between 0.75 and 1.25.")
-    config = sherpa_onnx.OfflineTtsConfig(
-        model=sherpa_onnx.OfflineTtsModelConfig(
-            matcha=sherpa_onnx.OfflineTtsMatchaModelConfig(
-                acoustic_model=str(acoustic), vocoder=str(vocoder), tokens=str(tokens),
-                data_dir=str(espeak_data),
-                noise_scale=float(os.environ.get("PARISA_TTS_NOISE_SCALE", "1.0")),
-                length_scale=float(os.environ.get("PARISA_TTS_LENGTH_SCALE", "1.0")),
-            ), num_threads=threads,
-        )
-    )
-    tts = sherpa_onnx.OfflineTts(config)
-    speaker_id = int(os.environ.get("PARISA_TTS_SPEAKER_ID", "0"))
-    if speaker_id < 0 or speaker_id >= max(1, int(tts.num_speakers)):
-        raise ValueError("PARISA_TTS_SPEAKER_ID is outside the model's speaker range.")
-    audio = tts.generate(text, sid=speaker_id, speed=speed)
-    samples = getattr(audio, "samples", None)
-    sample_rate = int(getattr(audio, "sample_rate", 0) or 0)
-    if samples is None or sample_rate < 8000 or len(samples) == 0:
-        raise RuntimeError("TTS returned empty or invalid audio.")
-    output = Path(output_path)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    sf.write(str(output), samples, sample_rate, subtype="PCM_16")
-    if not output.is_file() or output.stat().st_size < 1024:
-        raise RuntimeError("Generated WAV failed the minimum-size check.")
-    duration = len(samples) / sample_rate
-    if duration < 0.5 or duration > 3600:
-        output.unlink(missing_ok=True)
-        raise RuntimeError("Generated narration duration is outside the accepted range.")
-    return {"success": True, "file_path": str(output), "file_size": output.stat().st_size,
-            "sample_rate": sample_rate, "channels": 1, "duration_seconds": round(duration, 3),
-            "speaker_id": speaker_id, "engine": "sherpa-onnx-matcha",
-            "voice_identity": "configured-local-model-speaker"}
+def normalize_text(text:str)->str:
+    s=unicodedata.normalize("NFC",text)
+    s="".join(CHAR_MAP.get(c,c) for c in s)
+    s=re.sub(r"[\u064b-\u064d\u0652-\u065f\u0670]","",s)
+    s=re.sub(r"\.{3,}","…",s)
+    s=re.sub(r"-{2,}|\s-\s","—",s)
+    s=re.sub(r"\u200c+","\u200c",s)
+    s=re.sub(r"\s+\u200c|\u200c\s+"," ",s)
+    return re.sub(r"\s+"," ",s).strip()
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate local Persian Parisa narration")
-    parser.add_argument("--text", required=True)
-    parser.add_argument("--output", required=True)
-    parser.add_argument("--model-dir")
-    args = parser.parse_args()
-    try:
-        result = generate_parisa_narration(args.text, args.output, args.model_dir)
-    except Exception as exc:
-        print(json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False))
-        return 1
-    print(json.dumps(result, ensure_ascii=False))
-    return 0
+def split_sentences(text:str)->list[str]:
+    cleaned=re.sub(r"[\s\ufeff]+"," ",text).strip()
+    if not cleaned:return []
+    raw=re.split(r'(?<=[.!؟?…]["\')\]»]?)\s+',cleaned)
+    out=[]
+    for s in (x.strip() for x in raw):
+        if not s or not re.search(r"[\w\u0600-\u06ff]",s):continue
+        if len(s)<=95:out.append(s);continue
+        clauses=[x.strip() for x in re.split(r"(?<=[،,؛;:—])\s+",s) if x.strip() and re.search(r"[\w\u0600-\u06ff]",x)]
+        out.extend(clauses if len(clauses)>1 else [s])
+    return out
 
-if __name__ == "__main__":
-    sys.exit(main())
+def ensure_mark(text:str)->str:
+    s=text.strip()
+    return s if not s or s[-1] in ".!؟?…،,;؛:" else s+"."
+
+def split_punctuation_chunks(text:str)->list[tuple[bool,str]]:
+    pieces=[]; start=0
+    for i,ch in enumerate(text):
+        if ch not in PUNCT:continue
+        prev=text[i-1] if i else ""; nxt=text[i+1] if i+1<len(text) else ""
+        if ch=="'" and prev.isascii() and prev.isalnum() and nxt.isascii() and nxt.isalnum():continue
+        if ch in ".,:" and prev.isdigit() and nxt.isdigit():continue
+        seg=text[start:i].strip()
+        if seg:pieces.append((False,seg))
+        pieces.append((True,ch));start=i+1
+    tail=text[start:].strip()
+    if tail:pieces.append((False,tail))
+    return pieces
+
+def byt5_encode(text:str)->list[int]:
+    return [b+3 for b in text.encode("utf-8")]+[1]
+
+def byt5_decode(ids)->str:
+    return bytes(int(x)-3 for x in ids if 3<=int(x)<=258).decode("utf-8",errors="replace").strip()
+
+def run_fa_g2p(clause:str,enc_session:Any,dec_session:Any,tensor_type:Any,max_len:int=256)->str:
+    import numpy as np
+    ids=np.asarray(byt5_encode(clause),dtype=np.int64).reshape(1,-1)
+    mask=np.ones(ids.shape,dtype=np.int64)
+    hidden=enc_session.run(["encoder_hidden_states"],{
+      "input_ids":tensor_type("int64",ids,list(ids.shape)),
+      "attention_mask":tensor_type("int64",mask,list(mask.shape))})[0]
+    decoded=[0]
+    for _ in range(max_len):
+        d=np.asarray(decoded,dtype=np.int64).reshape(1,-1)
+        logits=dec_session.run(["logits"],{
+          "decoder_input_ids":tensor_type("int64",d,list(d.shape)),
+          "encoder_hidden_states":hidden,
+          "encoder_attention_mask":tensor_type("int64",mask,list(mask.shape))})[0]
+        token=int(np.argmax(logits[0,len(decoded)-1,:]))
+        if token==1:break
+        decoded.append(token)
+    else:raise RuntimeError("G2P decoder exceeded 256 tokens.")
+    return byt5_decode(decoded[1:])
+
+def repr1_to_words(repr1:str):
+    words=[]
+    for raw in repr1.strip().split():
+        m=re.match(r"^(.*?)-(ye|e)$",raw)
+        stem=m.group(1).replace("-","") if m and m.group(1) else raw.replace("-","")
+        ez=m.group(2) if m and m.group(1) else ""
+        if len(stem)>=2 and stem[0]=="?" and stem[1] in "aAeoiu":stem=stem[1:]
+        phones=[];i=0
+        while i<len(stem):
+            if stem[i:i+2]=="zh":phones.append(["ʒ",0]);i+=2;continue
+            ipa=REPR1.get(stem[i])
+            if ipa:phones.append([ipa,0])
+            i+=1
+        for p in reversed(phones):
+            if p[0] in VOWELS:p[1]=1;break
+        for c in ez:
+            ipa=REPR1.get(c)
+            if ipa:phones.append([ipa,2 if ipa in VOWELS else 0])
+        if phones:words.append([(str(p),int(stress)) for p,stress in phones])
+    return words
+
+def phonemize_sentence(sentence:str,enc_session:Any,dec_session:Any,tensor_type:Any):
+    s=normalize_text(ensure_mark(sentence)); symbols=["<bos>"];stress=[0]
+    for is_punct,value in split_punctuation_chunks(s):
+        if is_punct:
+            if symbols[-1]!=value and value in SYMBOL_TO_ID:symbols.append(value);stress.append(0)
+            continue
+        for word in repr1_to_words(run_fa_g2p(value,enc_session,dec_session,tensor_type)):
+            if symbols[-1] in PHONE_SET or symbols[-1]=="<unk>":symbols.append("<sp>");stress.append(0)
+            for phone,level in word:
+                known=phone in PHONE_SET
+                symbols.append(phone if known else "<unk>");stress.append(level if known else 0)
+    symbols.append("<eos>");stress.append(0)
+    if not any(x in PHONE_SET for x in symbols):return None
+    return {"symbols":symbols,"ids":[SYMBOL_TO_ID[x] for x in symbols],"stress":stress}
+
+def _sha256(path:Path)->str:
+    h=hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""):h.update(chunk)
+    return h.hexdigest()
+
+def _asset(root:Path,name:str,env:str|None=None)->Path:
+    raw=os.environ.get(env,"").strip() if env else ""
+    p=Path(raw).expanduser() if raw else root/name
+    if not p.is_file() or p.stat().st_size==0:raise FileNotFoundError(f"Missing tiny-ava asset: {p}")
+    return p
+
+def _load_manifest(root:Path)->dict:
+    data=json.loads(_asset(root,"tiny-ava-v2.json","PARISA_TTS_MANIFEST").read_text(encoding="utf-8"))
+    if data.get("sample_rate")!=SAMPLE_RATE or data.get("symbols")!=SYMBOLS or "parisa" not in data.get("voices",[]):
+        raise RuntimeError("tiny-ava v2 manifest/symbol table mismatch.")
+    return data
+
+def _sessions(root:Path,threads:int):
+    try:import onnxruntime as ort
+    except ImportError as exc:raise RuntimeError("Install requirements-tts.txt on the dedicated worker.") from exc
+    if "CPUExecutionProvider" not in ort.get_available_providers():raise RuntimeError("ONNX Runtime CPU provider unavailable.")
+    opts=ort.SessionOptions();opts.intra_op_num_threads=threads;opts.inter_op_num_threads=1
+    opts.execution_mode=ort.ExecutionMode.ORT_SEQUENTIAL;opts.graph_optimization_level=ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    model=_asset(root,"tiny-ava-v2.onnx","PARISA_TTS_MODEL")
+    expected=os.environ.get("PARISA_TTS_MODEL_SHA256",MODEL_SHA256).lower().strip()
+    if expected and _sha256(model)!=expected:raise RuntimeError("tiny-ava v2 model SHA-256 mismatch.")
+    enc=_asset(root,"g2p_encoder.onnx","PARISA_TTS_G2P_ENCODER")
+    dec=_asset(root,"g2p_decoder.onnx","PARISA_TTS_G2P_DECODER")
+    providers=["CPUExecutionProvider"]
+    return ort,ort.InferenceSession(str(enc),sess_options=opts,providers=providers),ort.InferenceSession(str(dec),sess_options=opts,providers=providers),ort.InferenceSession(str(model),sess_options=opts,providers=providers)
+
+def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|None=None)->dict:
+    text=validate_persian_text(text)
+    configured=model_dir or os.environ.get("PARISA_TTS_MODEL_DIR","")
+    if not configured:raise RuntimeError("PARISA_TTS_MODEL_DIR must point to provisioned tiny-ava v2 assets.")
+    root=Path(configured).expanduser()
+    if not root.is_dir():raise RuntimeError("PARISA_TTS_MODEL_DIR is not a directory.")
+    manifest=_load_manifest(root)
+    threads=max(1,min(8,int(os.environ.get("PARISA_TTS_THREADS","2"))))
+    speed=float(os.environ.get("PARISA_TTS_SPEED","1.0"))
+    pitch=float(os.environ.get("PARISA_TTS_PITCH_SHIFT","0.0"))
+    pitch_range=float(os.environ.get("PARISA_TTS_PITCH_RANGE","1.05"))
+    if not 0.7<=speed<=1.4:raise ValueError("PARISA_TTS_SPEED must be 0.7–1.4.")
+    if not -0.232<=pitch<=0.232:raise ValueError("PARISA_TTS_PITCH_SHIFT must be -0.232–0.232.")
+    if not 0.7<=pitch_range<=1.4:raise ValueError("PARISA_TTS_PITCH_RANGE must be 0.7–1.4.")
+    ort,enc,dec,tts=_sessions(root,threads)
+    import numpy as np
+    try:import soundfile as sf
+    except ImportError as exc:raise RuntimeError("Install soundfile from requirements-tts.txt.") from exc
+    waves=[];phones=[];g2p_s=0.;tts_s=0.;started=time.perf_counter()
+    for sentence in split_sentences(text):
+        t0=time.perf_counter();ph=phonemize_sentence(sentence,enc,dec,ort.Tensor);g2p_s+=time.perf_counter()-t0
+        if not ph:continue
+        tokens=np.asarray(ph["ids"],dtype=np.int64).reshape(1,-1)
+        stress=np.asarray(ph["stress"],dtype=np.int64).reshape(1,-1)
+        if tokens.shape[1]>int(manifest.get("max_tokens",512)):raise ValueError("Phoneme chunk exceeds tiny-ava token limit.")
+        inputs={"tokens":tokens,"stress":stress,"voice":np.asarray([VOICE_ID],dtype=np.int64),
+          "speed":np.asarray([speed],dtype=np.float32),"pitch_shift":np.asarray([pitch],dtype=np.float32),
+          "pitch_range":np.asarray([pitch_range],dtype=np.float32)}
+        if {x.name for x in tts.get_inputs()}!=set(inputs):raise RuntimeError("tiny-ava ONNX input contract mismatch.")
+        t1=time.perf_counter();wave=tts.run(["audio"],inputs)[0];tts_s+=time.perf_counter()-t1
+        wave=np.asarray(wave,dtype=np.float32).reshape(-1)
+        if wave.size==0 or not np.isfinite(wave).all() or float(np.max(np.abs(wave)))<1e-5:raise RuntimeError("tiny-ava returned empty/non-finite/silent audio.")
+        peak=float(np.max(np.abs(wave)))
+        if peak>0.99:wave=wave*(0.99/peak)
+        waves.append(wave);phones.append(" ".join(ph["symbols"]))
+    if not waves:raise RuntimeError("Nothing pronounceable found in Persian narration.")
+    gap=np.zeros(round(SAMPLE_RATE*.10),dtype=np.float32)
+    parts=[]
+    for i,w in enumerate(waves):
+        parts.append(w)
+        if i<len(waves)-1:parts.append(gap)
+    audio=np.concatenate(parts);duration=len(audio)/SAMPLE_RATE
+    if not .5<=duration<=3600:raise RuntimeError("Generated narration duration outside accepted range.")
+    output=Path(output_path);output.parent.mkdir(parents=True,exist_ok=True)
+    sf.write(str(output),audio,SAMPLE_RATE,subtype="PCM_16");info=sf.info(str(output))
+    if not output.is_file() or output.stat().st_size<1024 or info.samplerate!=SAMPLE_RATE or info.channels!=1:
+        output.unlink(missing_ok=True);raise RuntimeError("Generated WAV failed format/size validation.")
+    elapsed=time.perf_counter()-started
+    return {"success":True,"file_path":str(output),"file_size":output.stat().st_size,"sample_rate":SAMPLE_RATE,
+      "channels":1,"duration_seconds":round(duration,3),"speaker_id":VOICE_ID,"voice":"parisa",
+      "engine":"tiny-ava-v2-onnxruntime-cpu","g2p_seconds":round(g2p_s,3),"tts_seconds":round(tts_s,3),
+      "total_seconds":round(elapsed,3),"real_time_factor":round(duration/max(elapsed,1e-6),2),
+      "phoneme_chunks":len(waves),"phonemes":phones,
+      "attribution":"Powered by tiny-ava (Mehdi Allahyari / OncillaAI)","model_license":"CC BY 4.0"}
+
+def main()->int:
+    p=argparse.ArgumentParser(description="Generate local Persian Parisa narration with tiny-ava v2")
+    p.add_argument("--text",required=True);p.add_argument("--output",required=True);p.add_argument("--model-dir")
+    a=p.parse_args()
+    try:r=generate_parisa_narration(a.text,a.output,a.model_dir)
+    except Exception as e:print(json.dumps({"success":False,"error":str(e)},ensure_ascii=False));return 1
+    print(json.dumps(r,ensure_ascii=False));return 0
+if __name__=="__main__":sys.exit(main())

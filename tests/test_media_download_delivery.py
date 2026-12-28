@@ -33,6 +33,13 @@ class TelegramMediaDownloadTests(unittest.TestCase):
         self.assertIn("media_download:", process)
         self.assertIn("notify_media_task(task[\"chat_id\"], message, reply_markup=download_markup)", process)
 
+    def test_failed_narration_mux_offers_intermediate_recovery_download(self):
+        process = ast.get_source_segment(self.source, self.functions["process_media_task"])
+        self.assertIn('result.get("intermediate_output_media_id")', process)
+        self.assertIn("recovery_markup", process)
+        self.assertIn('media_download:{int(recovery_id)}', process)
+        self.assertIn("ترکیب نریشن/زیرنویس ناموفق بود", process)
+
     def test_notification_helper_accepts_inline_markup(self):
         source = ast.get_source_segment(self.source, self.functions["notify_media_task"])
         self.assertIn("reply_markup=None", source)

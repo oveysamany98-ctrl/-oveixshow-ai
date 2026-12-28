@@ -7,6 +7,7 @@ or infer copyrighted footage and does not claim to perform semantic analysis.
 from __future__ import annotations
 
 from typing import Any
+import math
 
 
 class ShortsPlanError(ValueError):
@@ -40,7 +41,8 @@ def build_daily_shorts_plans(
         for value in source_media_ids
     ):
         raise ShortsPlanError("Source media IDs must be unique positive integers.")
-    if min_seconds <= 0 or max_seconds < min_seconds or max_seconds > 180:
+    if (not math.isfinite(min_seconds) or not math.isfinite(max_seconds)
+            or min_seconds <= 0 or max_seconds < min_seconds or max_seconds > 180):
         raise ShortsPlanError("Short duration bounds are invalid.")
 
     source_index = {media_id: index for index, media_id in enumerate(source_media_ids)}
@@ -51,7 +53,9 @@ def build_daily_shorts_plans(
             continue
         candidate_id = str(candidate.get("candidate_id") or "").strip()
         media_id = candidate.get("source_media_id")
-        if not candidate_id or candidate_id in seen_ids or media_id not in source_index:
+        if (not candidate_id or candidate_id in seen_ids
+                or not isinstance(media_id, int) or isinstance(media_id, bool)
+                or media_id not in source_index):
             continue
         try:
             start = float(candidate.get("start_seconds"))
@@ -61,7 +65,8 @@ def build_daily_shorts_plans(
             continue
         duration = end - start
         if (
-            start < 0 or duration < min_seconds or duration > max_seconds
+            not all(math.isfinite(value) for value in (start, end, score, duration))
+            or start < 0 or duration < min_seconds or duration > max_seconds
             or score < 0 or score > 100
         ):
             continue

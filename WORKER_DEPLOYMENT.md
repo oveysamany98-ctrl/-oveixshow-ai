@@ -33,7 +33,11 @@ Optional:
 - `LOG_LEVEL=INFO`
 
 The worker also imports `server.py`, so install the repository's full
-`requirements.txt` and use a supported Python version.
+`requirements.txt` and use a supported Python version. To enable visible Parisa identity
+QC on this worker, also install `requirements-face-qc.txt`; the GitHub Actions one-task
+workflow installs both dependency files. The default Render web service does not install
+OpenCV, so visible Parisa EDL segments fail closed there until the worker with this optional
+dependency processes them. Voice-only intro mode remains unaffected.
 
 ## Install and smoke test on a Linux host
 
@@ -44,6 +48,8 @@ python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+# Required only for visible Parisa identity QC:
+python -m pip install -r requirements-face-qc.txt
 python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
 python -m py_compile server.py worker.py
 ```

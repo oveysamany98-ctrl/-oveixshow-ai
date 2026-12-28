@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sys
 
 import boto3
@@ -39,6 +40,14 @@ def main() -> int:
     if not endpoint.startswith("https://"):
         print("B2 smoke test blocked: endpoint must use HTTPS")
         return 2
+    region_match = re.search(
+        r"s3\\.([a-z0-9-]+)\\.backblazeb2\\.com$",
+        endpoint.removeprefix("https://").rstrip("/"),
+    )
+    if not region_match:
+        print("B2 smoke test blocked: endpoint must be a regional Backblaze S3 endpoint")
+        return 2
+    region = region_match.group(1)
 
     bucket = os.environ["B2_BUCKET_NAME"]
     run_id = os.environ["GITHUB_RUN_ID"]
@@ -52,7 +61,7 @@ def main() -> int:
         endpoint_url=endpoint,
         aws_access_key_id=os.environ["B2_KEY_ID"],
         aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
-        region_name="us-east-1",
+        region_name=region,
         config=Config(signature_version="s3v4"),
     )
 

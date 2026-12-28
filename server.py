@@ -7493,7 +7493,7 @@ async def telegram_webhook_impl(request: Request):
                 ])
             lines.extend([
                 "",
-                "⚠️ خروجی نیازمند بازبینی انسانی است؛ تصویر کاور ساخته نشده و چیزی در یوتیوب منتشر نشده است.",
+                "⚠️ خروجی نیازمند بازبینی انسانی است؛ تصویر کاور در صورت نیاز با دکمه‌های بعدی ساخته می‌شود و چیزی در یوتیوب منتشر نشده است.",
             ])
             await telegram_send_long(chat_id, "\n".join(lines))
             if long_pack.get("thumbnail_prompt"):

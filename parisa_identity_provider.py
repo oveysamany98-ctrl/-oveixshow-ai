@@ -33,8 +33,11 @@ def _blocked(code: str, message: str) -> dict:
     }
 
 
-def _load_backend():
-    paths = _model_paths()
+def _load_backend(detector_model_path=None, recognizer_model_path=None):
+    paths = (
+        (Path(detector_model_path), Path(recognizer_model_path))
+        if detector_model_path and recognizer_model_path else _model_paths()
+    )
     if paths is None:
         raise RuntimeError("YuNet and SFace ONNX model paths are not configured.")
     try:
@@ -76,6 +79,8 @@ def evaluate_parisa_video_identity(
     max_samples: int = 24,
     min_face_coverage: float = 0.80,
     max_frame_drift: float = 0.18,
+    detector_model_path: str | Path | None = None,
+    recognizer_model_path: str | Path | None = None,
 ) -> dict:
     """Compare one registered reference image to evenly sampled video frames.
 
@@ -85,7 +90,7 @@ def evaluate_parisa_video_identity(
     if not 3 <= int(max_samples) <= 48:
         raise ValueError("max_samples must be between 3 and 48.")
     try:
-        cv2, detector, recognizer = _load_backend()
+        cv2, detector, recognizer = _load_backend(detector_model_path, recognizer_model_path)
     except Exception as exc:
         return _blocked("identity_provider_unavailable", str(exc)[:240])
 

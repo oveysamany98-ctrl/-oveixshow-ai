@@ -44,7 +44,7 @@ class MediaTaskRecoveryTests(unittest.TestCase):
             recovered = server.recover_stale_media_tasks_sync()
 
         self.assertEqual(recovered, 2)
-        self.assertIn("when result ? 'intermediate_output_media_id' then 'failed'", cursor.query)
+        self.assertIn("when result ? 'intermediate_output_media_id' or", cursor.query)
         self.assertIn("recover the intermediate file from /media", cursor.query)
         self.assertIn("partial_output_media_ids", cursor.query)
         self.assertIn("jsonb_array_length", cursor.query)

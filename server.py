@@ -1313,10 +1313,10 @@ SAVED SCRIPT:
 {short_context}
 
 Return ONLY valid JSON, no Markdown fences:
-{
- "long_video": {"title_options":["exactly three natural Persian titles"],"recommended_title":"must exactly match one option","description":"accurate Persian description","hashtags":["3 to 8 relevant single-token hashtags beginning with #"],"keywords":["5 to 15 relevant keywords"],"thumbnail_concept":"accurate concise Persian concept","thumbnail_prompt":"copy-ready English 1280x720 16:9 thumbnail image prompt"},
+{{
+ "long_video": {{"title_options":["exactly three natural Persian titles"],"recommended_title":"must exactly match one option","description":"accurate Persian description","hashtags":["3 to 8 relevant single-token hashtags beginning with #"],"keywords":["5 to 15 relevant keywords"],"thumbnail_concept":"accurate concise Persian concept","thumbnail_prompt":"copy-ready English 1280x720 16:9 thumbnail image prompt"}},
  "short": null
-}
+}}
 If an approved excerpt is supplied, replace short=null with an object using the same fields and a 1080x1920 9:16 thumbnail prompt. Shorts metadata must describe only that excerpt. No guaranteed virality, misleading clickbait, unrelated trending tags, or invented performance data.
 """
         data, error = await call_gemini(payload={"model": model, "input": prompt, "store": False}, api_key=api_key, budget=120, purpose="seo_thumbnail", retry_503=False)

@@ -22,6 +22,9 @@ class ShortsWorkerIntegrationTests(unittest.TestCase):
         self.assertIn("telegram_owner", source)
         self.assertIn("owner_or_media_mismatch", source)
         self.assertIn('"render_shorts"', source)
+        self.assertIn("Europe/Istanbul", source)
+        self.assertIn("created_at >=", source)
+        self.assertIn("isinstance(value, bool)", source)
 
     def test_worker_dispatches_shorts_sequentially(self):
         functions = {

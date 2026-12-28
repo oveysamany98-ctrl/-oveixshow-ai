@@ -2320,6 +2320,8 @@ def register_brand_logo_motion(media_id: int, user_id: int, chat_id: int) -> dic
                 capture_output=True, text=True, timeout=60, check=False,
             )
             stderr = probe.stderr or ""
+            if "Audio:" not in stderr or "Video:" not in stderr:
+                return failure("brand_asset_streams_missing", "The approved logo-motion MP4 must contain both video and audio streams.")
             duration_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", stderr)
             dimensions_match = re.search(r"(\d{2,5})x(\d{2,5})", stderr)
             if not duration_match or not dimensions_match:

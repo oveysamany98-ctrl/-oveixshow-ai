@@ -120,3 +120,8 @@ for selected balanced/energetic shots and leaves calm shots static. Parisa
 opening segments and the brand logo motion are deliberately excluded from
 these extra moves to preserve identity and the approved brand asset. Unknown
 presets are rejected before FFmpeg runs.
+
+
+### Dialogue-safe cut planning
+
+The deterministic editorial planner accepts optional `protected_intervals` (source-relative `start_seconds` / `end_seconds` pairs). These intervals can represent transcript-timed speech or important actions supplied by an upstream timing source. The planner avoids placing cuts inside protected intervals and prefers their edges when the selected pacing profile allows it. The smart-analysis MCP tool accepts one protected-interval list per source clip through `protected_intervals_by_clip`. This is timing-aware planning, not speech recognition or semantic understanding; callers must supply trustworthy intervals and review the edit.

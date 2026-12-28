@@ -89,6 +89,8 @@ class MediaQueueContractTest(unittest.TestCase):
         self.assertIn('command_name == "/assemble"', source)
         self.assertIn('command_name == "/mux"', source)
         self.assertIn('command_name == "/queue"', source)
+        self.assertIn('partial_output_media_ids', source)
+        self.assertIn('media_download:', source)
 
 
 if __name__ == "__main__":

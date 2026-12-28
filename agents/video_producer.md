@@ -90,7 +90,7 @@ Your objective is to produce real, high-quality video files from approved Oveixs
 ## Updated Daily Production Policy
 
 ### Daily Targets
-- Long videos: minimum 2, maximum 3.
+- Long videos: minimum 2, maximum 2.
 - Shorts: exactly 2 planned per day.
 - Long videos: target duration 10–15 minutes.
 - Long videos: 16:9, preferably 1920x1080.
@@ -98,7 +98,7 @@ Your objective is to produce real, high-quality video files from approved Oveixs
 
 ### Shorts Extraction
 
-Create the two daily Shorts from two different approved long-form videos.
+Create the two daily Shorts from the approved long-form video(s) from the same production day; both may come from the same video or different videos.
 
 For each Short:
 1. Identify the strongest engaging segment.

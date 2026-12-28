@@ -50,3 +50,13 @@ require editorial review before passing the exact candidate list to
 This is storyboard-timecode selection, not automatic visual/audio highlight
 detection. It cannot verify that the final rendered media exactly matches the
 supplied timeline.
+
+
+## Portrait render framing
+
+The EDL renderer now composes 9:16 segments with a blurred, cropped background
+and a complete, aspect-preserving foreground image centered on top. This keeps
+the full landscape source visible without black letterbox bars or an aggressive
+center crop that could cut off faces and important action. The renderer still
+produces silent 720×1280 video at 30 fps; narration, subtitles, and audio mix
+remain separate stages.

@@ -11,7 +11,9 @@ with one FFmpeg thread to limit memory use.
   used to create the edit plan, plus the verified duration of each clip.
 - Segment boundaries are checked again before FFmpeg is invoked.
 - Each segment is normalized to a consistent frame rate, pixel format, and
-  output size before stream-copy concatenation.
+  output size before stream-copy concatenation. After concatenation, the complete MP4
+  is decoded once more and rejected unless its video/audio streams, measured duration,
+  and exact target resolution match the edit plan.
 - In 16:9 long-form edits, ordinary main-content audio is normalized to silence; Parisa-intro and logo-motion source audio are preserved for the later narration mix. In 9:16 edits, a `short_highlight` segment preserves the selected source video's original audio so the Short retains its original sound. Optional narration/subtitles are separate finishing work.
 - Licensed background music and final quality review remain separate stages.
 - No Claude or other paid API is called by this module.
@@ -34,10 +36,10 @@ Example EDL shape, with the approved brand opening before the main footage:
 {
   "target_aspect_ratio": "16:9",
   "segments": [
-    {"clip_index": 0, "start_seconds": 0.0, "end_seconds": 6.0},
+    {"purpose": "parisa_on_screen_intro", "clip_index": 0, "start_seconds": 0.0, "end_seconds": 6.0},
     {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
-    {"clip_index": 0, "start_seconds": 6.0, "end_seconds": 8.5},
-    {"clip_index": 1, "start_seconds": 4.0, "end_seconds": 11.0}
+    {"purpose": "main_content", "clip_index": 0, "start_seconds": 6.0, "end_seconds": 8.5},
+    {"purpose": "main_content", "clip_index": 1, "start_seconds": 4.0, "end_seconds": 11.0}
   ]
 }
 ```

@@ -25,7 +25,7 @@ class PersianSubtitleBurninTests(unittest.TestCase):
             self.assertIn("FontName=Noto Sans Arabic", filter_value)
             self.assertIn("Alignment=2", filter_value)
             self.assertIn("Outline=2.2", filter_value)
-            self.assertIn("MarginV=106", filter_value)
+            self.assertIn("MarginV=59", filter_value)
             self.assertIn("FontSize=39", filter_value)
 
     def test_font_size_scales_for_landscape_and_portrait(self):

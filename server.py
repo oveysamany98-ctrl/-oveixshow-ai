@@ -3534,7 +3534,7 @@ async def process_media_task(task):
                 await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
                 await notify_media_task(
                     task["chat_id"],
-                    f"ترکیب نریشن/زیرنویس درخواست #{task_id} ناموفق شد؛ نسخه تدوین‌شده حفظ شده است.\\n"
+                    f"ترکیب نریشن/زیرنویس درخواست #{task_id} ناموفق شد؛ نسخه تدوین‌شده حفظ شده است.\n"
                     "می‌توانی آن را دریافت کنی و بعداً فقط مرحله صداگذاری را دوباره انجام بدهی.",
                     reply_markup={"inline_keyboard": [[{
                         "text": "⬇️ دریافت نسخه تدوین‌شده",

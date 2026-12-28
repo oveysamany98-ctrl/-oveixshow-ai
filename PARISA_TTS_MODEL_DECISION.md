@@ -86,3 +86,29 @@ A new manual/PR CI workflow, `.github/workflows/parisa-tts-delivery-presets.yml`
 It verifies the pinned model assets and 24 kHz mono WAV integrity, then uploads WAVs and a technical report as a 14-day Actions artifact. These parameter presets are exploratory listening variants, not proven emotional labels or an automatic quality score. Human review remains required for naturalness, Persian pronunciation, prosody and suitability as Parisa's stable voice.
 
 This work remains on `feature/parisa-persian-tts` / PR #13. No merge, Production deploy, production queue activation, or permanent-worker asset provisioning is authorized by this selection.
+
+
+## Three-preset Persian ASR audit — 2026-12-28
+
+The Draft delivery-preset workflow completed successfully on run 52344737931:
+https://github.com/oveysamany98-ctrl/-oveixshow-ai/actions/runs/52344737931
+
+All three identical-text WAV presets were regenerated and validated. A second-stage pronunciation proxy audit now uses faster-whisper multilingual **small** on CPU/int8 (Persian language forced), rather than the earlier Whisper tiny model.
+
+Results:
+| Preset | WER | CER |
+|---|---:|---:|
+| warm | 0.2500 | 0.0855 |
+| energetic | 0.3750 | 0.1197 |
+| calm | 0.2500 | 0.1026 |
+
+Warm is the strongest *ASR proxy* in this small test (ties calm on WER and has lower CER); energetic is weaker. This does not prove that warm sounds more natural. Whisper small still makes errors on colloquial Persian and the channel name (e.g. «اویکس‌شو»), so ASR errors may reflect recognizer/orthography limits as well as TTS pronunciation. The report explicitly treats WER/CER as approximate diagnostics, not human listening, MOS, naturalness, prosody, or voice identity.
+
+Next Draft-only improvement:
+1. Keep tiny-ava v2 / Parisa voice ID 0 as the selected model.
+2. Use warm settings as the initial tuning center, not as an approved permanent preset.
+3. Run a narrower controlled sweep around warm speed/pitch settings and inspect the G2P/phoneme output for recurring problem words.
+4. Keep the same source text and ASR model across all variants; compare normalized WER/CER and acoustic metrics.
+5. Request human listening approval before fixing a permanent Parisa delivery profile.
+
+No production default was changed. No merge, deployment, production worker activation, or permanent asset provisioning was performed.

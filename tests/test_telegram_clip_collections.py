@@ -90,6 +90,16 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn("subtitle_sidecars_used", self.source)
         self.assertIn("file_size BETWEEN 1 AND 200000", self.source)
 
+    def test_saved_storyboard_can_be_selected_and_passed_to_smart_analysis(self):
+        self.assertIn("ADD COLUMN IF NOT EXISTS storyboard_script_id", self.source)
+        self.assertIn('if command_name == "clip_storyboard_menu":', self.source)
+        self.assertIn('if command_name.startswith("clip_storyboard_set:"):', self.source)
+        self.assertIn('if command_name == "clip_storyboard_clear":', self.source)
+        self.assertIn('"callback_data": "clip_storyboard_menu"', self.source)
+        self.assertIn("storyboard_text=storyboard_text_for_analysis", self.source)
+        self.assertIn("storyboard_excluded_media_ids", self.source)
+        self.assertIn('analysis_result.get("source_media_ids")', self.source)
+
     def test_ready_collection_can_queue_owner_scoped_rough_cut_once(self):
         self.assertIn("rough_cut_task_id BIGINT", self.source)
         self.assertIn('if command_name == "clip_rough_cut":', self.source)

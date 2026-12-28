@@ -2443,6 +2443,92 @@ def register_parisa_identity_reference(media_id: int, user_id: int, chat_id: int
         return failure("reference_registration_failed", "Could not validate or register Parisa's reference image.", detail=str(exc)[:250])
 
 
+def validate_parisa_identity_for_edit(media_ids: list[int], edit_plan: dict,
+                                        user_id: int, chat_id: int) -> dict:
+    """Fail closed before rendering whenever an EDL contains visible Parisa footage."""
+    try:
+        from parisa_identity_gate import visible_parisa_media_ids
+        try:
+            visible_ids = visible_parisa_media_ids(media_ids, edit_plan)
+        except ValueError as exc:
+            return failure("invalid_parisa_identity_scope", str(exc))
+        if not visible_ids:
+            return {
+                "success": True,
+                "status": "not_required_voice_only",
+                "checked_visible_clips": 0,
+            }
+
+        ensure_schema_sync()
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                owner = cur.fetchone()
+                if owner is None or int(owner["user_id"]) != int(user_id) or int(owner["chat_id"]) != int(chat_id):
+                    return failure("owner_mismatch", "Parisa identity QC is restricted to the configured Telegram owner.")
+                cur.execute(
+                    """SELECT a.media_object_id, m.object_key, m.file_name, m.content_type
+                       FROM parisa_identity_assets a
+                       JOIN media_objects m ON m.id=a.media_object_id
+                       WHERE a.user_id=%s AND a.chat_id=%s
+                         AND m.user_id=%s AND m.chat_id=%s""",
+                    (user_id, chat_id, user_id, chat_id),
+                )
+                reference = cur.fetchone()
+                if not reference:
+                    return failure(
+                        "parisa_reference_not_registered",
+                        "Visible Parisa footage is blocked until the approved reference image is uploaded and registered from /media. Voice-only intro remains available.",
+                    )
+                cur.execute(
+                    """SELECT id, object_key, file_name, content_type
+                       FROM media_objects
+                       WHERE id = ANY(%s) AND user_id=%s AND chat_id=%s""",
+                    (visible_ids, user_id, chat_id),
+                )
+                source_rows = {int(row["id"]): row for row in cur.fetchall()}
+        if any(media_id not in source_rows for media_id in visible_ids):
+            return failure("parisa_source_not_found", "A visible Parisa source clip is missing or not owned by this Telegram account.")
+        if any(not str(source_rows[media_id]["content_type"] or "").lower().startswith("video/")
+               for media_id in visible_ids):
+            return failure("parisa_source_not_video", "Every visible Parisa source must be a video.")
+
+        storage, bucket = b2_storage_client()
+        from parisa_identity_provider import evaluate_parisa_video_identity
+        with tempfile.TemporaryDirectory(prefix="oveixshow-parisa-qc-") as workdir:
+            reference_path = Path(workdir) / ("reference" + Path(str(reference["file_name"] or ".jpg")).suffix)
+            storage.download_file(bucket, reference["object_key"], str(reference_path))
+            if not reference_path.is_file() or reference_path.stat().st_size <= 0:
+                return failure("parisa_reference_download_failed", "The registered Parisa reference image could not be downloaded.")
+            for index, media_id in enumerate(visible_ids, start=1):
+                source = source_rows[media_id]
+                clip_path = Path(workdir) / f"visible_parisa_{index}.mp4"
+                storage.download_file(bucket, source["object_key"], str(clip_path))
+                if not clip_path.is_file() or clip_path.stat().st_size <= 0:
+                    return failure("parisa_clip_download_failed", "A visible Parisa clip could not be downloaded.")
+                qc = evaluate_parisa_video_identity(
+                    reference_path, clip_path, max_samples=16
+                )
+                if not qc.get("accepted"):
+                    return failure(
+                        "parisa_identity_qc_blocked",
+                        "Visible Parisa footage did not pass identity quality control. Check the reference/model setup or replace this clip; voice-only presentation remains available.",
+                        reason_code=str(qc.get("code") or "identity_check_failed"),
+                    )
+        return {
+            "success": True,
+            "status": "passed",
+            "checked_visible_clips": len(visible_ids),
+            "provider": "opencv_yunet_sface",
+        }
+    except Exception as exc:
+        return failure(
+            "parisa_identity_qc_error",
+            "Visible Parisa footage was blocked because identity quality control could not complete.",
+            detail=str(exc)[:200],
+        )
+
+
 def register_brand_logo_motion(media_id: int, user_id: int, chat_id: int) -> dict:
     """Verify an owner-uploaded 8.04-second 16:9 logo-motion MP4 and register it."""
     try:
@@ -3626,11 +3712,21 @@ async def process_media_task(task):
                 payload.get("output_name", "oveixshow_narrated.mp4"),
             )
         elif task_type == "render_edit":
-            result = await asyncio.to_thread(
-                render_edit_video_from_media, payload["media_ids"], payload["edit_plan"],
-                task["user_id"], task["chat_id"], payload.get("output_name", "oveixshow_edited.mp4"),
-                payload.get("brand_motion_media_id", 0),
+            identity_qc = await asyncio.to_thread(
+                validate_parisa_identity_for_edit,
+                payload["media_ids"], payload["edit_plan"], task["user_id"], task["chat_id"],
             )
+            if not identity_qc.get("success"):
+                result = identity_qc
+            else:
+                result = await asyncio.to_thread(
+                    render_edit_video_from_media, payload["media_ids"], payload["edit_plan"],
+                    task["user_id"], task["chat_id"], payload.get("output_name", "oveixshow_edited.mp4"),
+                    payload.get("brand_motion_media_id", 0),
+                )
+                if result.get("success"):
+                    result["parisa_identity_qc"] = identity_qc.get("status", "unknown")
+                    result["parisa_identity_clips_checked"] = identity_qc.get("checked_visible_clips", 0)
             narration_id = int(payload.get("narration_media_id") or 0)
             subtitle_id = int(payload.get("subtitle_media_id") or 0)
             if result.get("success") and narration_id:

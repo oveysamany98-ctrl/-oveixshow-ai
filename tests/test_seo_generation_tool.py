@@ -67,7 +67,7 @@ class TelegramSeoWorkflowTests(unittest.TestCase):
   end=self.source.index('if command_name.startswith("script_storyboard:")',start)
   block=self.source[start:end]
   self.assertIn("thumbnail_prompt",block)
-  self.assertIn("تصویر کاور ساخته نشده",block)
+  self.assertIn("تصویر کاور در صورت نیاز",block)
   self.assertIn("چیزی در یوتیوب منتشر نشده",block)
  def test_opening_saved_seo_package_does_not_call_gemini_when_available(self):
   start=self.source.index('if command_name.startswith(("script_seo:", "script_seo_refresh:")):')

@@ -1,6 +1,13 @@
 name: Parisa Persian Pronunciation Normalization Experiments
 
 on:
+  push:
+    branches:
+      - feature/parisa-persian-tts
+    paths:
+      - "parisa_tts.py"
+      - "parisa_tts_audit.py"
+      - ".github/workflows/parisa-pronunciation-normalization.yml"
   pull_request:
     paths:
       - "parisa_tts.py"

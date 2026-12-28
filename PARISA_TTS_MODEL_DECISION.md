@@ -26,7 +26,7 @@ Version 1 is a viable smaller Persian-only fallback (20.4 MB ONNX, 4.53M paramet
 
 ## Important implementation correction
 
-The previous `parisa_tts.py` prototype targets sherpa-onnx Matcha + Vocos. That is **not** the selected tiny-ava architecture and must not be presented as a working tiny-ava adapter. Keep it isolated as a prototype until a tested tiny-ava adapter replaces it. Do not try to load tiny-ava weights through the Matcha adapter.
+The initial sherpa-onnx Matcha + Vocos prototype has now been replaced on this PR branch by a dedicated tiny-ava v2 ONNX Runtime CPU adapter. The replacement does not use sherpa-onnx or Vocos.
 
 tiny-ava's inference contract differs from sherpa Matcha:
 - G2P text -> phoneme representation -> IPA/symbol IDs and stress values.
@@ -35,16 +35,22 @@ tiny-ava's inference contract differs from sherpa Matcha:
 - One utterance at a time; split long narration into sentence/clause chunks.
 - The upstream browser worker is a useful reference for exact normalization, G2P encoding/decoding, symbol table and tensor names. Port and test it in Python with ONNX Runtime CPU; do not approximate the phoneme mapping.
 
+## Implementation status on this PR
+
+- Replaced the Matcha adapter with tiny-ava v2 ONNX Runtime CPU inference.
+- Ported the upstream Persian frontend: ByT5 UTF-8 byte IDs, greedy G2P encoder/decoder, repr1-to-IPA, zh digraph, ezafe, stress, punctuation, and 84-symbol token IDs.
+- CPUExecutionProvider is explicitly selected; no GPU provider or model download is used.
+- Parisa voice ID is fixed to 0; output is 24 kHz mono PCM-16 WAV.
+- Unit tests cover normalization, byte round-trip, symbol table, zh/stress mapping, chunking, punctuation, and a mocked G2P tensor/greedy-decoder contract.
+- The current adapter deliberately rejects Latin-script words rather than silently mispronouncing them; English lexicon/code-switching is not yet ported.
+
 ## Required next implementation steps
 
-1. Replace the Matcha-specific adapter with a dedicated tiny-ava ONNX Runtime CPU adapter and exact upstream Persian G2P port.
-2. Provision model assets outside Git history; never commit binary weights or fetch them on every short-lived worker run.
-3. Pin exact upstream commit/revision, model SHA-256, G2P artifact SHA-256, licenses and attribution in a manifest.
-4. Add offline unit tests for Persian normalization, G2P output mapping, sentence splitting, tensor shapes, voice ID 0, speed/pitch bounds and WAV export.
-5. Run real inference on a CPU runner and verify output with ffprobe/ffmpeg decode, duration, peak/clipping and non-silent audio checks.
-6. Generate three test styles (warm introduction, energetic short-form delivery, serious explanatory delivery) using the same Parisa voice ID and pinned model checksum.
-7. Ask the user to listen and approve before declaring this voice the permanent Parisa identity.
-8. Only after approval, connect a TTS task to the owner-scoped Telegram -> Neon queue -> B2 media registration flow and the existing MUX pipeline.
+1. Provision the four binary/metadata assets outside Git history; never commit binary weights or fetch them on every short-lived worker run.
+2. Run real ONNX inference on a CPU worker with the exact model and G2P files; verify WAV decode, duration, peak, non-silence and Persian pronunciation.
+3. Generate three test styles (warm introduction, energetic short-form delivery, serious explanatory delivery) using the same Parisa voice ID and pinned model checksum.
+4. Ask the user to listen and approve before declaring this voice the permanent Parisa identity.
+5. Only after approval, connect a TTS task to the owner-scoped Telegram -> Neon queue -> B2 media registration flow and existing MUX pipeline.
 
 ## Deployment and safety gates
 
@@ -52,3 +58,10 @@ tiny-ava's inference contract differs from sherpa Matcha:
 - No paid API fallback, no GPU assumption, no automatic merge, and no Production deploy.
 - Current GitHub Actions worker is short-lived; it is not a persistent model cache. A reliable model asset strategy or persistent worker is required before enabling routine TTS.
 - Do not label any generated sample as the approved Parisa voice before the user auditions it.
+
+
+## Upstream asset pinning
+
+The frontend source was inspected at upstream repository commit 188fd27c7df8a3672f06ccc172885916256b87e6. The G2P encoder Git blob is 4552ee4941dd67ff3e4adb26e5c47787cd947b21 (3,459,754 bytes); the G2P decoder Git blob is 29d7ef2f6c8ca944d9ad655625e1d194a3b757a2 (5,305,604 bytes). These are Git blob object IDs, not SHA-256 digests; the persistent-worker provisioning step must independently compute and store SHA-256 for both downloaded binaries before use. The v2 TTS ONNX SHA-256 is pinned above.
+
+The implementation is Persian-only at this stage. Although tiny-ava v2 supports English, the upstream English lexicon path has not been ported into this Python adapter, so Latin text is rejected intentionally.

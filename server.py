@@ -3877,7 +3877,7 @@ async def telegram_webhook(request: Request):
                     chat_id,
                     "✅ کلیپ معرفی پریسا ثبت شد. لوگوموشن فقط بعد از همین بخش قرار می‌گیرد.",
                     reply_markup={"inline_keyboard": [
-                        [{"text": "🧠 تحلیل هوشمند تدوین", "callback_data": "clip_analyze"}],
+                        [{"text": "🧠 تحلیل هوشمند تدوین", "callback_data": "clip_pace_menu"}],
                         [{"text": "📋 نمایش مجموعه", "callback_data": "clip_show"}],
                     ]},
                 )
@@ -4017,7 +4017,23 @@ async def telegram_webhook(request: Request):
                 f"🎬 طرح تدوین وارد صف شد. شناسه پردازش: #{queued['task_id']}\nپس از رندر، نریشن اصلی و زیرنویس را در مرحلهٔ صداگذاری اضافه می‌کنیم.",
             )
             return JSONResponse({"ok": True})
-        if command_name == "clip_analyze":
+        if command_name == "clip_pace_menu":
+            await telegram_send(
+                chat_id,
+                "🎚️ ریتم تدوین را انتخاب کن:",
+                reply_markup={"inline_keyboard": [
+                    [{"text": "🌿 آرام و سینمایی", "callback_data": "clip_analyze:calm"}],
+                    [{"text": "🎬 متعادل و طبیعی", "callback_data": "clip_analyze:balanced"}],
+                    [{"text": "⚡ سریع و پرانرژی", "callback_data": "clip_analyze:energetic"}],
+                    [{"text": "🎞 بازگشت به مجموعه", "callback_data": "clip_show"}],
+                ]},
+            )
+            return JSONResponse({"ok": True})
+        if command_name in {
+            "clip_analyze", "clip_analyze:calm",
+            "clip_analyze:balanced", "clip_analyze:energetic",
+        }:
+            selected_pace = command_name.split(":", 1)[1] if ":" in command_name else "balanced"
             with connect_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
@@ -4064,7 +4080,7 @@ async def telegram_webhook(request: Request):
             analysis_result = await asyncio.to_thread(
                 analyze_edit_sources,
                 media_ids,
-                pace="balanced",
+                pace=selected_pace,
                 target_aspect_ratio="16:9",
             )
             if not analysis_result.get("success"):
@@ -4236,7 +4252,7 @@ async def telegram_webhook(request: Request):
             ])
             if command_name == "clip_finish" or collection["status"] == "ready":
                 rows.append([{"text": "🎬 ساخت مونتاژ اولیه", "callback_data": "clip_rough_cut"}])
-                rows.append([{"text": "🧠 تحلیل هوشمند تدوین", "callback_data": "clip_analyze"}])
+                rows.append([{"text": "🧠 تحلیل هوشمند تدوین", "callback_data": "clip_pace_menu"}])
             rows.append([{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}])
             await telegram_send(chat_id, "\\n".join(lines), reply_markup={"inline_keyboard": rows})
             return JSONResponse({"ok": True})

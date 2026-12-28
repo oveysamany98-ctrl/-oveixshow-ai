@@ -2518,6 +2518,7 @@ def analyze_edit_sources(
     pace: str = "balanced",
     music_bpm: float = 0,
     protected_intervals_by_clip: list[list[dict]] | None = None,
+    subtitle_cues_by_clip: list[list[dict]] | None = None,
 ) -> dict:
     """Analyze owner-uploaded clips for scene changes and silence; no paid AI calls."""
     try:
@@ -2565,6 +2566,16 @@ def analyze_edit_sources(
                 "invalid_protected_intervals",
                 "Provide one list of at most 200 timed protected intervals per source clip."
             )
+        if subtitle_cues_by_clip is not None and (
+            not isinstance(subtitle_cues_by_clip, list)
+            or len(subtitle_cues_by_clip) != len(ids)
+            or any(not isinstance(items, list) or len(items) > 500
+                   for items in subtitle_cues_by_clip)
+        ):
+            return failure(
+                "invalid_subtitle_cues",
+                "Provide one list of at most 500 timed subtitle cues per source clip."
+            )
         analyses = []
         with tempfile.TemporaryDirectory(prefix="oveixshow-smart-analysis-") as workdir:
             for index, row in enumerate(ordered):
@@ -2573,13 +2584,18 @@ def analyze_edit_sources(
                 if not local_path.is_file() or local_path.stat().st_size <= 0:
                     return failure("download_failed", f"Could not download source clip #{row['id']}.")
                 analysis = analyze_clip(ffmpeg, str(local_path))
-                protected = (
+                protected = list(
                     protected_intervals_by_clip[index]
-                    if protected_intervals_by_clip is not None else None
+                    if protected_intervals_by_clip is not None else []
                 )
+                if subtitle_cues_by_clip is not None:
+                    from subtitle_timing import protected_intervals_from_cues
+                    protected.extend(protected_intervals_from_cues(
+                        subtitle_cues_by_clip[index], analysis["duration_seconds"]
+                    ))
                 pacing = suggest_editorial_cuts(
                     analysis, pace=pace, music_bpm=bpm, max_segments=50,
-                    protected_intervals=protected)
+                    protected_intervals=protected or None)
                 for suggestion in pacing["segments"]:
                     suggestion["clip_index"] = index
                     suggestion["media_id"] = int(row["id"])

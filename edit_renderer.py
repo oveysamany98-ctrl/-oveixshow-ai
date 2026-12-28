@@ -62,7 +62,7 @@ def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
     if preserve_audio:
         # Parisa's spoken intro and the approved logo motion are the only
         # segments whose original audio is retained. Missing audio fails closed.
-        command += ["-map", "0:a:0"]
+        command += ["-map", "0:a:0", "-af", "aresample=48000,apad"]
     else:
         command += ["-map", "1:a:0"]
     command += [

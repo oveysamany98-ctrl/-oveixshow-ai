@@ -33,6 +33,13 @@ class TelegramClipCollectionTests(unittest.TestCase):
         self.assertIn("🎞 مجموعه کلیپ‌ها", self.source)
         self.assertIn('"callback_data": "clip_start"', self.source)
 
+    def test_collection_can_designate_dedicated_parisa_outro_clip(self):
+        self.assertIn("parisa_outro_media_id BIGINT", self.source)
+        self.assertIn("parisa_outro_mode TEXT", self.source)
+        self.assertIn('"callback_data": f"clip_outro_screen:{item[\'id\']}"', self.source)
+        self.assertIn('if command_name.startswith("clip_outro_screen:"):', self.source)
+        self.assertIn('"purpose": "parisa_on_screen_outro"', (SERVER.parent / "edit_plan_builder.py").read_text(encoding="utf-8"))
+
     def test_collection_can_designate_dedicated_parisa_intro_clip(self):
         self.assertIn("parisa_intro_media_id BIGINT", self.source)
         self.assertIn("parisa_intro_mode TEXT", self.source)

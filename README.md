@@ -125,3 +125,8 @@ The YouTube Data API v3 client and first Telegram discovery workflow are in yout
 
 
 The recurring virtual host's mandatory identity, voice, studio, natural-motion and visual quality rules are defined in `agents/virtual_host_continuity.md` and enforced by both the researcher and video producer agent instructions. The saved reference image is named «یوتیوبر مجازی». A concrete persistent voice provider/ID still needs configuration before voice identity can be technically guaranteed.
+
+
+## Parisa identity quality control
+
+The owner can register the canonical Parisa reference image from Telegram `/media` after uploading it via `/upload`. Image registration validates file signature, decode, size, and resolution. An optional local OpenCV YuNet + SFace provider is available for CPU inference, but it is not yet connected to the FFmpeg render worker and does not currently certify generated clips. See [PARISA_REFERENCE_SETUP.md](PARISA_REFERENCE_SETUP.md), [PARISA_LOCAL_FACE_QC.md](PARISA_LOCAL_FACE_QC.md), and [PARISA_IDENTITY_QC.md](PARISA_IDENTITY_QC.md).

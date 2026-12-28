@@ -26,6 +26,9 @@ class ThumbnailGenerationWorkflowTests(unittest.TestCase):
         self.assertIn('"image_size": "1K"', source)
         self.assertIn('purpose="thumbnail_image"', source)
         self.assertIn("call_gemini(", source)
+        self.assertIn("compose_persian_thumbnail", source)
+        self.assertIn("recommended_title", source)
+        self.assertIn("ThumbnailCompositionError", source)
         self.assertIn("storage.head_bucket", source)
         self.assertLess(source.index("storage.head_bucket"), source.index("call_gemini("))
 
@@ -56,6 +59,7 @@ class ThumbnailGenerationWorkflowTests(unittest.TestCase):
         self.assertIn("media_download:", block)
         self.assertIn("محدودیت سهمیه", block)
         self.assertIn("seo_thumb:", self.source)
+        self.assertIn("تایپوگرافی فارسی", block)
 
     def test_schema_tracks_thumbnail_asset_to_media_object(self):
         self.assertIn("CREATE TABLE IF NOT EXISTS seo_thumbnail_assets", self.source)

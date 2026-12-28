@@ -33,3 +33,20 @@ owner-scoped same-day source media and queues exactly two outputs. No automatic
 highlight detector or user-facing Telegram enqueue action is claimed yet.
 Until timestamped candidates are produced by an approved same-day analysis
 step, the system fails closed rather than guessing highlight timestamps.
+
+
+## Storyboard-to-candidate selection
+
+The MCP tool `suggest_daily_shorts_candidates(media_ids, source_timeline_briefs)`
+can propose exactly two 15–60 second candidates from explicit final-render
+storyboard timecodes. Each source brief is keyed by its same-day source media ID.
+The tool verifies the configured Telegram owner, video content type, and
+Europe/Istanbul upload date before making one accounted Gemini request. It does
+not retry the request or use a paid fallback. Candidate timestamps and scores
+are validated by the deterministic planner. The returned timestamps still
+require editorial review before passing the exact candidate list to
+`queue_daily_shorts_render`.
+
+This is storyboard-timecode selection, not automatic visual/audio highlight
+detection. It cannot verify that the final rendered media exactly matches the
+supplied timeline.

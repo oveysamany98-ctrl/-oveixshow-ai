@@ -371,6 +371,14 @@ CREATE TABLE IF NOT EXISTS seo_thumbnail_assets (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (seo_package_id, target)
 );
+CREATE TABLE IF NOT EXISTS seo_thumbnail_generation_locks (
+    seo_package_id BIGINT NOT NULL REFERENCES seo_packages(id) ON DELETE CASCADE,
+    target TEXT NOT NULL CHECK (target IN ('long_video','short')),
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (seo_package_id, target)
+);
 
 CREATE TABLE IF NOT EXISTS telegram_clip_collections (
     id BIGSERIAL PRIMARY KEY,
@@ -1362,6 +1370,16 @@ def get_seo_package(package_id: int) -> dict:
         return {"success": True, "seo_package": row, "human_review_required": True}
     except Exception as exc:
         return failure("database_error", "Could not retrieve the saved SEO package.", detail=str(exc)[:240])
+
+
+def release_thumbnail_generation_lock_sync(package_id, target, user_id, chat_id):
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """DELETE FROM seo_thumbnail_generation_locks
+                   WHERE seo_package_id=%s AND target=%s AND user_id=%s AND chat_id=%s""",
+                (package_id, target, user_id, chat_id),
+            )
 
 
 async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, chat_id):

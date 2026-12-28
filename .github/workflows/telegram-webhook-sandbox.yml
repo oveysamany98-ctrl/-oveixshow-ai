@@ -1,0 +1,32 @@
+name: Telegram Webhook Sandbox
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "server.py"
+      - "tests/test_telegram_webhook_sandbox.py"
+      - ".github/workflows/telegram-webhook-sandbox.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  webhook-sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TELEGRAM_BOT_TOKEN: sandbox-only-not-a-real-telegram-token
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run isolated webhook tests
+        run: python -m unittest tests.test_telegram_webhook_sandbox -v

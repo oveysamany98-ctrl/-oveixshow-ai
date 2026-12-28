@@ -1,6 +1,6 @@
 import unittest
 from parisa_tts import (SYMBOLS,SYMBOL_TO_ID,byt5_encode,byt5_decode,ensure_mark,
- normalize_text,repr1_to_words,split_punctuation_chunks,split_sentences,validate_persian_text,_load_manifest)
+ normalize_text,repr1_to_words,split_punctuation_chunks,split_sentences,validate_persian_text,_load_manifest,sentence_gap_seconds)
 
 class ParisaTtsTests(unittest.TestCase):
  def test_whitespace(self): self.assertEqual(validate_persian_text("  سلام\n پریسا  "),"سلام پریسا")
@@ -42,6 +42,21 @@ class ParisaTtsTests(unittest.TestCase):
   words=repr1_to_words("salam"); self.assertTrue(any(level==1 for _,level in words[0]))
  def test_mark(self):
   self.assertEqual(ensure_mark("سلام"),"سلام."); self.assertEqual(ensure_mark("سلام؟"),"سلام؟")
+ def test_sentence_gap_default_and_configured_value(self):
+  import os
+  from unittest.mock import patch
+  with patch.dict(os.environ,{},clear=True):
+   self.assertEqual(sentence_gap_seconds(),0.10)
+  with patch.dict(os.environ,{"PARISA_TTS_SENTENCE_GAP_SECONDS":"0.28"}):
+   self.assertEqual(sentence_gap_seconds(),0.28)
+
+ def test_sentence_gap_rejects_invalid_values(self):
+  import os
+  from unittest.mock import patch
+  for value in ("abc","-0.1","1.6"):
+   with patch.dict(os.environ,{"PARISA_TTS_SENTENCE_GAP_SECONDS":value}):
+    with self.assertRaises(ValueError): sentence_gap_seconds()
+
  def test_sentences(self): self.assertEqual(split_sentences("سلام. خوبی؟"),["سلام.","خوبی؟"])
  def test_long_clauses(self): self.assertEqual(len(split_sentences("الف"*50+"، "+"ب"*50)),2)
  def test_punctuation(self):

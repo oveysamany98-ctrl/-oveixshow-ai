@@ -4251,11 +4251,13 @@ async def telegram_webhook(request: Request):
         if command_name == "clip_storyboard_menu":
             with connect_db() as conn:
                 with conn.cursor() as cur:
-                    cur.execute("SELECT s.id, s.topic FROM scripts s
+                    cur.execute(
+                        """SELECT s.id, s.topic FROM scripts s
                            JOIN script_runs sr ON sr.id=s.run_id
                            JOIN telegram_owner owner ON owner.singleton=TRUE
                            WHERE sr.user_id=owner.user_id AND sr.chat_id=owner.chat_id
-                           ORDER BY s.created_at DESC LIMIT 10")
+                           ORDER BY s.created_at DESC LIMIT 10"""
+                    )
                     available_scripts = cur.fetchall()
             buttons = [
                 [{"text": f"📚 #{row['id']} — {str(row['topic'])[:32]}",

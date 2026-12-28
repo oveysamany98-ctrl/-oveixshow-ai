@@ -2,12 +2,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import numpy as np
-import soundfile as sf
+try:
+    import numpy as np
+    import soundfile as sf
+except ImportError:
+    np = None
+    sf = None
 
 from parisa_video_pipeline import compose_parisa_narration
 
 
+@unittest.skipIf(np is None or sf is None, "numpy and soundfile are installed in the dedicated TTS test workflow")
 class ParisaVideoPipelineTests(unittest.TestCase):
     def test_composes_intro_logo_silence_and_main_in_exact_order(self):
         with tempfile.TemporaryDirectory() as tmp:

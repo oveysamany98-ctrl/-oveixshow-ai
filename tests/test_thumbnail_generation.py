@@ -31,7 +31,8 @@ class ThumbnailGenerationWorkflowTests(unittest.TestCase):
         source = ast.get_source_segment(
             self.source, self.functions["generate_thumbnail_image_for_owner"]
         )
-        self.assertIn("m.user_id=%s AND m.chat_id=%s", source)
+        self.assertIn('existing["user_id"]', source)
+        self.assertIn('existing["chat_id"]', source)
         self.assertIn("storage.put_object", source)
         self.assertIn("storage.head_object", source)
         self.assertIn("storage.delete_object", source)

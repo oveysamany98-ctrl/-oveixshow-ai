@@ -7,6 +7,7 @@ on:
     paths:
       - "parisa_tts.py"
       - "parisa_tts_audit.py"
+      - "tests/test_parisa_tts.py"
       - ".github/workflows/parisa-pronunciation-normalization.yml"
   pull_request:
     paths:

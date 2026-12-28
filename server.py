@@ -2317,8 +2317,8 @@ def register_brand_logo_motion(media_id: int, user_id: int, chat_id: int) -> dic
                 capture_output=True, text=True, timeout=60, check=False,
             )
             stderr = probe.stderr or ""
-            duration_match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", stderr)
-            dimensions_match = re.search(r"(\\d{2,5})x(\\d{2,5})", stderr)
+            duration_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\\.\d+)?)", stderr)
+            dimensions_match = re.search(r"(\d{2,5})x(\d{2,5})", stderr)
             if not duration_match or not dimensions_match:
                 return failure("brand_asset_probe_failed", "FFmpeg could not verify the logo-motion dimensions and duration.")
             hours, minutes, seconds = duration_match.groups()

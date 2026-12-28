@@ -1436,6 +1436,21 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
     if not api_key:
         return failure("missing_key", "GEMINI_API_KEY is not configured on the server.")
     ratio = "16:9" if target == "long_video" else "9:16"
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM seo_thumbnail_generation_locks WHERE started_at < NOW() - INTERVAL '15 minutes'"
+            )
+            cur.execute(
+                """INSERT INTO seo_thumbnail_generation_locks (seo_package_id, target, user_id, chat_id)
+                   VALUES (%s,%s,%s,%s)
+                   ON CONFLICT (seo_package_id, target) DO NOTHING
+                   RETURNING seo_package_id""",
+                (package_id, target, owner_id, owner_chat),
+            )
+            lock_row = cur.fetchone()
+    if not lock_row:
+        return failure("thumbnail_in_progress", "A thumbnail for this package and format is already being generated. Try again shortly.")
     image_prompt = (
         prompt
         + "\n\nCreate the image only, with no text, letters, captions, watermarks, or logos. "
@@ -1455,10 +1470,12 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
         retry_503=False,
     )
     if error:
+        await asyncio.to_thread(release_thumbnail_generation_lock_sync, package_id, target, owner_id, owner_chat)
         return error
     try:
         image_bytes, width, height = extract_png_from_interaction(response, ratio)
     except ThumbnailImageError as exc:
+        await asyncio.to_thread(release_thumbnail_generation_lock_sync, package_id, target, owner_id, owner_chat)
         return failure("invalid_thumbnail_image", "Gemini returned an image that failed validation.", detail=str(exc)[:240])
 
     object_key = f"outputs/thumbnails/{package_id}/{target}/{uuid.uuid4().hex}.png"
@@ -1505,9 +1522,19 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
                     )
                     winner = cur.fetchone()
                     cur.execute("DELETE FROM media_objects WHERE id=%s", (media_id,))
+                    cur.execute(
+                        """DELETE FROM seo_thumbnail_generation_locks
+                           WHERE seo_package_id=%s AND target=%s AND user_id=%s AND chat_id=%s""",
+                        (package_id, target, owner_id, owner_chat),
+                    )
                     if int(winner["user_id"]) != owner_id or int(winner["chat_id"]) != owner_chat:
                         return failure("forbidden", "This thumbnail asset belongs to another owner.")
                     return {"success": True, "reused": True, "media_object_id": winner["media_object_id"], "file_name": winner["file_name"]}
+                cur.execute(
+                    """DELETE FROM seo_thumbnail_generation_locks
+                       WHERE seo_package_id=%s AND target=%s AND user_id=%s AND chat_id=%s""",
+                    (package_id, target, owner_id, owner_chat),
+                )
         return {
             "success": True,
             "reused": False,
@@ -1524,6 +1551,7 @@ async def generate_thumbnail_image_for_owner(seo_package_id, target, user_id, ch
                 await asyncio.to_thread(storage.delete_object, Bucket=bucket, Key=object_key)
             except Exception:
                 logging.warning("Could not clean up one unregistered generated thumbnail object.")
+        await asyncio.to_thread(release_thumbnail_generation_lock_sync, package_id, target, owner_id, owner_chat)
         return failure("thumbnail_storage_error", "Generated thumbnail could not be safely registered in private storage.", detail=str(exc)[:240])
 
 @mcp.tool()

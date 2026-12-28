@@ -27,7 +27,9 @@ Shorts tasks use a single attempt so a partial render is not automatically
 duplicated on retry. A failed second render can leave the first rendered media
 object available for manual recovery.
 
-The worker stage is now connected, but no automatic highlight detector or
-user-facing Telegram enqueue action is claimed yet. Until timestamped
-candidates are produced by an approved same-day analysis step, the system
-fails closed rather than guessing highlight timestamps.
+The worker stage is connected and the authenticated MCP tool
+`queue_daily_shorts_render(media_ids, candidates, output_name_prefix)` validates
+owner-scoped same-day source media and queues exactly two outputs. No automatic
+highlight detector or user-facing Telegram enqueue action is claimed yet.
+Until timestamped candidates are produced by an approved same-day analysis
+step, the system fails closed rather than guessing highlight timestamps.

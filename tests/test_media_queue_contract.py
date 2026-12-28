@@ -31,7 +31,8 @@ class MediaQueueContractTest(unittest.TestCase):
             self.assertEqual(task["task_type"], "assemble")
             self.assertEqual(task["payload"]["media_ids"], [12345])
             server.finish_media_task_sync(
-                task_id, "completed", {"success": True, "output_media_id": 12346}
+                task_id, "completed", {"success": True, "output_media_id": 12346},
+                lease_token=str(task["lease_token"]),
             )
             with server.connect_db() as conn:
                 with conn.cursor() as cur:
@@ -84,7 +85,7 @@ class MediaQueueContractTest(unittest.TestCase):
 
     def test_persistent_queue_commands_exist(self):
         import inspect
-        source = inspect.getsource(server.telegram_webhook)
+        source = inspect.getsource(server.telegram_webhook_impl)
         self.assertIn('command_name == "/assemble"', source)
         self.assertIn('command_name == "/mux"', source)
         self.assertIn('command_name == "/queue"', source)

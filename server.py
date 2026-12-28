@@ -2336,15 +2336,6 @@ def persist_media_task_output_sync(
                     }
                 },
             }
-            current_result = task_row_result = None
-            cur.execute("SELECT result FROM media_processing_tasks WHERE id=%s", (int(task_id),))
-            task_result_row = cur.fetchone()
-            current_result = (task_result_row or {}).get("result") or {}
-            if isinstance(current_result, str):
-                current_result = json.loads(current_result)
-            checkpoint_outputs = dict(current_result.get("checkpoint_outputs") or {})
-            checkpoint_outputs[str(stage)] = dict(result)
-            result["checkpoint_outputs"] = checkpoint_outputs
             cur.execute(
                 """UPDATE media_processing_tasks
                    SET result=COALESCE(result,'{}'::jsonb) || %s::jsonb,

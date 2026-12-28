@@ -1,5 +1,4 @@
 """Regression tests for retrying a B2 upload completion after a lost HTTP response."""
-import hashlib
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
@@ -84,10 +83,6 @@ class MediaUploadRecoveryTests(unittest.TestCase):
         self.assertEqual(response.json()["media_object_id"], 991)
         self.assertTrue(response.json()["already_completed"])
         self.assertEqual(len(cursor.statements), 2)
-        self.assertEqual(
-            hashlib.sha256(token.encode()).hexdigest(),
-            hashlib.sha256(token.encode()).hexdigest(),
-        )
 
 
 if __name__ == "__main__":

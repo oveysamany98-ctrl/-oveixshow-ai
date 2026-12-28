@@ -2077,18 +2077,31 @@ def mux_narration_and_subtitles(
             return failure("unsupported_video", "The selected source must be a video file.")
         if not str(narration["content_type"] or "").startswith("audio/"):
             return failure("unsupported_narration", "Narration must be an audio file.")
+        subtitle_suffix = ".srt"
         if subtitle_id:
             subtitle = rows[subtitle_id]
             subtitle_type = str(subtitle["content_type"] or "").lower()
             subtitle_name = str(subtitle["file_name"] or "").lower()
-            if not (
-                subtitle_type.startswith("text/")
-                or subtitle_type in {"application/x-subrip", "application/srt"}
+            is_srt = (
+                subtitle_type in {"application/x-subrip", "application/srt", "text/srt"}
                 or subtitle_name.endswith(".srt")
-            ):
-                return failure("unsupported_subtitles", "Subtitles must be a plain-text SRT file.")
+            )
+            is_vtt = subtitle_type in {"text/vtt", "application/vtt"} or subtitle_name.endswith(".vtt")
+            if not (is_srt or is_vtt):
+                return failure("unsupported_subtitles", "Subtitles must be an SRT or WebVTT file.")
+            subtitle_suffix = ".vtt" if is_vtt else ".srt"
         if not media_rows_have_same_owner(rows.values()):
             return failure("owner_mismatch", "All source files must belong to the same Telegram owner and private chat.")
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton=TRUE")
+                configured_owner = cur.fetchone()
+        if configured_owner is None or any(
+            int(row["user_id"]) != int(configured_owner["user_id"])
+            or int(row["chat_id"]) != int(configured_owner["chat_id"])
+            for row in rows.values()
+        ):
+            return failure("owner_mismatch", "All selected media must belong to the configured private Telegram owner.")
         storage, bucket = b2_storage_client()
         try:
             import imageio_ffmpeg
@@ -2099,7 +2112,7 @@ def mux_narration_and_subtitles(
             work = Path(workdir)
             video_path = work / "source_video.mp4"
             audio_path = work / "narration_audio"
-            subtitle_path = work / "captions.srt" if subtitle_id else None
+            subtitle_path = work / f"captions{subtitle_suffix}" if subtitle_id else None
             output_path = work / "narrated_output.mp4"
             storage.download_file(bucket, video["object_key"], str(video_path))
             storage.download_file(bucket, narration["object_key"], str(audio_path))
@@ -2268,12 +2281,13 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
             subtitle = rows[subtitle_id]
             subtitle_type = str(subtitle["content_type"] or "").lower()
             subtitle_name = str(subtitle.get("file_name") or "").lower()
-            if subtitle["user_id"] != owner["user_id"] or subtitle["chat_id"] != owner["chat_id"] or not (
-                subtitle_type.startswith("text/")
-                or subtitle_type in {"application/x-subrip", "application/srt"}
+            is_srt = (
+                subtitle_type in {"application/x-subrip", "application/srt", "text/srt"}
                 or subtitle_name.endswith(".srt")
-            ):
-                return failure("invalid_subtitles", "Subtitles must be an owner-uploaded SRT file.")
+            )
+            is_vtt = subtitle_type in {"text/vtt", "application/vtt"} or subtitle_name.endswith(".vtt")
+            if subtitle["user_id"] != owner["user_id"] or subtitle["chat_id"] != owner["chat_id"] or not (is_srt or is_vtt):
+                return failure("invalid_subtitles", "Subtitles must be an owner-uploaded SRT or WebVTT file.")
         task_id = enqueue_media_task_sync(
             "render_edit", {
                 "media_ids": ids, "edit_plan": edit_plan, "output_name": safe_name,

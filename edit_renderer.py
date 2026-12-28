@@ -31,7 +31,7 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
         raise EditRenderError("Edit plan must contain between 1 and 100 segments.")
 
     allowed_purposes = {
-        "main_content", "parisa_on_screen_intro", "parisa_voice_intro", "brand_intro"
+        "main_content", "short_highlight", "parisa_on_screen_intro", "parisa_voice_intro", "brand_intro"
     }
     brand_positions = []
     parisa_positions = []
@@ -50,6 +50,8 @@ def validate_edit_plan_structure(edit_plan: dict[str, Any], source_count: int) -
             raise EditRenderError(f"Segment {index + 1} timing must be finite.")
         if start < 0 or end <= start or end - start > 1800:
             raise EditRenderError(f"Segment {index + 1} has invalid timing.")
+        if purpose == "short_highlight" and aspect != "9:16":
+            raise EditRenderError("Short-highlight segments are allowed only in 9:16 outputs.")
         if purpose in {"parisa_on_screen_intro", "parisa_voice_intro"}:
             parisa_positions.append(index)
             if index != 0:

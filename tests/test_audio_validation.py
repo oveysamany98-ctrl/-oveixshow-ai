@@ -69,5 +69,28 @@ class OpeningNarrationSilenceTests(unittest.TestCase):
                     narration_has_required_opening_silence("", value)
 
 
+    def test_presenter_audio_silence_intervals_cover_intro_logo_and_outro(self):
+        from audio_validation import required_narration_silence_intervals
+        plan = {"segments": [
+            {"purpose": "parisa_on_screen_intro", "start_seconds": 0, "end_seconds": 4},
+            {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
+            {"purpose": "main_content", "start_seconds": 0, "end_seconds": 30},
+            {"purpose": "parisa_on_screen_outro", "start_seconds": 0, "end_seconds": 5},
+        ]}
+        self.assertEqual(required_narration_silence_intervals(plan), [
+            {"start_seconds": 0.0, "end_seconds": 12.04},
+            {"start_seconds": 42.04, "end_seconds": 47.04},
+        ])
+
+    def test_silence_checker_accepts_opening_and_eof_outro(self):
+        from audio_validation import narration_has_required_silence_intervals
+        diagnostic = "silence_start: 0.000\\nsilence_end: 12.100\\nsilence_start: 42.000"
+        self.assertTrue(narration_has_required_silence_intervals(
+            diagnostic,
+            [{"start_seconds": 0, "end_seconds": 12.04},
+             {"start_seconds": 42.04, "end_seconds": 47}],
+            47,
+        ))
+
 if __name__ == "__main__":
     unittest.main()

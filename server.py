@@ -397,6 +397,28 @@ CREATE INDEX IF NOT EXISTS media_processing_tasks_queue_idx
 ALTER TABLE telegram_clip_collections
     ADD COLUMN IF NOT EXISTS rough_cut_task_id BIGINT
     REFERENCES media_processing_tasks(id) ON DELETE SET NULL;
+ALTER TABLE telegram_clip_collections
+    ADD COLUMN IF NOT EXISTS parisa_intro_media_id BIGINT
+    REFERENCES media_objects(id) ON DELETE SET NULL;
+ALTER TABLE telegram_clip_collections
+    ADD COLUMN IF NOT EXISTS parisa_intro_mode TEXT;
+
+CREATE TABLE IF NOT EXISTS telegram_edit_drafts (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    chat_id BIGINT NOT NULL,
+    collection_id BIGINT NOT NULL
+        REFERENCES telegram_clip_collections(id) ON DELETE CASCADE,
+    media_ids JSONB NOT NULL,
+    edit_plan JSONB NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft','queued','failed')),
+    task_id BIGINT REFERENCES media_processing_tasks(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS telegram_edit_drafts_owner_idx
+    ON telegram_edit_drafts (user_id, chat_id, collection_id, created_at DESC);
 
 DO $migrate$
 BEGIN

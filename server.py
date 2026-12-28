@@ -8,6 +8,7 @@ import os
 import uuid
 import secrets
 import subprocess
+import shutil
 import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -2254,6 +2255,29 @@ def mux_narration_and_subtitles(
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
         except Exception:
             return failure("ffmpeg_unavailable", "The bundled FFmpeg executable is unavailable.")
+        burnin_font_dir = None
+        if subtitle_id:
+            from subtitle_burnin import find_persian_font_dir
+            try:
+                burnin_font_dir = find_persian_font_dir()
+            except FileNotFoundError as exc:
+                return failure("persian_caption_font_missing", str(exc))
+            candidates = [shutil.which("ffmpeg"), ffmpeg]
+            supported = None
+            for candidate in dict.fromkeys(item for item in candidates if item):
+                filters = subprocess.run(
+                    [candidate, "-hide_banner", "-filters"],
+                    capture_output=True, text=True, timeout=30, check=False,
+                )
+                if re.search(r"\bsubtitles\s+V->V", (filters.stdout or "") + (filters.stderr or "")):
+                    supported = candidate
+                    break
+            if not supported:
+                return failure(
+                    "persian_caption_burnin_unavailable",
+                    "FFmpeg libass subtitles filter is unavailable; install a libass-enabled FFmpeg build on the media worker.",
+                )
+            ffmpeg = supported
         with tempfile.TemporaryDirectory(prefix="oveixshow-mux-") as workdir:
             work = Path(workdir)
             video_path = work / "source_video.mp4"
@@ -2320,15 +2344,28 @@ def mux_narration_and_subtitles(
                         "Narration must be silent during the approved logo-motion source-audio interval to avoid duplicate audio.",
                         required_silence_intervals=silence_intervals,
                     )
-            command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path), "-i", str(audio_path)]
-            if subtitle_path:
-                command.extend(["-i", str(subtitle_path)])
-            command.extend(["-map", "0:v:0"])
             video_probe = subprocess.run(
                 [ffmpeg, "-hide_banner", "-i", str(video_path)],
                 capture_output=True, text=True, timeout=60, check=False,
             )
-            video_has_audio = bool(re.search(r"Stream #\d+:\d+.*Audio:", video_probe.stderr or ""))
+            video_metadata = video_probe.stderr or ""
+            dimensions = re.search(r"Video:.*?\b(\d{3,5})x(\d{3,5})\b", video_metadata)
+            if not dimensions:
+                return failure("video_dimensions_unavailable", "FFmpeg could not determine video dimensions for subtitle styling.")
+            video_width, video_height = int(dimensions.group(1)), int(dimensions.group(2))
+            command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path), "-i", str(audio_path)]
+            if subtitle_path:
+                command.extend(["-i", str(subtitle_path)])
+                from subtitle_burnin import build_persian_subtitle_filter
+                try:
+                    caption_filter = build_persian_subtitle_filter(
+                        subtitle_path, burnin_font_dir, video_width, video_height,
+                    )
+                except (FileNotFoundError, ValueError) as exc:
+                    return failure("persian_caption_style_invalid", str(exc)[:300])
+                command.extend(["-vf", caption_filter])
+            command.extend(["-map", "0:v:0"])
+            video_has_audio = bool(re.search(r"Stream #\d+:\d+.*Audio:", video_metadata))
             if video_has_audio:
                 # Keep the rendered logo-motion audio under Parisa's narration.
                 # Ordinary footage carries normalized silence, so this mix is
@@ -2343,10 +2380,11 @@ def mux_narration_and_subtitles(
                 command.extend(["-map", "1:a:0"])
             if subtitle_path:
                 command.extend(["-map", "2:0"])
-            command.extend([
-                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-                "-t", f"{video_duration:.3f}",
-            ])
+            if subtitle_path:
+                command.extend(["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"])
+            else:
+                command.extend(["-c:v", "copy"])
+            command.extend(["-c:a", "aac", "-b:a", "192k", "-t", f"{video_duration:.3f}"])
             if subtitle_path:
                 command.extend(["-c:s", "mov_text"])
             else:
@@ -2392,10 +2430,11 @@ def mux_narration_and_subtitles(
             "video_duration_seconds": round(video_duration, 2),
             "narration_duration_seconds": round(audio_duration, 2),
             "audio": "parisa_narration_plus_logo_motion_audio",
-            "subtitles": "selectable_mp4_track" if subtitle_id else "none",
+            "subtitles": "burned_in_and_selectable_mp4_track" if subtitle_id else "none",
+            "subtitle_style": "Noto Sans Arabic; centered RTL; white text with dark outline; mobile-safe sizing" if subtitle_id else "none",
             "background_music": "not_added",
             "status": "received",
-            "note": "Parisa's complete spoken script comes from the narration track; only logo-motion source audio is mixed from the video. Keep the narration silent over the logo interval. Subtitles are selectable, not burned in. Review synchronization and playback.",
+            "note": "Parisa's complete spoken script comes from the narration track; only logo-motion source audio is mixed from the video. Keep the narration silent over the logo interval. Persian captions are burned into the picture and retained as a selectable MP4 text track. Review synchronization and playback.",
         }
     except Exception as exc:
         return failure("mux_error", "Could not add narration and subtitles. Check B2 configuration and source files.", detail=str(exc)[:300])

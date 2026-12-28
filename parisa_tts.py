@@ -39,7 +39,7 @@ def normalize_text(text:str)->str:
                  for the brand and two commonly misrecognized words.
     phrase_pause: add a punctuation pause before the closing request.
     """
-    mode=os.environ.get("PARISA_TTS_NORMALIZATION","baseline").strip().lower()
+    mode=os.environ.get("PARISA_TTS_NORMALIZATION","brand_v_override").strip().lower()
     if mode not in {"baseline","brand_split","vowel_hints","phrase_pause","brand_v_override"}:
         raise ValueError(f"Unsupported PARISA_TTS_NORMALIZATION: {mode}")
     s=unicodedata.normalize("NFC",text)
@@ -220,9 +220,9 @@ def generate_parisa_narration(text:str,output_path:str|Path,model_dir:str|Path|N
     if not root.is_dir():raise RuntimeError("PARISA_TTS_MODEL_DIR is not a directory.")
     manifest=_load_manifest(root)
     threads=max(1,min(8,int(os.environ.get("PARISA_TTS_THREADS","2"))))
-    speed=float(os.environ.get("PARISA_TTS_SPEED","1.0"))
-    pitch=float(os.environ.get("PARISA_TTS_PITCH_SHIFT","0.0"))
-    pitch_range=float(os.environ.get("PARISA_TTS_PITCH_RANGE","1.05"))
+    speed=float(os.environ.get("PARISA_TTS_SPEED","0.96"))
+    pitch=float(os.environ.get("PARISA_TTS_PITCH_SHIFT","0.02"))
+    pitch_range=float(os.environ.get("PARISA_TTS_PITCH_RANGE","1.12"))
     if not 0.7<=speed<=1.4:raise ValueError("PARISA_TTS_SPEED must be 0.7–1.4.")
     if not -0.232<=pitch<=0.232:raise ValueError("PARISA_TTS_PITCH_SHIFT must be -0.232–0.232.")
     if not 0.7<=pitch_range<=1.4:raise ValueError("PARISA_TTS_PITCH_RANGE must be 0.7–1.4.")

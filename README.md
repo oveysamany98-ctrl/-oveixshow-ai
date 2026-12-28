@@ -6,7 +6,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 
 - 2–3 long-form videos per day, target duration 10–15 minutes.
 - Exactly 2 Shorts per day.
-- Each Short must be extracted from a different approved long-form video.
+- The two daily Shorts must be extracted from approved long-form video(s) produced that day; both may come from the same video or from different videos.
 - Never publish without explicit owner approval.
 - Never claim a video or output exists unless it has actually been generated and verified.
 

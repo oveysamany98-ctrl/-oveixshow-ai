@@ -54,7 +54,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Full finishing pipeline that combines EDL render, narration, subtitles, and approved licensed music into a quality-checked master.
 - Automated SEO and thumbnail generation.
 - YouTube upload, scheduling, and analytics integration.
-- Private B2 logo-motion asset upload/configuration and end-to-end B2 upload test on the deployed service.
+- Owner upload of the approved logo-motion file to B2 and the first end-to-end branded render test on the deployed service.
 
 The worker queue performs supported render/mux tasks when a worker is deployed and configured; it does not imply that production services have been deployed or that YouTube publishing is automated.
 

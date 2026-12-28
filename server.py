@@ -7284,6 +7284,19 @@ async def telegram_webhook_impl(request: Request):
             await telegram_send_long(chat_id, "\n".join(lines))
             if short_pack.get("thumbnail_prompt"):
                 await telegram_send_long(chat_id, "پرامپت انگلیسی آمادهٔ کپی برای کاور شورت 9:16:\n" + str(short_pack["thumbnail_prompt"]))
+                await telegram_send(
+                    chat_id,
+                    "برای ساخت تصویر واقعی کاور شورت، دکمه را بزن؛ یک درخواست تصویری Gemini مصرف می‌شود.",
+                    reply_markup={"inline_keyboard": [[{"text": "🖼 ساخت تصویر کاور شورت 9:16", "callback_data": f"seo_thumb:{result.get('seo_package_id')}:short"}]]},
+                )
+            thumb_buttons = [[{"text": "🖼 ساخت تصویر کاور بلند 16:9", "callback_data": f"seo_thumb:{result.get('seo_package_id')}:long_video"}]]
+            if short_pack.get("thumbnail_prompt"):
+                thumb_buttons.append([{"text": "🖼 ساخت تصویر کاور شورت 9:16", "callback_data": f"seo_thumb:{result.get('seo_package_id')}:short"}])
+            await telegram_send(
+                chat_id,
+                "ساخت تصویر فقط با انتخاب صریح تو انجام می‌شود و ممکن است از سهمیه یا اعتبار Gemini استفاده کند.",
+                reply_markup={"inline_keyboard": thumb_buttons},
+            )
             return JSONResponse({"ok": True})
         if command_name == "/scripts":
             with connect_db() as conn:
@@ -7407,6 +7420,14 @@ async def telegram_webhook_impl(request: Request):
                 await telegram_send_long(chat_id, "پرامپت انگلیسی آمادهٔ کپی برای ساخت کاور 16:9:\n" + str(long_pack["thumbnail_prompt"]))
             if short_pack.get("thumbnail_prompt"):
                 await telegram_send_long(chat_id, "پرامپت انگلیسی آمادهٔ کپی برای کاور شورت 9:16:\n" + str(short_pack["thumbnail_prompt"]))
+            thumb_buttons = [[{"text": "🖼 ساخت تصویر کاور بلند 16:9", "callback_data": f"seo_thumb:{result.get('seo_package_id')}:long_video"}]]
+            if short_pack.get("thumbnail_prompt"):
+                thumb_buttons.append([{"text": "🖼 ساخت تصویر کاور شورت 9:16", "callback_data": f"seo_thumb:{result.get('seo_package_id')}:short"}])
+            await telegram_send(
+                chat_id,
+                "ساخت تصویر فقط با انتخاب صریح تو انجام می‌شود و ممکن است از سهمیه یا اعتبار Gemini استفاده کند.",
+                reply_markup={"inline_keyboard": thumb_buttons},
+            )
             return JSONResponse({"ok": True})
         if command_name.startswith("script_full:"):
             command_text = "/script " + command_name.split(":", 1)[1]

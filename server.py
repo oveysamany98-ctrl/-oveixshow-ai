@@ -2111,6 +2111,7 @@ def mux_narration_and_subtitles(
     subtitle_media_id: int = 0,
     output_name: str = "oveixshow_narrated.mp4",
     required_silence_seconds: float = 0.0,
+    required_silence_intervals: list[dict] | None = None,
 ) -> dict:
     """Mix full-timeline narration with preserved Parisa-intro/logo audio and optional SRT.
 
@@ -2175,13 +2176,21 @@ def mux_narration_and_subtitles(
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    """SELECT required_opening_silence_seconds
+                    """SELECT required_opening_silence_seconds, required_silence_intervals
                        FROM media_audio_requirements WHERE media_object_id=%s""",
                     (video_id,),
                 )
                 audio_requirement = cur.fetchone()
         stored_silence = float(audio_requirement["required_opening_silence_seconds"]) if audio_requirement else 0.0
         required_silence_seconds = max(float(required_silence_seconds or 0), stored_silence)
+        stored_intervals = audio_requirement.get("required_silence_intervals") or [] if audio_requirement else []
+        silence_intervals = list(stored_intervals or []) + list(required_silence_intervals or [])
+        if required_silence_seconds > 0 and not any(
+            isinstance(item, dict) and float(item.get("start_seconds", -1)) <= 0.05
+            and float(item.get("end_seconds", 0)) >= required_silence_seconds - 0.15
+            for item in silence_intervals
+        ):
+            silence_intervals.append({"start_seconds": 0.0, "end_seconds": required_silence_seconds})
         storage, bucket = b2_storage_client()
         try:
             import imageio_ffmpeg
@@ -2239,23 +2248,20 @@ def mux_narration_and_subtitles(
                     raise ValueError("required_silence_seconds must be between 0 and 60.")
             except (TypeError, ValueError) as exc:
                 return failure("invalid_opening_silence", str(exc)[:300])
-            if required_silence > 0:
+            if silence_intervals:
                 silence_probe = subprocess.run(
-                    [
-                        ffmpeg, "-hide_banner", "-i", str(audio_path),
-                        "-af", f"silencedetect=noise=-35dB:d={max(0.20, required_silence - 0.10):.3f}",
-                        "-f", "null", "-",
-                    ],
+                    [ffmpeg, "-hide_banner", "-i", str(audio_path),
+                     "-af", "silencedetect=noise=-35dB:d=0.20", "-f", "null", "-"],
                     capture_output=True, text=True, timeout=120, check=False,
                 )
-                from audio_validation import narration_has_required_opening_silence
-                if not narration_has_required_opening_silence(
-                    silence_probe.stderr or "", required_silence
+                from audio_validation import narration_has_required_silence_intervals
+                if not narration_has_required_silence_intervals(
+                    silence_probe.stderr or "", silence_intervals, audio_duration
                 ):
                     return failure(
-                        "narration_intro_not_silent",
-                        f"The narration must be silent for the first {required_silence:.2f} seconds (Parisa introduction plus logo motion) to avoid duplicate speech.",
-                        required_silence_seconds=round(required_silence, 3),
+                        "narration_presenter_audio_overlap",
+                        "Narration must be silent while the selected Parisa intro, logo, and on-screen outro source audio plays.",
+                        required_silence_intervals=silence_intervals,
                     )
             command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path), "-i", str(audio_path)]
             if subtitle_path:
@@ -2445,10 +2451,12 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
         except EditRenderError as exc:
             return failure("invalid_edit_plan", str(exc)[:400])
         required_silence_seconds = 0.0
+        required_silence_intervals = []
         if narration_id:
             try:
-                from audio_validation import required_opening_silence_seconds
+                from audio_validation import required_opening_silence_seconds, required_narration_silence_intervals
                 required_silence_seconds = required_opening_silence_seconds(edit_plan)
+                required_silence_intervals = required_narration_silence_intervals(edit_plan)
             except ValueError as exc:
                 return failure("invalid_opening_audio_timing", str(exc)[:400])
         safe_name = Path(str(output_name or "oveixshow_edited.mp4")).name[:100]
@@ -2508,6 +2516,7 @@ def queue_edit_render(media_ids: list[int], edit_plan: dict,
                 "narration_media_id": narration_id, "subtitle_media_id": subtitle_id,
                 "brand_motion_media_id": brand_motion_media_id,
                 "required_silence_seconds": required_silence_seconds,
+                "required_silence_intervals": required_silence_intervals,
             },
             owner["user_id"], owner["chat_id"],
         )
@@ -3379,12 +3388,12 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                 "resolution": rendered["resolution"], "frame_rate": rendered["frame_rate"],
                 "audio": (
                     "short_source_audio" if edit_plan.get("target_aspect_ratio") == "9:16"
-                    else "parisa_intro_and_brand_intro_only; main_content_silent_for_narration"
+                    else "parisa_intro_brand_intro_and_optional_outro_audio; main_content_silent_for_narration"
                 ), "status": "received",
                 "note": (
                     "Short-highlight segments retain their original source audio."
                     if edit_plan.get("target_aspect_ratio") == "9:16"
-                    else "Ordinary long-form footage remains silent for the later narration mix; Parisa and approved logo-motion audio are retained."
+                    else "Ordinary long-form footage remains silent for the later narration mix; Parisa intro, approved logo-motion, and optional on-screen outro audio are retained."
                 )}
     except subprocess.TimeoutExpired:
         return failure("render_timeout", "Media probing or rendering exceeded its time limit.")
@@ -3530,6 +3539,7 @@ async def process_media_task(task):
                 muxed = await asyncio.to_thread(
                     mux_narration_and_subtitles, intermediate_id, narration_id, subtitle_id,
                     final_name, payload.get("required_silence_seconds", 0),
+                    payload.get("required_silence_intervals", []),
                 )
                 if muxed.get("success"):
                     result = {

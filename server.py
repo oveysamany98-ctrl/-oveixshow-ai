@@ -1841,15 +1841,38 @@ def reconcile_b2_orphan_objects_sync(
         }
 
     deleted = []
+    skipped_new_references = []
     errors = []
     if not dry_run:
+        # Refresh the Neon reference set immediately before deletion. This
+        # narrows the race with uploads that register an object after the
+        # initial listing/snapshot; uncertain references are never deleted.
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT object_key FROM media_objects")
+                latest_registered = {
+                    str(row["object_key"]) for row in cur.fetchall()
+                    if row.get("object_key")
+                }
+                cur.execute(
+                    """SELECT object_key FROM media_upload_tokens
+                       WHERE object_key IS NOT NULL AND expires_at > NOW()"""
+                )
+                latest_active = {
+                    str(row["object_key"]) for row in cur.fetchall()
+                    if row.get("object_key")
+                }
         for item in candidates[:max_delete]:
+            key = item["key"]
+            if key in latest_registered or key in latest_active:
+                skipped_new_references.append(key)
+                continue
             try:
-                storage.delete_object(Bucket=bucket, Key=item["key"])
-                deleted.append(item["key"])
+                storage.delete_object(Bucket=bucket, Key=key)
+                deleted.append(key)
             except Exception as exc:
                 errors.append({
-                    "key": item["key"],
+                    "key": key,
                     "error_type": type(exc).__name__,
                 })
 
@@ -1863,6 +1886,7 @@ def reconcile_b2_orphan_objects_sync(
         "candidate_count": len(candidates),
         "candidates": candidates[:max_delete],
         "deleted_count": len(deleted),
+        "skipped_new_references": skipped_new_references,
         "delete_errors": errors,
         "more_candidates_remain": len(candidates) > max_delete,
         "minimum_age_hours": min_age_hours,

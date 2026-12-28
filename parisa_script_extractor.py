@@ -79,8 +79,8 @@ def split_spoken_persian_script(spoken_text: str) -> tuple[str, str]:
                 "The spoken script must separate the short Parisa introduction from the main narration."
             )
         intro, main = paragraphs[0], "\n\n".join(paragraphs[1:])
-    intro = re.sub(r"(?m)^\s*(?:مقدمه|معرفی پریسا)\\s*[:：-]\\s*", "", intro).strip()
-    main = re.sub(r"(?m)^\s*(?:بدنه|محتوای اصلی|ادامه متن)\\s*[:：-]\\s*", "", main).strip()
+    intro = re.sub(r"(?m)^\s*(?:مقدمه|معرفی پریسا)\s*[:：-]\s*", "", intro).strip()
+    main = re.sub(r"(?m)^\s*(?:بدنه|محتوای اصلی|ادامه متن)\s*[:：-]\s*", "", main).strip()
     if len(intro) < 12 or len(main) < 40:
         raise ParisaScriptExtractionError("The Parisa intro or main narration is too short.")
     if len(intro) + len(main) > 12000:

@@ -1,61 +1,56 @@
-# Parisa Persian TTS — local inference
+# Parisa Persian TTS — tiny-ava v2 (CPU / ONNX Runtime)
 
-## Current status
+## Selected implementation
 
-The repository now has a local inference adapter (parisa_tts.py) based on sherpa-onnx Matcha-TTS. It does not call a paid API and does not download model weights at runtime. It is opt-in and fails closed when model assets are missing.
+The adapter uses tiny-ava v2 with the Persian female Parisa voice (voice_id=0), 24 kHz mono output, and ONNX Runtime CPUExecutionProvider. It runs locally after assets are provisioned. There is no paid API and no automatic model download.
 
-This adapter is not proof that Parisa's final voice has been selected or quality-approved. The project has no owner-provided Parisa voice recording, so voice cloning is not configured. The permanent voice identity rule remains in force: do not claim a stable voice ID until a single female Persian model and speaker are auditioned and approved.
+The Persian frontend is a Python port of mallahyari/tiny-ava/demo/worker.js:
+1. NFC normalization and the upstream Persian/Arabic character map.
+2. UTF-8 byte encoding for ByT5 (byte + 3, EOS id 1).
+3. ONNX G2P encoder (input_ids, attention_mask) and greedy decoder (decoder_input_ids, encoder_hidden_states, encoder_attention_mask).
+4. Upstream repr1-to-IPA conversion, zh digraph, ezafe suffix, stress assignment, punctuation, and the exact 84-symbol v2 table.
+5. tiny-ava v2 inference with tokens, stress, voice, speed, pitch_shift, and pitch_range.
 
-## Model research and selection gate
+The current adapter intentionally rejects Latin-script words instead of silently mispronouncing them. A verified English lexicon frontend can be added separately if bilingual narration is needed.
 
-- mah92/GrainSpeech-FA_EN-16KHz-TTS-Model: documented single-female-voice Persian/English ONNX acoustic model, CPU-oriented and CC0 according to its card. It requires a compatible separate Vocos vocoder and a specific NormalizeText phoneme front end. It is not a self-contained deployable bundle.
-- alifthi/persian-TTS: Persian VITS with ONNX, 7 speaker IDs, CPU-compatible ONNX inference and CC-BY-4.0 attribution requirements. The available card does not establish which speaker ID is a suitable female voice; do not guess.
-- KEYHAN-A/aava-tts-persian-3b: Persian-only Apache-2.0 model, about 3.78B parameters / 7.59 GB weights. Too heavy to assume suitable for the current low-resource scheduled worker.
-- mah92/Zahra-FA_EN-16KHz-Matcha-TTS-Model is referenced by the paired Vocos Matcha model, but its Hugging Face page has no model card. Verify exact files, license, samples and checksums before production use.
+## Model assets
 
-No model is silently selected as Parisa. The adapter accepts a locally provisioned Matcha model bundle after provenance, license, sample voice and paired vocoder are verified. Model artifacts are not committed to Git and are not fetched automatically.
+Provision these four files in a persistent directory outside Git:
+- tiny-ava-v2.onnx — upstream v2 ONNX model (34.4 MB).
+- tiny-ava-v2.json — upstream v2 metadata and symbol table.
+- g2p_encoder.onnx — Persian G2P encoder.
+- g2p_decoder.onnx — Persian G2P decoder.
 
-## Worker setup
+Authoritative sources:
+- Model card: https://huggingface.co/mehdi-hf/tiny-ava
+- Upstream frontend: https://github.com/mallahyari/tiny-ava/blob/main/demo/worker.js
+- Upstream project: https://github.com/mallahyari/tiny-ava
 
-Install only on a dedicated worker with sufficient CPU/RAM and disk:
+The v2 ONNX model SHA-256 is ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2. Upstream voice IDs are Parisa 0, Mana 2, Maya 3. Model weights are CC BY 4.0; commercial use is allowed with attribution. Product credits must include “Powered by tiny-ava (Mehdi Allahyari / OncillaAI)” and link to the model card. Upstream source code is Apache-2.0; the Persian G2P frontend model is MIT (verify exact asset revision when provisioning).
 
-~~~bash
-pip install -r requirements-tts.txt
-~~~
+Do not commit binary model assets. Do not download weights at Render startup or on every ephemeral GitHub Actions run. Provision and cache them on a persistent controlled worker. The adapter verifies the v2 model SHA-256 by default. The G2P ONNX assets must also be pinned and checksum-verified in the worker provisioning process.
 
-Provision a compatible model bundle:
+## Install and run
 
-~~~text
-<model-dir>/
-  acoustic-model.onnx
-  vocoder.onnx
-  tokens.txt
-  espeak-ng-data/
-~~~
+Install only on the dedicated media worker:
 
-Set on that worker:
-- PARISA_TTS_MODEL_DIR — model bundle directory.
-- PARISA_TTS_ACOUSTIC_MODEL — optional acoustic model path override.
-- PARISA_TTS_VOCODER — optional paired vocoder path override.
-- PARISA_TTS_TOKENS — optional token file path override.
-- PARISA_TTS_ESPEAK_DATA — eSpeak-ng data directory.
-- PARISA_TTS_SPEAKER_ID — fixed speaker ID, default 0; validate against model.
-- PARISA_TTS_SPEED — default 1.0, allowed 0.75–1.25.
-- PARISA_TTS_THREADS — default 2, capped at 8.
+    python -m pip install -r requirements-tts.txt
 
-Local smoke test:
+Set PARISA_TTS_MODEL_DIR to a directory containing the four assets, then run:
 
-~~~bash
-python parisa_tts.py --text "سلام بچه‌ها، خوش اومدین به اویکس‌شو. من پریسا هستم." --output /tmp/parisa-test.wav
-~~~
+    python parisa_tts.py --text "سلام، من پریسا هستم و به اویکس‌شو خوش آمدید." --output /tmp/parisa.wav
 
-Output is mono PCM-16 WAV with measured duration/sample rate and basic non-empty validation. It can then be registered as the narration input for the existing MUX path. Do not register an unreviewed test voice as the permanent Parisa identity.
+Optional environment:
+- PARISA_TTS_THREADS (1–8, default 2)
+- PARISA_TTS_SPEED (0.7–1.4, default 1.0)
+- PARISA_TTS_PITCH_SHIFT (-0.232–0.232, default 0.0; upstream UI maps semitones by 0.058)
+- PARISA_TTS_PITCH_RANGE (0.7–1.4, default 1.05)
+- PARISA_TTS_MODEL, PARISA_TTS_MANIFEST, PARISA_TTS_G2P_ENCODER, PARISA_TTS_G2P_DECODER for explicit asset paths.
 
-## Operational limits
+## Validation and release gates
 
-- Do not install optional dependencies on the Render web service.
-- The existing GitHub Actions worker is a short-lived CPU runner with no guaranteed persistent model cache; downloading model assets every run is wasteful and may exceed its time/resource budget.
-- Keep TTS disabled until a persistent worker has the verified model bundle.
-- No paid inference provider, paid API fallback, or automatic cloud upgrade.
-- Before connecting generation to the Telegram queue, add owner-scoped text submission, narration output registration in B2/Neon, task status delivery, and a test comparing WAV duration to subtitle coverage.
-- Approve the voice by listening to several Persian samples (greeting, energetic delivery, serious delivery, numbers/names) before pinning the model checksum and speaker ID.
+- Unit tests do not download model weights.
+- A real-model smoke test must run on the persistent worker with all four model assets; listen to the WAV and verify Persian pronunciation before approving the voice.
+- CPU speed figures published upstream are author-reported, not measurements from our worker.
+- This PR does not add Telegram queue integration, B2 registration, or automated MUX orchestration.
+- Do not merge or enable in Production until model smoke testing, pronunciation review, and persistent-worker asset provisioning are complete.

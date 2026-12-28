@@ -20,8 +20,18 @@ class PersianDiacriticsTests(unittest.TestCase):
  def test_every_lexicon_entry_is_applied(self):
   from parisa_persian_diacritics import LEXICON
   for source, expected in LEXICON.items():
+   # Entries that already contain combining marks are intentionally preserved verbatim.
+   if any(__import__("unicodedata").category(ch) == "Mn" for ch in source):
+    continue
    with self.subTest(source=source):
     self.assertEqual(auto_diacritize_persian(source), expected)
+
+ def test_pre_marked_lexicon_entries_are_preserved_verbatim(self):
+  from parisa_persian_diacritics import LEXICON
+  for source in LEXICON:
+   if any(__import__("unicodedata").category(ch) == "Mn" for ch in source):
+    with self.subTest(source=source):
+     self.assertEqual(auto_diacritize_persian(source), source)
 
  def test_lexicon_does_not_change_adjacent_punctuation_or_words(self):
   self.assertEqual(

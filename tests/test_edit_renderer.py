@@ -57,6 +57,20 @@ class EditRendererCommandTests(unittest.TestCase):
                         "target_aspect_ratio": "16:9", "segments": [segment]
                     }, 1)
 
+    def test_accepts_outro_only_as_last_landscape_segment(self):
+        plan = {"target_aspect_ratio": "16:9", "segments": [
+            {"purpose": "parisa_on_screen_intro", "clip_index": 0, "start_seconds": 0, "end_seconds": 2},
+            {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
+            {"purpose": "main_content", "clip_index": 1, "start_seconds": 0, "end_seconds": 8},
+            {"purpose": "parisa_on_screen_outro", "clip_index": 2, "start_seconds": 0, "end_seconds": 3},
+        ]}
+        validate_edit_plan_structure(plan, 3)
+        invalid = {"target_aspect_ratio": "16:9", "segments": plan["segments"][:-1] + [
+            plan["segments"][-1], {"purpose": "main_content", "clip_index": 1, "start_seconds": 8, "end_seconds": 9}
+        ]}
+        with self.assertRaisesRegex(EditRenderError, "final segment"):
+            validate_edit_plan_structure(invalid, 3)
+
     def test_every_landscape_long_form_plan_requires_parisa_and_logo(self):
         with self.assertRaisesRegex(EditRenderError, "must begin with Parisa"):
             validate_edit_plan_structure({
@@ -92,6 +106,10 @@ class EditRendererCommandTests(unittest.TestCase):
         ]}
         with self.assertRaisesRegex(EditRenderError, "immediately preceding Parisa"):
             validate_edit_plan_structure(invalid, 1)
+
+    def test_on_screen_outro_can_retain_original_audio(self):
+        command = build_segment_command("ffmpeg", "in.mp4", "out.mp4", 0, 3, "16:9", preserve_audio=True)
+        self.assertIn("0:a:0", command)
 
     def test_landscape_segment_is_bounded_and_normalized(self):
         cmd = build_segment_command("ffmpeg", "/tmp/in.mp4", "/tmp/out.mp4", 2, 7.5, "16:9")

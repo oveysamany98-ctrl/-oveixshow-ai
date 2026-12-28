@@ -107,9 +107,10 @@ class EditRendererCommandTests(unittest.TestCase):
         with self.assertRaisesRegex(EditRenderError, "immediately preceding Parisa"):
             validate_edit_plan_structure(invalid, 1)
 
-    def test_on_screen_outro_can_retain_original_audio(self):
-        command = build_segment_command("ffmpeg", "in.mp4", "out.mp4", 0, 3, "16:9", preserve_audio=True)
-        self.assertIn("0:a:0", command)
+    def test_on_screen_outro_video_audio_is_muted_for_separate_narration(self):
+        command = build_segment_command("ffmpeg", "in.mp4", "out.mp4", 0, 3, "16:9")
+        self.assertIn("anullsrc=channel_layout=stereo:sample_rate=48000", command)
+        self.assertNotIn("0:a:0", command)
 
     def test_landscape_segment_is_bounded_and_normalized(self):
         cmd = build_segment_command("ffmpeg", "/tmp/in.mp4", "/tmp/out.mp4", 2, 7.5, "16:9")

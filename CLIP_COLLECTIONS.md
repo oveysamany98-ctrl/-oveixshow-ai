@@ -21,7 +21,8 @@ The private Telegram bot now has a button-first clip collection flow.
 - The database stores collection membership and order; it does not duplicate media files.
 - A token is bound to the active collection at token creation. Upload completion verifies the token owner and attaches the new media row only if that collection is still active and belongs to the same Telegram user/chat.
 - Starting a new collection closes any prior active collection for that owner/chat.
-- The ready collection can enqueue one owner-scoped, ordered FFmpeg rough-cut assembly job. The queue stores the task ID on the collection to avoid duplicate submissions.\n- The rough cut is a basic concatenation/normalization pass, not AI-directed editing, reaction composition, narration, subtitles, or a finished publishable video.
+- The ready collection can enqueue one owner-scoped, ordered FFmpeg rough-cut assembly job. The queue stores the task ID on the collection to avoid duplicate submissions.
+- The rough cut is a basic concatenation/normalization pass, not AI-directed editing, reaction composition, narration, subtitles, or a finished publishable video.
 
 ## Current smart-edit boundary
 
@@ -29,5 +30,5 @@ The private Telegram bot now has a button-first clip collection flow.
 - The user can explicitly designate a dedicated Parisa on-screen or voice-intro clip. The planner then places the approved 8.04-second logo-motion segment immediately after it; no logo segment is created without that explicit intro selection.
 - The render action is blocked until the owner uploads and registers the approved logo-motion file from the Telegram media library. Registration verifies duration and aspect ratio and stores an owner-scoped asset reference; no Render secret or environment variable is required.
 - It uses FFmpeg scene/silence signals and timing-based dialogue protection; it does not understand narrative meaning or choose semantic highlights.
-- The draft intentionally does not insert Parisa's intro or the logo-motion segment. Those must be explicitly represented and validated before a long-form render; the approved logo-motion asset also still needs its private B2 setup.
+- When a Parisa intro clip is explicitly selected, the draft builder inserts it first and places the approved logo-motion segment immediately after it. If no Parisa intro is selected, neither segment is inserted and the long-form render action is unavailable.
 - The rough-cut action remains a simple concatenation fallback, not a finished publishable edit.

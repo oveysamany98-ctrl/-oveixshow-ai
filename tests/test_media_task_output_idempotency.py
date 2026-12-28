@@ -53,7 +53,7 @@ class MediaTaskOutputIdempotencyTests(unittest.TestCase):
                     first_claim = server.claim_media_task_sync()
                     self.assertEqual(first_claim["id"], task_id)
                     first_token = str(first_claim["lease_token"])
-                    object_key = f"outputs/tasks/{task_id}/{stage}.mp4"
+                    object_key = f"outputs/tasks/{task_id}/{stage}-0.mp4"
                     output_keys.append(object_key)
 
                     first = server.persist_media_task_output_sync(

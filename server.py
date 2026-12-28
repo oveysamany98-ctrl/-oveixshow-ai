@@ -3598,6 +3598,9 @@ async def telegram_webhook(request: Request):
             if not draft:
                 await telegram_send(chat_id, "طرح تدوین پیدا نشد.")
                 return JSONResponse({"ok": True})
+            if draft["status"] != "draft":
+                await telegram_send(chat_id, "این طرح قبلاً وارد مرحلهٔ پردازش شده یا دیگر قابل ارسال نیست.")
+                return JSONResponse({"ok": True})
             plan = draft["edit_plan"]
             purposes = [
                 item.get("purpose", "main_content")
@@ -3613,6 +3616,19 @@ async def telegram_webhook(request: Request):
             if "brand_intro" not in purposes:
                 await telegram_send(chat_id, "لوگوموشن در طرح ثبت نشده؛ دوباره تحلیل را اجرا کن.")
                 return JSONResponse({"ok": True})
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """UPDATE telegram_edit_drafts
+                           SET status='queued', updated_at=NOW()
+                           WHERE id=%s AND user_id=%s AND chat_id=%s AND status='draft'
+                           RETURNING id""",
+                        (draft_id, user_id, chat_id),
+                    )
+                    claimed_draft = cur.fetchone()
+            if not claimed_draft:
+                await telegram_send(chat_id, "این طرح هم‌زمان توسط درخواست دیگری پردازش شده است.")
+                return JSONResponse({"ok": True})
             queued = await asyncio.to_thread(
                 queue_edit_render,
                 [int(value) for value in draft["media_ids"]],
@@ -3620,6 +3636,14 @@ async def telegram_webhook(request: Request):
                 f"oveixshow_edit_draft_{draft_id}.mp4",
             )
             if not queued.get("success"):
+                with connect_db() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """UPDATE telegram_edit_drafts
+                               SET status='draft', updated_at=NOW()
+                               WHERE id=%s AND user_id=%s AND chat_id=%s AND task_id IS NULL""",
+                            (draft_id, user_id, chat_id),
+                        )
                 await telegram_send(
                     chat_id,
                     "طرح هنوز وارد صف نشد: " + str(queued.get("message") or queued.get("error") or "خطای نامشخص")[:700],
@@ -3629,7 +3653,7 @@ async def telegram_webhook(request: Request):
                 with conn.cursor() as cur:
                     cur.execute(
                         """UPDATE telegram_edit_drafts
-                           SET status='queued', task_id=%s, updated_at=NOW()
+                           SET task_id=%s, updated_at=NOW()
                            WHERE id=%s AND user_id=%s AND chat_id=%s""",
                         (queued["task_id"], draft_id, user_id, chat_id),
                     )

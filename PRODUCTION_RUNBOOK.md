@@ -14,7 +14,16 @@ This runbook describes the real, currently supported production path. It does no
 
 ## Mandatory Parisa opening and Oveix Show logo motion
 
-Every long-form video starts with the recurring host Parisa (پریسا): a natural Persian greeting and self-introduction, a topic-specific preview/tease, and an invitation to stay until the end. Once her spoken intro ends, the editor inserts the approved Oveix Show logo-motion asset for exactly 8.040 seconds, then starts the main content immediately. The logo segment must be represented as `LOGO_MOTION_8_04S` / EDL purpose `brand_intro`. It must use the real approved logo-motion file; never fabricate or approximate the logo. The asset is not currently present in the repository, so it must be supplied to the editor/clip collection before automated EDL insertion can be completed. Shorts are cut from the main content and omit this long-form logo segment.
+Every long-form video uses Parisa's Persian introduction before the main content. The logo motion is conditional, never a universal opener:
+
+- If Parisa is visible and delivers the introduction, mark that EDL segment `parisa_on_screen_intro`; immediately after it, insert the approved 8.04-second logo motion.
+- If Parisa is not visible, her recorded Persian voice introduction must be present as a dedicated `parisa_voice_intro` segment; only then may the logo motion follow.
+- If neither Parisa's on-screen introduction nor her voice introduction exists, omit the logo motion completely.
+- The renderer rejects a logo segment unless it is in a 16:9 long-form edit and immediately follows one of those two Parisa-intro segment types. Shorts must omit the logo motion.
+
+The logo segment uses EDL purpose `brand_intro` and the real approved asset only; never fabricate or approximate the logo. Its measured source duration is 8.042667 seconds and the EDL target is 8.04 seconds. The asset remains in the ChatGPT Library, not yet in private B2 storage, so automated insertion still depends on uploading it to B2 and configuring the object key.
+
+For a final narrated long-form export, supply a full-timeline narration audio file and optionally an SRT file to `queue_edit_render`. The narration track must contain silence over the Parisa-intro/logo interval; the editor preserves the original Parisa-intro and logo audio and mixes them underneath the full narration track. This avoids playing Parisa's spoken introduction twice. Ordinary footage audio is intentionally discarded. Without a narration file, the EDL output retains only the Parisa-intro and logo audio; main-content narration remains to be added.
 
 ## Phone-first production sequence
 

@@ -3097,8 +3097,11 @@ def render_edit_video_from_media(media_ids, edit_plan, user_id, chat_id, output_
                             (brand_motion_media_id, int(user_id), int(chat_id)),
                         )
                         brand_row = cur.fetchone()
-                if not brand_row or not str(brand_row["content_type"] or "").startswith("video/"):
-                    return failure("brand_asset_not_found", "The registered logo-motion file is missing or not owned by this task.")
+                if not brand_row or not (
+                    str(brand_row["content_type"] or "").lower() == "video/mp4"
+                    or str(brand_row["file_name"] or "").lower().endswith(".mp4")
+                ):
+                    return failure("brand_asset_not_found", "The registered MP4 logo-motion file is missing or not owned by this task.")
                 brand_intro_path = str(Path(workdir) / "approved_brand_logo_motion.mp4")
                 storage.download_file(bucket, brand_row["object_key"], brand_intro_path)
                 brand_file = Path(brand_intro_path)

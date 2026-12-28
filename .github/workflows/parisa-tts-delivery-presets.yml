@@ -85,12 +85,17 @@ jobs:
           OUT="${{ runner.temp }}/parisa-delivery-presets"
           mkdir -p "$OUT"
           TEXT="سلام بچه‌ها! حالتون چطوره؟ خوش اومدین به اویکس‌شو. من پریسا هستم و امروز قراره با هم یه موضوع جالب و متفاوت رو بررسی کنیم. پس تا آخر ویدیو کنارم بمونین!"
+          # Controlled one-factor-at-a-time sweep around the best ASR-proxy baseline (warm).
           PARISA_TTS_SPEED="0.96" PARISA_TTS_PITCH_SHIFT="0.02" PARISA_TTS_PITCH_RANGE="1.12" \
-            python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-warm.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
-          PARISA_TTS_SPEED="1.04" PARISA_TTS_PITCH_SHIFT="0.06" PARISA_TTS_PITCH_RANGE="1.22" \
-            python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-energetic.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
-          PARISA_TTS_SPEED="0.92" PARISA_TTS_PITCH_SHIFT="-0.02" PARISA_TTS_PITCH_RANGE="0.92" \
-            python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-calm.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
+            python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-warm-baseline.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
+          PARISA_TTS_SPEED="0.94" PARISA_TTS_PITCH_SHIFT="0.02" PARISA_TTS_PITCH_RANGE="1.12" \
+            python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-warm-slower.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
+          PARISA_TTS_SPEED="0.98" PARISA_TTS_PITCH_SHIFT="0.02" PARISA_TTS_PITCH_RANGE="1.12" \
+            python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-warm-faster.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
+          PARISA_TTS_SPEED="0.96" PARISA_TTS_PITCH_SHIFT="0.00" PARISA_TTS_PITCH_RANGE="1.12" \
+            python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-warm-lower-pitch.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
+          PARISA_TTS_SPEED="0.96" PARISA_TTS_PITCH_SHIFT="0.04" PARISA_TTS_PITCH_RANGE="1.12" \
+            python parisa_tts.py --text "$TEXT" --output "$OUT/parisa-warm-higher-pitch.wav" --model-dir "$PARISA_TTS_MODEL_DIR"
 
       - name: Validate WAV files and write technical report
         run: |
@@ -98,7 +103,7 @@ jobs:
           import json, os, pathlib, numpy as np, soundfile as sf
           root=pathlib.Path(os.environ["RUNNER_TEMP"])/"parisa-delivery-presets"
           report={"model":"tiny-ava-v2","voice_id":0,"sample_rate":24000,"text":"سلام بچه‌ها! حالتون چطوره؟ خوش اومدین به اویکس‌شو. من پریسا هستم و امروز قراره با هم یه موضوع جالب و متفاوت رو بررسی کنیم. پس تا آخر ویدیو کنارم بمونین!","presets":[],"note":"Technical metrics only; human listening is required to choose naturalness and pronunciation."}
-          for name in ["warm","energetic","calm"]:
+          for name in ["warm-baseline","warm-slower","warm-faster","warm-lower-pitch","warm-higher-pitch"]:
             p=root/f"parisa-{name}.wav"
             audio,sr=sf.read(p,dtype="float32")
             assert sr==24000 and audio.ndim==1 and len(audio)>12000 and np.isfinite(audio).all()

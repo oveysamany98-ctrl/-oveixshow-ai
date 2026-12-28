@@ -2,3 +2,5 @@
 huggingface_hub>=0.34,<1
 soundfile>=0.12,<1
 faster-whisper>=1.1,<2
+# faster-whisper 1.2.1 passes metadata_errors to av.open(); PyAV 19 removed it.
+av>=12,<19

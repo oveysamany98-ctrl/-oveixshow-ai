@@ -2593,6 +2593,15 @@ def analyze_edit_sources(
                     protected.extend(protected_intervals_from_cues(
                         subtitle_cues_by_clip[index], analysis["duration_seconds"]
                     ))
+                # The planner accepts at most 200 raw protected intervals.
+                # Validate the combined explicit + subtitle-derived inputs
+                # here so callers receive a clear error instead of a generic
+                # planning exception after media download/analysis.
+                if len(protected) > 200:
+                    return failure(
+                        "too_many_protected_intervals",
+                        f"Source clip #{row['id']} has more than 200 combined protected intervals after subtitle cue merging."
+                    )
                 pacing = suggest_editorial_cuts(
                     analysis, pace=pace, music_bpm=bpm, max_segments=50,
                     protected_intervals=protected or None)

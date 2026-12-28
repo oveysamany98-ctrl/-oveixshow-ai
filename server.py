@@ -2386,7 +2386,7 @@ async def suggest_daily_shorts_candidates(media_ids: list[int],
             return error
         raw = extract_text(data).strip()
         if raw.startswith("```"):
-            raw = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", raw, flags=re.IGNORECASE)
+            raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE)
         try:
             parsed = json.loads(raw)
         except (TypeError, ValueError):

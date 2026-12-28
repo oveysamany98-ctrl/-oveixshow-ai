@@ -15,3 +15,19 @@ This is the planning layer, not an automatic highlight detector. A future
 transcription/scene-analysis step must supply timestamped candidates, and the
 worker must render each plan then mux its Persian narration/captions. No source
 video is downloaded from another creator or reused without permission.
+
+## Worker task contract
+
+The media worker accepts an internal `render_shorts` task payload containing
+`media_ids` (the same-day long-form source media IDs, in clip-index order),
+`candidates` (the timestamped candidate records above), and an optional
+`output_name_prefix`. It validates and ranks the candidates, then renders the
+two 9:16 EDLs sequentially through the existing owner-scoped EDL renderer.
+Shorts tasks use a single attempt so a partial render is not automatically
+duplicated on retry. A failed second render can leave the first rendered media
+object available for manual recovery.
+
+The worker stage is now connected, but no automatic highlight detector or
+user-facing Telegram enqueue action is claimed yet. Until timestamped
+candidates are produced by an approved same-day analysis step, the system
+fails closed rather than guessing highlight timestamps.

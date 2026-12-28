@@ -3358,6 +3358,7 @@ def analyze_edit_sources(
             "edit_plan": {
                 "target_aspect_ratio": target_aspect_ratio,
                 "segments": edit_segments,
+                "parisa_visible_media_ids": sorted(visible_parisa_ids),
                 "review_required": True,
                 "contains_parisa_intro": False,
                 "contains_brand_intro": False,
@@ -4476,7 +4477,13 @@ async def telegram_webhook(request: Request):
                                       FROM telegram_clip_collection_items i
                                       WHERE i.collection_id=c.id
                                       ORDER BY i.position
-                                  ) AS current_media_ids
+                                  ) AS current_media_ids,
+                                  ARRAY(
+                                      SELECT i.media_object_id
+                                      FROM telegram_clip_collection_items i
+                                      WHERE i.collection_id=c.id AND i.parisa_on_screen=TRUE
+                                      ORDER BY i.media_object_id
+                                  ) AS current_parisa_visible_media_ids
                            FROM telegram_clip_collections c
                            WHERE c.id=%s AND c.user_id=%s AND c.chat_id=%s""",
                         (draft["collection_id"], user_id, chat_id),
@@ -4495,6 +4502,8 @@ async def telegram_webhook(request: Request):
                    != int(plan.get("parisa_outro_media_id") or 0)
                 or (current_collection["parisa_outro_mode"] or "")
                    != (plan.get("parisa_outro_mode") or "")
+                or sorted(int(value) for value in (current_collection["current_parisa_visible_media_ids"] or []))
+                   != sorted(int(value) for value in (plan.get("parisa_visible_media_ids") or []))
             ):
                 await telegram_send(
                     chat_id,

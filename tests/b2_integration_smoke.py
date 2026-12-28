@@ -41,7 +41,7 @@ def main() -> int:
         print("B2 smoke test blocked: endpoint must use HTTPS")
         return 2
     region_match = re.search(
-        r"s3\\.([a-z0-9-]+)\\.backblazeb2\\.com$",
+        r"s3\.([a-z0-9-]+)\.backblazeb2\.com$",
         endpoint.removeprefix("https://").rstrip("/"),
     )
     if not region_match:

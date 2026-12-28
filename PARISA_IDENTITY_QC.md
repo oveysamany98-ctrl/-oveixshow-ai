@@ -31,11 +31,13 @@ guarantees. They must be calibrated against representative Parisa clips before p
 
 ## Important current limitation
 
-No face-embedding model/provider, video frame sampler, or render-worker identity gate is
-connected yet. Registering the reference image is not the same as checking generated videos.
-The Telegram confirmation explicitly reports that identity matching remains inactive.
-Do not describe the system as checking real videos until the local model, frame sampler,
-and EDL/render integration have all been tested.
+The optional local OpenCV YuNet + SFace provider and an in-memory video frame sampler now
+exist in `parisa_identity_provider.py`. They require the optional `requirements-face-qc.txt`
+and separately provisioned ONNX model files; no model weights are downloaded automatically.
+The provider is still not connected to the FFmpeg render worker. Registering the reference
+image and having a provider module do not mean generated videos are currently checked.
+Do not describe clips as identity-verified until model files are provisioned, thresholds are
+calibrated on approved Parisa samples, and the EDL/render integration has passed end-to-end tests.
 
 ## Privacy and deployment
 

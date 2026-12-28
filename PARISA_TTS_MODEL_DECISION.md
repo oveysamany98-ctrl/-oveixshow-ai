@@ -43,20 +43,23 @@ tiny-ava's inference contract differs from sherpa Matcha:
 - Parisa voice ID is fixed to 0; output is 24 kHz mono PCM-16 WAV.
 - Unit tests cover normalization, byte round-trip, symbol table, zh/stress mapping, chunking, punctuation, and a mocked G2P tensor/greedy-decoder contract.
 - The current adapter deliberately rejects Latin-script words rather than silently mispronouncing them; English lexicon/code-switching is not yet ported.
+- The Python ONNX Runtime adapter passes NumPy arrays directly to `InferenceSession.run`; it does not rely on the JavaScript-only `ort.Tensor` constructor.
+- Real CPU smoke test succeeded on GitHub-hosted Ubuntu/Python 3.12 using the three checksum-verified binary assets. It produced a 24 kHz mono PCM-16 WAV: 7.88 seconds, 378,284 bytes, peak 0.684, RMS 0.051. The inference code reported 0.187 seconds total measured time and 42.05× real-time factor (model session initialization excluded from that timing).
+- The audio passed file decode, finite/non-silent amplitude, sample-rate, channel-count and CPU-provider checks. This is technical validation only; no human listening or pronunciation/voice identity approval has happened.
 
-## Required next implementation steps
+## Remaining implementation steps
 
-1. Provision the four binary/metadata assets outside Git history; never commit binary weights or fetch them on every short-lived worker run.
-2. Run real ONNX inference on a CPU worker with the exact model and G2P files; verify WAV decode, duration, peak, non-silence and Persian pronunciation.
-3. Generate three test styles (warm introduction, energetic short-form delivery, serious explanatory delivery) using the same Parisa voice ID and pinned model checksum.
-4. Ask the user to listen and approve before declaring this voice the permanent Parisa identity.
-5. Only after approval, connect a TTS task to the owner-scoped Telegram -> Neon queue -> B2 media registration flow and existing MUX pipeline.
+1. Listen to the real CPU smoke WAV and review Persian pronunciation; generate warm, energetic and serious delivery samples for comparison.
+2. Decide on a persistent production asset location. The smoke workflow now stores the three verified binaries in GitHub Actions cache, but that cache is eviction-managed and is not an always-on worker disk.
+3. After voice approval, connect a TTS task to the owner-scoped Telegram -> Neon queue -> B2 media registration flow and existing MUX pipeline.
+4. Add the upstream English lexicon frontend only if mixed-language narration is required.
 
 ## Deployment and safety gates
 
 - No model download in Render startup and no optional TTS dependency in the web-service requirements.
 - No paid API fallback, no GPU assumption, no automatic merge, and no Production deploy.
-- Current GitHub Actions worker is short-lived; it is not a persistent model cache. A reliable model asset strategy or persistent worker is required before enabling routine TTS.
+- The real-smoke workflow uses GitHub Actions cache to avoid repeated model downloads in CI. Cache retention/eviction is controlled by GitHub; this does not provision a persistent production media worker or a permanent B2 model bucket.
+- Do not automatically enable TTS on the current scheduled media worker until a durable production asset strategy and a user-approved voice are in place.
 - Do not label any generated sample as the approved Parisa voice before the user auditions it.
 
 
@@ -65,3 +68,7 @@ tiny-ava's inference contract differs from sherpa Matcha:
 The frontend source was inspected at upstream repository commit 188fd27c7df8a3672f06ccc172885916256b87e6. The G2P encoder Git blob is 4552ee4941dd67ff3e4adb26e5c47787cd947b21 (3,459,754 bytes); the G2P decoder Git blob is 29d7ef2f6c8ca944d9ad655625e1d194a3b757a2 (5,305,604 bytes). These are Git blob object IDs, not SHA-256 digests; the persistent-worker provisioning step must independently compute and store SHA-256 for both downloaded binaries before use. The v2 TTS ONNX SHA-256 is pinned above.
 
 The implementation is Persian-only at this stage. Although tiny-ava v2 supports English, the upstream English lexicon path has not been ported into this Python adapter, so Latin text is rejected intentionally.
+
+## Real CPU smoke result
+
+GitHub Actions run: https://github.com/oveysamany98-ctrl/-oveixshow-ai/actions/runs/52336770832 (completed successfully). The three upstream files were downloaded and verified: tiny-ava v2 ONNX 36,034,045 bytes (SHA-256 pinned), G2P encoder 3,459,754 bytes (Git blob ID pinned), G2P decoder 5,305,604 bytes (Git blob ID pinned). Output WAV: 24,000 Hz mono PCM-16, 7.88 s, 378,284 bytes; peak 0.684, RMS 0.051. The generated audio is available as the `parisa-tiny-ava-v2-real-cpu-smoke` workflow artifact for seven days. Technical checks passed; subjective audio quality remains unapproved.

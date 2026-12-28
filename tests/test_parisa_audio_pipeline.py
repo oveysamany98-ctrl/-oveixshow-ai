@@ -80,6 +80,31 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("SRT/WebVTT", SERVER)
         self.assertIn("شناسه_SRT_یا_VTT", SERVER)
 
+    def test_long_form_queue_accepts_script_text_for_automatic_parisa_tts(self):
+        node = function_node("queue_edit_render")
+        names = {arg.arg for arg in node.args.args}
+        self.assertIn("narration_text", names)
+        source = ast.get_source_segment(SERVER, node)
+        self.assertIn("split_spoken_persian_script", source)
+        self.assertIn('"narration_text": narration_text', source)
+
+    def test_worker_generates_registers_and_muxes_parisa_tts_before_completion(self):
+        source = ast.get_source_segment(SERVER, function_node("process_media_task"))
+        self.assertIn("generate_and_register_parisa_narration", source)
+        self.assertIn('payload["narration_text"]', source)
+        self.assertIn("mux_narration_and_subtitles", source)
+        helper = ast.get_source_segment(SERVER, function_node("generate_and_register_parisa_narration"))
+        self.assertIn("compose_parisa_narration", helper)
+        self.assertIn('ContentType": "audio/wav"', helper)
+        self.assertIn("media_objects", helper)
+
+    def test_telegram_draft_render_uses_linked_spoken_script(self):
+        source = SERVER
+        self.assertIn("extract_spoken_persian_script", source)
+        self.assertIn("storyboard_script_id", source)
+        self.assertIn("narration_text=narration_text", source)
+        self.assertIn("PARISA_MAIN_BEGIN", source)
+
     def test_shorts_do_not_insert_brand_intro(self):
         planner = (ROOT / "shorts_planner.py").read_text(encoding="utf-8")
         self.assertIn('"target_aspect_ratio": "9:16"', planner)

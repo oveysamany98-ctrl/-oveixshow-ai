@@ -3502,7 +3502,24 @@ async def process_media_task(task):
                 error += " | خروجی‌های ناقصِ ذخیره‌شده برای بازیابی دستی: " + ", ".join(
                     str(value) for value in partial_ids if value is not None
                 )
-            if int(task["attempts"]) < int(task["max_attempts"]):
+            # A partial Shorts batch is terminal: preserve and expose completed
+            # files instead of retrying the whole batch and creating duplicates.
+            # A retry remains safe only when no output was persisted.
+            if partial_ids:
+                await asyncio.to_thread(finish_media_task_sync, task_id, "failed", result, error)
+                partial_markup = {
+                    "inline_keyboard": [
+                        [{"text": f"⬇️ دریافت شورت آماده {index + 1}", "callback_data": f"media_download:{int(media_id)}"}]
+                        for index, media_id in enumerate(partial_ids[:4])
+                        if media_id is not None
+                    ]
+                }
+                await notify_media_task(
+                    task["chat_id"],
+                    f"پردازش درخواست #{task_id} کامل نشد، اما خروجی‌های آماده حفظ شدند.\n{error[:600]}",
+                    reply_markup=partial_markup if partial_markup["inline_keyboard"] else None,
+                )
+            elif int(task["attempts"]) < int(task["max_attempts"]):
                 await asyncio.to_thread(finish_media_task_sync, task_id, "queued", result, error)
                 await notify_media_task(task["chat_id"], f"پردازش درخواست #{task_id} ناموفق شد؛ یک بار دیگر در صف قرار گرفت.")
             else:

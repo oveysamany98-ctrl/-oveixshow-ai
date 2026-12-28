@@ -18,11 +18,14 @@ def _safe_output_name(value: str) -> str:
 
 def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
                           start_seconds: float, end_seconds: float,
-                          aspect_ratio: str, preserve_audio: bool = False) -> list[str]:
+                          aspect_ratio: str, preserve_audio: bool = False,
+                          camera_motion: str = "none") -> list[str]:
     """Build one bounded segment command with retained or normalized-silent audio."""
     start, end = float(start_seconds), float(end_seconds)
     if aspect_ratio not in {"16:9", "9:16"}:
         raise EditRenderError("Aspect ratio must be 16:9 or 9:16.")
+    if camera_motion not in {"none", "slow_push_in", "slow_pull_out"}:
+        raise EditRenderError("Unsupported camera motion preset.")
     if start < 0 or end <= start or end - start > 1800:
         raise EditRenderError("Segment timing is outside allowed bounds.")
     width, height = (1280, 720) if aspect_ratio == "16:9" else (720, 1280)
@@ -50,13 +53,15 @@ def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
             "crop=720:1280,boxblur=12:6[background];"
             "[foreground]scale=720:1280:force_original_aspect_ratio=decrease[foreground];"
             "[background][foreground]overlay=(W-w)/2:(H-h)/2,"
-            "setsar=1,fps=30,format=yuv420p[portrait]"
+            "setsar=1,fps=30,format=yuv420p[composed];"
+            f"[composed]{_camera_motion_filter(camera_motion, width, height)}[portrait]"
         )
         command += ["-filter_complex", portrait_filter, "-map", "[portrait]"]
     else:
         command += [
             "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                  f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p",
+                  f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,"
+                  f"{_camera_motion_filter(camera_motion, width, height)}",
             "-map", "0:v:0",
         ]
     if preserve_audio:
@@ -72,6 +77,22 @@ def build_segment_command(ffmpeg: str, source_path: str, output_path: str,
         "-movflags", "+faststart", str(output_path),
     ]
     return command
+
+
+def _camera_motion_filter(preset: str, width: int, height: int) -> str:
+    """Return a bounded, subtle digital camera move at the output resolution."""
+    if preset == "none":
+        return "null"
+    if preset == "slow_push_in":
+        zoom = "min(zoom+0.00045,1.045)"
+    elif preset == "slow_pull_out":
+        zoom = "if(eq(on,1),1.045,max(1.0,zoom-0.00045))"
+    else:
+        raise EditRenderError("Unsupported camera motion preset.")
+    return (
+        f"zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':"
+        f"y='ih/2-(ih/zoom/2)':d=1:s={width}x{height}:fps=30"
+    )
 
 def build_concat_command(ffmpeg: str, concat_list: str, output_path: str) -> list[str]:
     """Join identically normalized segments without another encode."""
@@ -182,6 +203,9 @@ def render_edit_plan(ffmpeg: str, source_paths: list[str],
         command = build_segment_command(
             ffmpeg, str(source), str(target), start, end, aspect,
             preserve_audio=preserve_audio,
+            camera_motion=(segment.get("camera_motion", "none")
+                           if purpose not in {"brand_intro", "parisa_on_screen_intro", "parisa_voice_intro"}
+                           else "none"),
         )
         result = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
         if result.returncode != 0 or not target.is_file() or target.stat().st_size == 0:

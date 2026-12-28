@@ -60,3 +60,9 @@ the full landscape source visible without black letterbox bars or an aggressive
 center crop that could cut off faces and important action. The renderer still
 produces silent 720×1280 video at 30 fps; narration, subtitles, and audio mix
 remain separate stages.
+
+
+If the second render fails after the first Short has been saved, the task records
+the partial output media IDs in its failure result and includes them in the
+owner notification for manual recovery. Shorts batch jobs are not automatically
+retried, avoiding duplicate first outputs.

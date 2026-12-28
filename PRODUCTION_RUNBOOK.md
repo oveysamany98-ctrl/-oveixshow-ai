@@ -122,7 +122,7 @@ These controls are in PR #12 and are not live until the branch is approved for m
 3. Tap **📋 نمایش و مرتب‌سازی کلیپ‌ها** and use the up/down/delete controls to set the order.
 4. Mark the dedicated Parisa intro clip as either **👩‍🎤 معرفی تصویری پریسا** or **🎧 صدای معرفی پریسا**. If no intro clip is selected, the smart EDL draft will not include the logo motion and cannot be queued as a long-form render.
 5. Tap **🏁 پایان دریافت کلیپ‌ها**, then **🧠 تحلیل هوشمند تدوین**. The bot analyses up to 20 clips, stores a draft EDL, and reports the proposed cut count and duration. This is an advisory timing-based plan; review story continuity manually.
-6. Open the saved plan. If the Parisa intro is selected, the EDL includes the 8.04-second brand intro immediately after it. The render action is available, but queue submission will remain blocked until the approved logo asset is present in B2 and configured.
+6. Open the saved plan. If the Parisa intro is selected, the EDL includes the 8.04-second brand intro immediately after it. The render action is available after the approved logo asset is uploaded and registered from **/media**; the bot checks its duration and aspect ratio before saving it.
 7. **🎬 ساخت مونتاژ اولیه** remains available as a simple concatenation fallback. The worker reports the output media ID and production job ID.
 8. Review every output on a phone. Narration, subtitles, licensed music, quality review, and YouTube publishing remain separate finishing stages.
 

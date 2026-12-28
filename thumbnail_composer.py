@@ -4,9 +4,7 @@ import os
 from pathlib import Path
 import re
 
-from PIL import Image, ImageDraw, ImageFont
-import arabic_reshaper
-from bidi.algorithm import get_display
+from PIL import Image, ImageDraw, ImageFont, features
 
 
 FONT_CANDIDATES = (
@@ -30,16 +28,18 @@ def _load_font(size):
     for candidate in candidates:
         if Path(candidate).is_file():
             try:
-                return ImageFont.truetype(candidate, size=size)
+                if not features.check_feature("raqm"):
+                    raise ThumbnailCompositionError(
+                        "Pillow was built without RAQM; install a Pillow build with libraqm for Persian RTL shaping."
+                    )
+                return ImageFont.truetype(
+                    candidate, size=size, layout_engine=ImageFont.Layout.RAQM
+                )
             except OSError:
                 continue
     raise ThumbnailCompositionError(
         "No Persian-capable TTF font found. Set OVEIXSHOW_FONT_PATH to a licensed Persian font."
     )
-
-
-def _shape(text):
-    return get_display(arabic_reshaper.reshape(text))
 
 
 def _wrap_title(title, font, max_width, draw, max_lines=3):
@@ -50,7 +50,10 @@ def _wrap_title(title, font, max_width, draw, max_lines=3):
     current = ""
     for word in words:
         candidate = f"{current} {word}".strip()
-        if current and draw.textbbox((0, 0), _shape(candidate), font=font, stroke_width=2)[2] > max_width:
+        if current and draw.textbbox(
+                (0, 0), candidate, font=font, stroke_width=2,
+                direction="rtl", language="fa"
+            )[2] > max_width:
             lines.append(current)
             current = word
         else:
@@ -59,7 +62,7 @@ def _wrap_title(title, font, max_width, draw, max_lines=3):
         lines.append(current)
     if len(lines) > max_lines:
         return None
-    return [_shape(line) for line in lines]
+    return lines
 
 
 def compose_persian_thumbnail(png_bytes, title, target):
@@ -87,7 +90,10 @@ def compose_persian_thumbnail(png_bytes, title, target):
         lines = _wrap_title(title, font, max_text_width, draw)
         if lines is None:
             continue
-        boxes = [draw.textbbox((0, 0), line, font=font, stroke_width=max(2, size // 24)) for line in lines]
+        boxes = [draw.textbbox(
+            (0, 0), line, font=font, stroke_width=max(2, size // 24),
+            direction="rtl", language="fa"
+        ) for line in lines]
         line_heights = [box[3] - box[1] for box in boxes]
         spacing = max(8, int(size * 0.28))
         block_height = sum(line_heights) + spacing * (len(lines) - 1)
@@ -127,6 +133,8 @@ def compose_persian_thumbnail(png_bytes, title, target):
             fill=(0, 0, 0, 190),
             stroke_width=max(3, font_size // 18),
             stroke_fill=(0, 0, 0, 210),
+            direction="rtl",
+            language="fa",
         )
         draw.text(
             (x, y + line_height // 2),
@@ -136,6 +144,8 @@ def compose_persian_thumbnail(png_bytes, title, target):
             fill=(255, 255, 255, 255),
             stroke_width=max(2, font_size // 24),
             stroke_fill=(18, 22, 34, 255),
+            direction="rtl",
+            language="fa",
         )
         y += line_height + spacing
 

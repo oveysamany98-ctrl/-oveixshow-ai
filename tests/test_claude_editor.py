@@ -65,7 +65,7 @@ class ClaudeEditorPlanTests(unittest.TestCase):
             "version": "1.0", "title": "Oveixshow", "summary": "Brand opener",
             "target_aspect_ratio": "16:9",
             "segments": [{
-                "clip_index": 0, "start_seconds": 0, "end_seconds": 9,
+                "clip_index": 0, "start_seconds": 0, "end_seconds": 8.04,
                 "purpose": "brand_intro", "on_screen_text": "", "notes": "Approved logo motion",
             }],
         }
@@ -82,7 +82,7 @@ class ClaudeEditorPlanTests(unittest.TestCase):
                 "purpose": "brand_intro", "on_screen_text": "", "notes": "Wrong duration",
             }],
         }
-        with self.assertRaisesRegex(ClaudeEditorError, "exactly 9 seconds"):
+        with self.assertRaisesRegex(ClaudeEditorError, "exactly 8.04 seconds"):
             validate_edit_plan(plan, clips)
 
     def test_missing_credentials_fail_before_network_request(self):

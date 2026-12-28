@@ -3563,7 +3563,30 @@ async def process_media_task(task):
                 )
     except Exception as exc:
         error = str(exc)[:1500]
-        if int(task["attempts"]) < int(task["max_attempts"]):
+        recovery_result = locals().get("result")
+        recovery_id = None
+        if task_type == "render_edit" and isinstance(recovery_result, dict):
+            recovery_id = (
+                recovery_result.get("intermediate_output_media_id")
+                or (recovery_result.get("output_media_id") if recovery_result.get("success") else None)
+            )
+        if recovery_id is not None:
+            # A render may already have been uploaded before a later mux or
+            # notification-side exception. Never rerender that persisted file.
+            await asyncio.to_thread(
+                finish_media_task_sync, task_id, "failed",
+                {"success": False, "intermediate_output_media_id": int(recovery_id),
+                 "error": error}, error,
+            )
+            await notify_media_task(
+                task["chat_id"],
+                f"خطای مرحله نهایی درخواست #{task_id}: {error[:500]}\\nنسخه تدوین‌شده حفظ شده است.",
+                reply_markup={"inline_keyboard": [[{
+                    "text": "⬇️ دریافت نسخه تدوین‌شده",
+                    "callback_data": f"media_download:{int(recovery_id)}",
+                }]]},
+            )
+        elif int(task["attempts"]) < int(task["max_attempts"]):
             await asyncio.to_thread(finish_media_task_sync, task_id, "queued", None, error)
             await notify_media_task(task["chat_id"], f"خطا در درخواست #{task_id}؛ یک بار دیگر تلاش می‌کنم.")
         else:

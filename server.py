@@ -2137,7 +2137,7 @@ def mux_narration_and_subtitles(
                 [ffmpeg, "-hide_banner", "-i", str(video_path)],
                 capture_output=True, text=True, timeout=60, check=False,
             )
-            video_has_audio = bool(re.search(r"Stream #\\d+:\\d+.*Audio:", video_probe.stderr or ""))
+            video_has_audio = bool(re.search(r"Stream #\d+:\d+.*Audio:", video_probe.stderr or ""))
             if video_has_audio:
                 # Keep the rendered logo-motion audio under Parisa's narration.
                 # Ordinary footage carries normalized silence, so this mix is

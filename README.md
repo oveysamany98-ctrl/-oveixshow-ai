@@ -33,7 +33,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - Persian topic/storyboard workflow with independent, detailed English visual prompts delivered as separate Telegram messages.
 - Button-first clip collections with ordering/removal and owner-scoped B2 upload intake.
 - FFmpeg scene/silence analysis, pacing suggestions, dialogue-protected cut planning, and a reviewable EDL draft.
-- Telegram smart-edit workflow: designate a dedicated Parisa on-screen or voice-intro clip, place the approved 8.04-second logo motion immediately after it, save the draft, and guard render submission until the required logo asset is configured.
+- Telegram smart-edit workflow: designate a dedicated Parisa on-screen or voice-intro clip, place the approved 8.04-second logo motion immediately after it, save the draft, and guard render submission until the owner uploads and registers the verified logo-motion MP4 from the private media library.
 - Ordered FFmpeg EDL rendering for 16:9 and 9:16, with restrained camera-motion presets.
 - Daily Shorts planning and sequential rendering from two already-reviewed, non-overlapping highlight candidates; automatic semantic highlight detection is not claimed.
 - Telegram output delivery includes owner-scoped, 15-minute private download links for completed render jobs and an inline download action for the recent media library.

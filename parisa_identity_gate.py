@@ -1,7 +1,7 @@
 """Pure selection helpers for fail-closed Parisa visible-shot identity checks."""
 from __future__ import annotations
 
-VISIBLE_PARISA_PURPOSES = {"parisa_on_screen_intro", "parisa_on_screen_outro"}
+VISIBLE_PARISA_PURPOSES = {"parisa_on_screen_intro", "parisa_on_screen_outro", "parisa_on_screen"}
 
 
 def visible_parisa_media_ids(media_ids: list[int], edit_plan: dict) -> list[int]:

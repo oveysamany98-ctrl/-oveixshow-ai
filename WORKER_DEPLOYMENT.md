@@ -250,8 +250,11 @@ Media tasks continue to use bounded attempts (`max_attempts`) and stale
 heartbeat recovery. Retry requeues set `available_at` and use bounded exponential
 backoff starting at 30 seconds (30s, 60s, then capped at 8 minutes); the queue
 claim query ignores tasks until `available_at` is reached, preventing a hot
-failure loop. A task with a persisted EDL intermediate output is marked
-failed for manual recovery instead of being rendered again. A stale worker may
+failure loop. A task with a persisted EDL intermediate output or one or more individually
+checkpointed Shorts is marked failed for manual recovery instead of being
+rendered again. Each Shorts file registration and its task checkpoint share a
+single Neon transaction, so a crash cannot leave a registered Short invisible
+to stale-task recovery. A stale worker may
 finish CPU work after losing its lease, but its database checkpoint and final
 task write are rejected. Any storage object created before the fenced database
 checkpoint can remain unreferenced and is handled by the separate B2 orphan

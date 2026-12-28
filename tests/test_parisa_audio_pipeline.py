@@ -33,12 +33,13 @@ class ParisaAudioPipelineTests(unittest.TestCase):
     def test_worker_passes_required_silence_window_into_mux(self):
         source = ast.get_source_segment(SERVER, function_node("process_media_task"))
         self.assertIn('payload.get("required_silence_seconds", 0)', source)
+        self.assertIn('payload.get("required_silence_intervals", [])', source)
 
     def test_mux_runs_silencedetect_and_rejects_duplicate_intro_narration(self):
         source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
         self.assertIn("silencedetect=noise=-35dB", source)
-        self.assertIn("narration_intro_not_silent", source)
-        self.assertIn("narration_has_required_opening_silence", source)
+        self.assertIn("narration_presenter_audio_overlap", source)
+        self.assertIn("narration_has_required_silence_intervals", source)
 
     def test_worker_runs_mux_after_edl_when_narration_is_supplied(self):
         source = ast.get_source_segment(SERVER, function_node("process_media_task"))
@@ -53,7 +54,7 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("[0:a:0]volume=0.35[brand]", source)
         self.assertIn("[1:a:0]volume=1.0[voice]", source)
         self.assertIn("amix=inputs=2:duration=first", source)
-        self.assertIn("narration_plus_parisa_intro_and_logo_audio", source)
+        self.assertIn("parisa_intro_brand_intro_and_optional_outro_audio", source)
 
     def test_mux_accepts_srt_and_webvtt_and_validates_timestamps(self):
         source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
@@ -70,7 +71,8 @@ class ParisaAudioPipelineTests(unittest.TestCase):
 
     def test_narration_must_be_silent_during_intro_to_avoid_double_voice(self):
         source = ast.get_source_segment(SERVER, function_node("process_media_task"))
-        self.assertIn("silence during the intro/logo interval", source)
+        self.assertIn("required_silence_intervals", source)
+        self.assertIn("silence_intervals", source)
 
     def test_phone_upload_accepts_webvtt_subtitles(self):
         self.assertIn(".vtt", SERVER)

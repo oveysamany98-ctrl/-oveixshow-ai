@@ -41,8 +41,13 @@ def extract_png_from_interaction(response, expected_ratio):
 
     if len(raw) < 33 or len(raw) > MAX_THUMBNAIL_BYTES:
         raise ThumbnailImageError("Generated PNG size is outside the allowed range.")
-    if not raw.startswith(PNG_SIGNATURE) or raw[12:16] != b"IHDR":
-        raise ThumbnailImageError("Generated file is not a valid PNG header.")
+    if (
+        not raw.startswith(PNG_SIGNATURE)
+        or raw[8:12] != b"\x00\x00\x00\r"
+        or raw[12:16] != b"IHDR"
+        or raw[-8:-4] != b"IEND"
+    ):
+        raise ThumbnailImageError("Generated file is not a complete PNG structure.")
 
     width, height = struct.unpack(">II", raw[16:24])
     if width < 700 or height < 700:

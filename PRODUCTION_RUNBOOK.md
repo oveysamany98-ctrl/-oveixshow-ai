@@ -61,7 +61,8 @@ For a final narrated long-form export, supply a full-timeline narration audio fi
 1. Send each completed MP4 to the private bot when it is within Telegram's supported upload limit.
 2. For larger files, request a one-time upload link with `/upload` and use the phone browser upload page.
 3. Confirm the bot reports successful receipt. A received file is not the same as a rendered or approved video.
-4. Keep the long videos and their corresponding Shorts clearly named so the manager can associate each Short with its source long video.
+4. When a render job completes, use the inline **⬇️ دریافت فایل** button. It creates an owner-scoped private B2 download link that expires after 15 minutes. The **/media** library also provides download buttons for the 20 most recent files.
+5. Keep the long videos and their corresponding Shorts clearly named so the manager can associate each Short with its source long video.
 
 ## Production naming convention
 

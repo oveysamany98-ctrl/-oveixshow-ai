@@ -293,6 +293,44 @@ class EditRendererCommandTests(unittest.TestCase):
             self.assertTrue(Path(result["output_path"]).is_file())
 
 
+    def test_branded_long_form_render_keeps_intro_logo_audio_and_silent_main_content(self):
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "source.mp4"
+            logo = Path(work) / "logo.mp4"
+            plan = {"target_aspect_ratio": "16:9", "segments": [
+                {"purpose": "parisa_voice_intro", "clip_index": 0,
+                 "start_seconds": 0, "end_seconds": 2},
+                {"purpose": "brand_intro", "start_seconds": 0, "end_seconds": 8.04},
+                {"purpose": "main_content", "clip_index": 0,
+                 "start_seconds": 3, "end_seconds": 5},
+            ]}
+            for path, duration, frequency in (
+                (source, 6, 440), (logo, 8.04, 660)
+            ):
+                generated = subprocess.run([
+                    ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25",
+                    "-f", "lavfi", "-i",
+                    f"sine=frequency={frequency}:sample_rate=48000",
+                    "-t", str(duration), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-shortest", str(path),
+                ], capture_output=True, text=True, timeout=120, check=False)
+                self.assertEqual(generated.returncode, 0, generated.stderr[-1000:])
+            result = render_edit_plan(
+                ffmpeg, [str(source)], [6], plan, work,
+                brand_intro_path=str(logo),
+            )
+            self.assertEqual(result["resolution"], "1280x720")
+            self.assertAlmostEqual(result["duration_seconds"], 12.04, places=2)
+            inspected = subprocess.run([
+                ffmpeg, "-hide_banner", "-i", result["output_path"],
+                "-f", "null", "-",
+            ], capture_output=True, text=True, timeout=120, check=False)
+            self.assertEqual(inspected.returncode, 0, inspected.stderr[-1000:])
+            self.assertIn("Video: h264", inspected.stderr or "")
+            self.assertIn("Audio: aac", inspected.stderr or "")
+
     def test_final_output_verification_rejects_corrupt_or_wrong_geometry_media(self):
         valid_diagnostic = (
             "Duration: 00:00:04.00, start: 0.000000\n"

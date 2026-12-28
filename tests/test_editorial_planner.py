@@ -92,6 +92,16 @@ class EditorialPlannerTests(unittest.TestCase):
         boundaries = [segment["end_seconds"] for segment in result["segments"][:-1]]
         self.assertIn(8.0, boundaries)
 
+    def test_beat_alignment_never_moves_cuts_inside_protected_speech(self):
+        result = suggest_editorial_cuts(
+            self.analysis(duration=18, scenes=[5.0, 7.5, 10.0, 15.0]),
+            music_bpm=120,
+            protected_intervals=[{"start_seconds": 4.38, "end_seconds": 8.12}],
+        )
+        boundaries = [segment["end_seconds"] for segment in result["segments"][:-1]]
+        self.assertFalse(any(4.41 < point < 8.09 for point in boundaries))
+        self.assertTrue(any(abs(point - 4.38) < 0.001 or abs(point - 8.12) < 0.001 for point in boundaries))
+
     def test_rejects_invalid_protected_intervals(self):
         for intervals in (
             [{"start_seconds": 5, "end_seconds": 4}],

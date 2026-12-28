@@ -50,7 +50,8 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 
 - Automatic semantic highlight detection from video/audio and full story-continuity understanding; current cut planning is based on FFmpeg signals and supplied subtitle timing.
 - Semantic highlight detection from video/audio and full story-continuity understanding; current cut planning still relies on FFmpeg signals, supplied subtitle timing, and owner-reviewed candidates.
-- Automated SEO package and thumbnail generation.
+- Telegram button workflow for requesting and reviewing saved SEO packages.
+- Actual thumbnail image generation and final owner-approved packaging integration; the current Draft tool generates validated metadata and copy-ready image prompts only.
 - YouTube upload, scheduling, and analytics integration.
 - A human-reviewed real-footage branded render and voice-naturalness approval; CI uses synthetic footage and cannot replace owner review.
 - Production worker cutover and first real queue task remain gated behind explicit owner authorization. No production worker is activated by this Draft branch.
@@ -152,3 +153,8 @@ The final narration mux is fail-closed: before upload, the worker uses ffprobe t
 A synthetic private Telegram `clip_rough_cut` update now exercises the real webhook handler and owner check, inserts the expected assemble task into an isolated in-memory queue, and hands that exact task to the real one-shot worker loop. The worker's synthetic completion is sent through the notification helper and includes the owner-facing media-download callback. CI forbids real Telegram API calls and uses no production database, B2 bucket, or live queue.
 
 This is a cross-component contract test, not a live Telegram/B2 delivery. The separate Parisa video E2E job validates actual CPU TTS, Persian subtitles, FFmpeg MP4 mux, and final media QC; the isolated B2 and Neon staging smokes validate their respective storage/database paths. Human review of the downloaded final file remains required.
+
+
+## Draft SEO package generation
+
+The `generate_seo_package` MCP tool reads a saved script and generates a persisted, schema-validated Persian long-form SEO package (three title options, recommended title, description, hashtags, keywords, thumbnail concept, and an English 16:9 image prompt). It generates separate Shorts metadata only when an exact approved excerpt and valid 15–60 second source timecodes are supplied. Packages are stored in `seo_packages` and returned for human review. This tool does not generate thumbnail image files, render, or publish. Telegram button integration remains future work.

@@ -105,6 +105,8 @@ jobs:
           model=WhisperModel("small",device="cpu",compute_type="int8",download_root=str(pathlib.Path(os.environ["HF_HOME"])/"whisper-small"),cpu_threads=2,num_workers=1)
           def norm(s):
             s=unicodedata.normalize("NFC",s or "").replace("ي","ی").replace("ك","ک").replace("\u200c"," ")
+            # Whisper normally omits vowel marks; ignore them in ASR scoring.
+            s="".join(ch for ch in s if unicodedata.category(ch)!="Mn")
             s=re.sub(r"[^\w\u0600-\u06ff ]"," ",s)
             return re.sub(r"\s+"," ",s).strip().split()
           def distance(a,b):

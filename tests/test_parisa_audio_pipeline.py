@@ -41,7 +41,7 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("narration_plus_parisa_intro_and_logo_audio", source)
 
     def test_narration_must_be_silent_during_intro_to_avoid_double_voice(self):
-        source = ast.get_source_segment(SERVER, function_node("process_one_media_task"))
+        source = ast.get_source_segment(SERVER, function_node("process_media_task"))
         self.assertIn("silence during the intro/logo interval", source)
 
     def test_shorts_do_not_insert_brand_intro(self):

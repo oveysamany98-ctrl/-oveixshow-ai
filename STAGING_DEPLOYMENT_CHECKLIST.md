@@ -166,3 +166,20 @@ The latest code head 8dbebe2c999c3f92f5d5b31981a722531eb6b28c has 13/13 GitHub A
 - Added unit coverage for matching, missing, malformed, and mismatched bootstrap identities, plus a source-level assertion that the webhook uses the configured allowlist.
 - Required staging setup: provision both values through the staging secret/config channel before exposing the staging bot. Never add real Telegram IDs or credentials to repository files or commit messages.
 - Source and tests changed in commits 32e2fff5fedc9e7e1ba9b2047f0982b3632e37b3 and 50176a5b54323a468052806647db696d23feae1f. The latest head currently has no returned Actions run; these tests are added but are not yet represented as CI-passed.
+
+
+## Queue, lease, and recovery source audit — 2026-12-29
+
+- Queue claim uses a single PostgreSQL transaction with `FOR UPDATE SKIP LOCKED`, only claims due `queued` rows below `max_attempts`, increments attempts, and assigns a fresh UUID lease token.
+- Every task state transition and output checkpoint is fenced by the current lease token. A stale worker cannot finish or overwrite a task after another worker has reclaimed it.
+- The active task heartbeat refreshes `locked_at` every 30 seconds. Stale recovery only reclaims `running` rows whose last lock is older than five minutes.
+- Generic tasks have two attempts; `render_shorts` has one attempt to avoid rerendering an already completed Short batch. Queued retries use exponential backoff (30 seconds for the first retry, capped at eight minutes by the formula).
+- If an EDL intermediate or any partial Shorts output was already persisted, stale recovery marks the task failed and exposes the saved media rather than blindly rerendering and duplicating it. Assemble/mux output ledger checkpoints allow the replacement worker to resume from a committed output.
+- The standalone worker's `--once` mode claims at most one task and exits; the GitHub scheduled workflow is not an always-on queue consumer. The repository's scheduled `daily.yml` remains an informational placeholder, not daily production orchestration.
+- Telegram completion notifications are best-effort: delivery failures are logged, but do not roll back an already committed media result. Owner can recover saved outputs from `/media` and task status from `/queue`.
+- Source review only. No queue row was created, no task was claimed, no heartbeat or recovery SQL was executed against any database, and no worker was started.
+
+### Remaining operational constraints
+- No persistent worker host/service has been evidenced. The GitHub Actions one-task runner is not a guarantee of immediate execution or daily throughput.
+- TTS model/G2P assets require persistent worker storage via `PARISA_TTS_MODEL_DIR`; no isolated staging worker with that path has been provisioned or verified.
+- End-to-end real-media rehearsal still requires isolated staging Render/Neon/B2/Telegram identities, the exact approved logo-motion asset registered in staging, and human review of actual MP4 outputs.

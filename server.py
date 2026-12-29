@@ -2444,8 +2444,8 @@ document.getElementById('send').onclick=async()=>{
   const p=await fetch('/media/presign',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,name:f.name,size:f.size,content_type:type})});
   let d={}; try{d=await p.json()}catch(_){}
   if(!p.ok)throw new Error(d.error||'سرور لینک آپلود نساخت (HTTP '+p.status+')');
-  stage='ارسال مستقیم فایل به Backblaze B2';
-  status.textContent='لینک آماده شد؛ در حال اتصال به فضای ابری...';
+  stage='ارسال مستقیم فایل به فضای ذخیره‌سازی خصوصی';
+  status.textContent='لینک آماده شد؛ در حال اتصال به فضای ذخیره‌سازی خصوصی...';
   await new Promise((resolve,reject)=>{
    const xhr=new XMLHttpRequest();
    xhr.open('PUT',d.upload_url,true);
@@ -2460,7 +2460,7 @@ document.getElementById('send').onclick=async()=>{
    };
    xhr.onload=()=>{
     if(xhr.status>=200&&xhr.status<300)resolve();
-    else reject(new Error('B2 پاسخ خطا داد: HTTP '+xhr.status+' '+(xhr.responseText||xhr.statusText||'').slice(0,240)));
+    else reject(new Error('فضای ذخیره‌سازی پاسخ خطا داد: HTTP '+xhr.status+' '+(xhr.responseText||xhr.statusText||'').slice(0,240)));
    };
    xhr.onerror=()=>reject(new Error('مرورگر نتوانست به B2 وصل شود. احتمالاً CORS، اینترنت، DNS یا TLS است؛ این خطا قبل از تأیید پاسخ سرور رخ داد.'));
    xhr.ontimeout=()=>reject(new Error('زمان ارسال به B2 تمام شد؛ اتصال اینترنت را بررسی کن و لینک تازه بگیر.'));

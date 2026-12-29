@@ -2324,13 +2324,16 @@ def run_neon_storage_smoke_test():
         actual_hash = hashlib.sha256(downloaded).hexdigest()
         if downloaded != payload or not hmac.compare_digest(actual_hash, expected_hash):
             raise RuntimeError("Neon smoke GET byte/hash mismatch.")
-        logging.info(
-            "Neon staging smoke PUT/HEAD/GET passed bytes=%d sha256=%s",
-            len(payload),
-            expected_hash,
+        print(
+            "NEON_STAGING_SMOKE_RESULT=PASS "
+            f"operations=PUT,HEAD,GET bytes={len(payload)} sha256={expected_hash}",
+            flush=True,
         )
     except Exception as exc:
-        logging.error("Neon staging smoke failed stage=transfer error_type=%s", type(exc).__name__)
+        print(
+            f"NEON_STAGING_SMOKE_RESULT=FAIL error_type={type(exc).__name__}",
+            flush=True,
+        )
     finally:
         if uploaded and storage is not None:
             try:
@@ -2349,7 +2352,7 @@ def run_neon_storage_smoke_test():
                     if code not in {"404", "NoSuchKey", "NotFound"} and status != 404:
                         raise
                 deleted = True
-                logging.info("Neon staging smoke DELETE verified.")
+                print("NEON_STAGING_SMOKE_DELETE=VERIFIED", flush=True)
             except Exception as exc:
                 logging.error("Neon staging smoke cleanup failed error_type=%s", type(exc).__name__)
         if not uploaded:

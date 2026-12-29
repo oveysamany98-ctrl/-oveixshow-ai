@@ -58,7 +58,7 @@ The Draft branch has substantial automated and isolated CI coverage, but the dai
 - Demonstrate the end-to-end daily operating procedure and realistic throughput before claiming the target of exactly two long-form videos and two Shorts per day is achievable.
 - Keep production worker cutover, YouTube publishing, scheduling and analytics outside the MVP until separately authorized.
 
-Already implemented in Draft: CPU Parisa TTS and Persian normalization, subtitle generation/burn-in plus selectable MP4 subtitles, final media QC, Persian thumbnail composition, owner-triggered SEO/thumbnail packaging, PostgreSQL task recovery/checkpoints, and rights-gated optional music (off by default). CI success validates the specific synthetic/isolated test paths only; it does not satisfy the real-media staging or owner-review gates.
+Already implemented in Draft: CPU Parisa TTS and Persian normalization, Persian subtitle generation with burned-in-only MP4 captions, final media QC, Persian thumbnail composition, owner-triggered SEO/thumbnail packaging, PostgreSQL task recovery/checkpoints, and rights-gated optional music (off by default). CI success validates the specific synthetic/isolated test paths only; it does not satisfy the real-media staging or owner-review gates.
 
 ## Environment
 

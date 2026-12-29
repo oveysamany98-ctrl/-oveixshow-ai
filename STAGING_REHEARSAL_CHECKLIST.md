@@ -36,7 +36,7 @@ Record each asset's filename, type, duration/dimensions, source/rights, checksum
 - [ ] **Parisa intro choice:** record one of (a) approved visible/on-screen intro, or (b) approved voice-only intro. A logo may follow only a valid dedicated Parisa intro in a 16:9 long-form EDL; it must never appear in Shorts.
 - [ ] If using a visible Parisa intro/body shot: confirm the approved face reference and the required YuNet/SFace model files are available in staging, their checksums are verified, and the face-QC threshold has been calibrated against approved samples. If these prerequisites are missing, use a voice-only intro for this rehearsal or mark the visible-host path BLOCKED; do not bypass the gate.
 - [ ] If using a voice-only intro: confirm the dedicated voice-intro clip is approved and correctly tagged; visible-face QC is not required for that clip.
-- [ ] **Parisa voice:** sample 3 / brand_v_override is still evaluation-only. Do not mark it final or change production defaults. Use only an explicitly authorized staging audition file, and keep human voice approval as a separate pending gate.
+- [x] **Parisa voice profile:** sample 3 / `brand_v_override` was listened to and explicitly approved by the owner on 2026-12-29. The gated worker profile is speed 0.96, pitch shift 0.02, pitch range 1.12. Real-media narration synchronization, pronunciation and output quality still require review; approval does not authorize production activation.
 
 ### Required content and media inputs
 
@@ -59,7 +59,7 @@ Record each asset's filename, type, duration/dimensions, source/rights, checksum
 
 ## 2. Preflight — evidence required before starting
 
-- [ ] Reconfirm PR #13 is open and Draft; record current branch head SHA.
+- [ ] Reconfirm PR #17 is open and Draft; record current branch head SHA.
 - [ ] Reconfirm latest checks correspond to that exact head SHA. Do not treat checks on an older commit as validation of later changes.
 - [ ] Verify the staging bot rejects a non-owner identity without exposing media or task details.
 - [ ] Verify staging database and B2 bucket identifiers are not production identifiers.
@@ -97,7 +97,7 @@ For each downloaded file, record the filename, media ID, checksum, duration, dim
 | Logo is exact, 8.04 s target, after valid intro only | Pending | |
 | Narration timing and opening silence are correct | Pending | |
 | Persian captions are readable, correctly shaped RTL, and synchronized | Pending | |
-| Selectable subtitle track exists and works | Pending | |
+| No embedded subtitle track; Persian captions are visibly burned into video frames | Pending | |
 | No black/frozen frames, corrupt audio, or unintended silence | Pending | |
 | Short 1: 9:16, 15–60 s, approved excerpt/audio | Pending | |
 | Short 2: 9:16, 15–60 s, non-overlapping approved excerpt/audio | Pending | |
@@ -131,9 +131,79 @@ Do not retry blindly. Preserve the task ID and redacted diagnostic evidence, the
 - [ ] Failures and blockers recorded with task IDs and reproducible steps.
 - [ ] Owner has separately accepted or rejected the actual long-form and both Shorts.
 - [ ] Owner has separately accepted or rejected Parisa voice.
-- [ ] PR #13 remains open and Draft.
+- [ ] PR #17 remains open and Draft.
 
 **Outcome:** ☐ PASS (staging rehearsal only) ☐ FAIL ☐ BLOCKED ☐ NOT RUN  
 Owner reviewer: __________  Date: __________  Evidence location: __________
 
 Passing this rehearsal does not authorize merge, production deployment, production worker activation, paid API usage, or YouTube publishing. Those require separate explicit owner authorization.
+
+
+## Provisioned isolated staging resources (2026-12-29)
+
+Resource identities only; never store connection strings, tokens, or secret values here.
+
+- Neon project: `oveixshow-ai-staging` (`misty-shape-29586704`).
+- Neon default branch/database: `staging` / `oveixshow_staging` (`br-misty-band-bl5jpva2`).
+- Neon database verified: public schema currently has 0 tables; staging is not a clone of production data.
+- Render web service: `oveixshow-ai-staging` (`srv-dcpi21avcj2c73bm4oqg`), Virginia, Free plan, URL `https://oveixshow-ai-staging.onrender.com`.
+- Render auto-deploy is disabled. Service is suspended; no successful deploy has been performed.
+- Staging Render environment was reset to a staging-only database connection, a unique staging MCP key, and `DISABLE_MEDIA_WORKER=1`. Previous S3 credential variables were removed. Values are intentionally not recorded.
+- GitHub infrastructure branch: `infra/isolated-staging-foundation`.
+- PR #17 current head has 9/9 CI checks passing, remains Draft and unmerged.
+
+### Remaining manual provisioning gates
+
+- [ ] Create a separate private B2 staging bucket and restricted staging application key in Backblaze. No Backblaze connector is available here; never reuse production bucket credentials.
+- [ ] Create or authorize a separate Telegram staging bot and store its token only in the staging secret manager. The existing production bot must not be redirected.
+- [ ] Confirm staging Render variables contain only staging credentials before the first staging deploy.
+- [ ] Keep media worker disabled until a staging-only worker path is validated.
+- [ ] First deploy is a staging-only deploy and requires separate explicit authorization; production merge/deploy remains prohibited.
+
+
+## Storage and Telegram staging handoff (2026-12-29)
+
+### Neon Object Storage fallback — verified, not wired into the app
+
+- Neon Object Storage is enabled on the staging branch in `aws-us-east-1`, an eligible region.
+- Private bucket `oveixshow-staging-media` exists and is currently empty.
+- A branch-scoped credential named `oveixshow-staging-render` exists with only `storage:read` and `storage:write` scopes and a 30-day expiry.
+- This is **not Backblaze B2**. The current application helper `b2_storage_client()` validates the endpoint against `s3.<region>.backblazeb2.com`; it will reject Neon's S3 endpoint. Do not point the current B2 configuration at Neon storage or rename Neon credentials to B2 variables.
+- Keep this bucket as an optional isolated fallback only. No app code or Render environment variables have been changed to use it.
+
+### Backblaze B2 — exact staging configuration needed
+
+Create a new private bucket with a distinct staging-only name (suggested: `oveixshow-staging-media`) in the chosen B2 region. Create an application key restricted to that bucket, with only the object read/write/list capabilities required by the app. Do not grant account-wide access and do not reuse the production key.
+
+When the B2 resource exists, the staging Render service needs these variables set from the B2 console values:
+
+- `B2_ENDPOINT_URL`: `https://s3.<region>.backblazeb2.com` (exact region endpoint shown by B2).
+- `B2_KEY_ID`: staging application key ID.
+- `B2_APPLICATION_KEY`: staging application key secret.
+- `B2_BUCKET_NAME`: exact staging bucket name.
+- `DATABASE_URL`, `MCP_API_KEY`, and `DISABLE_MEDIA_WORKER=1` remain staging-only.
+
+Do not deploy or start the staging service until all five B2 settings are present and verified. Never paste key values into GitHub files, issues, chat, or logs.
+
+### Telegram staging bot — exact handoff
+
+- Create a completely separate bot using Telegram's verified `@BotFather` account and `/newbot`.
+- Suggested display name: `Oveixshow Staging`; choose a unique username ending in `bot`.
+- Store the returned token directly in the staging Render secret/environment settings as `TELEGRAM_BOT_TOKEN`; never put it in GitHub or this checklist.
+- The application calls `register_telegram_webhook()` at startup and registers `/telegram/webhook` using the staging service URL. Therefore, do not set a webhook manually and do not add the production bot token to staging.
+- Do not start the service until the staging bot token is saved. Verify the webhook points only to `https://oveixshow-ai-staging.onrender.com/telegram/webhook` after a separately authorized staging-only deploy.
+
+### Why two owner-only steps remain
+
+The connected tools can manage Neon, Render and GitHub, but there is no Backblaze account/bucket management action and no Telegram BotFather action available in this session. These two external resources cannot be created or their secrets retrieved safely from here. No production bot, bucket, or credentials were touched.
+
+
+## Storage credential preparation update (2026-12-29)
+
+- Neon Object Storage remains an optional staging fallback, not a Backblaze B2 replacement in application configuration. The existing `b2_storage_client()` validation rejects Neon's endpoint; no code has been changed to bypass that safety check.
+- Verified private bucket: `oveixshow-staging-media`; current object count: 0.
+- Issued branch-scoped credential `oveixshow-staging-render-media`, scopes exactly `storage:read` and `storage:write`, expiring 2027-01-28. Secret values are not recorded here.
+- Saved the Neon S3 connection variables to the Render Staging service only: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_S3_FORCE_PATH_STYLE`, and `STAGING_MEDIA_BUCKET`. Values are secret and intentionally omitted. This does not wire the current B2-specific application code to Neon.
+- Render environment update used `deploy=false`; no deploy was triggered. The service remains suspended and the media worker remains disabled.
+- Do not add Neon values under `B2_*` names. Do not deploy until an explicit owner-approved implementation decision is made.
+- Telegram staging bot remains blocked on owner creation via the official BotFather account; the production bot is untouched.

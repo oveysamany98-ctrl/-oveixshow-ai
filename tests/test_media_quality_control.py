@@ -16,28 +16,35 @@ def report():
              "width": 1280, "height": 720, "avg_frame_rate": "30/1", "duration": "12.0"},
             {"codec_type": "audio", "codec_name": "aac", "sample_rate": "48000",
              "channels": 2, "duration": "12.0"},
-            {"codec_type": "subtitle", "codec_name": "mov_text"},
         ],
     }
 
 
 class FinalMediaQualityTests(unittest.TestCase):
-    def test_accepts_healthy_landscape_mp4_with_selectable_subtitles(self):
+    def test_accepts_healthy_landscape_mp4_with_burned_in_subtitles_only(self):
         result = validate_probe_report(report(), expected_width=1280, expected_height=720,
                                         subtitles_required=True, expected_duration=12.0)
         self.assertEqual(result["video_codec"], "h264")
-        self.assertEqual(result["subtitle_codec"], "mov_text")
+        self.assertIsNone(result["subtitle_codec"])
+        self.assertEqual(result["subtitle_mode"], "burned_in_only")
         self.assertEqual(result["fps"], 30.0)
+
+    def test_rejects_embedded_subtitle_track_even_when_burned_in_captions_are_required(self):
+        item = report()
+        item["streams"].append({"codec_type": "subtitle", "codec_name": "mov_text"})
+        with self.assertRaisesRegex(MediaQualityError, "burned into video frames"):
+            validate_probe_report(item, expected_width=1280, expected_height=720,
+                                  subtitles_required=True)
 
     def test_accepts_portrait_output_without_subtitles_when_disabled(self):
         item = report()
         item["streams"][0]["width"] = 1080
         item["streams"][0]["height"] = 1920
-        item["streams"].pop()
         result = validate_probe_report(item, expected_width=1080, expected_height=1920,
                                         subtitles_required=False)
         self.assertEqual(result["height"], 1920)
         self.assertIsNone(result["subtitle_codec"])
+        self.assertEqual(result["subtitle_mode"], "none")
 
     def test_rejects_missing_streams_bad_codecs_and_wrong_dimensions(self):
         cases = []
@@ -47,9 +54,9 @@ class FinalMediaQualityTests(unittest.TestCase):
         bad_video = report()
         bad_video["streams"][0]["codec_name"] = "mpeg4"
         cases.append(bad_video)
-        bad_subtitle = report()
-        bad_subtitle["streams"][2]["codec_name"] = "srt"
-        cases.append(bad_subtitle)
+        unexpected_subtitle = report()
+        unexpected_subtitle["streams"].append({"codec_type": "subtitle", "codec_name": "mov_text"})
+        cases.append(unexpected_subtitle)
         for item in cases:
             with self.subTest(item=item):
                 with self.assertRaises(MediaQualityError):

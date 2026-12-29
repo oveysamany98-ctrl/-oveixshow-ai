@@ -33,7 +33,7 @@ For a final narrated long-form export, supply a full-timeline narration audio fi
 2. Save the returned script ID.
 3. Retrieve `/script <id>` and review factual claims, Persian wording, story arc, and runtime.
 4. Retrieve `/storyboard <id>`. Confirm scene durations add up to the target 10–15 minutes and that every scene has a clear visual purpose.
-5. Retrieve `/visuals <id>` (retrieval command not yet wired). Each generation prompt must be standalone and specify the correct aspect ratio and clip duration.
+5. Tap **🎥 پرامپت‌های تصویری** beside the saved script, or use `/visuals <id>`, to receive each standalone scene-generation prompt as a separate copy-ready Telegram message. Review aspect ratio, clip duration, host continuity, and scene numbering before generating footage.
 
 ### 2. Generate footage with the selected visual-generation tool
 1. Open the selected video-generation tool on the phone and use one scene brief at a time.

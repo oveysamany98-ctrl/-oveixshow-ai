@@ -14,7 +14,7 @@ class ParisaTtsTests(unittest.TestCase):
   with self.assertRaises(ValueError): validate_persian_text("ا"*12001)
  def test_char_map(self): self.assertEqual(normalize_text("ك ي ة، تست؟"),"ک ی ه, تست?")
 
- def test_default_preserves_explicit_short_vowels_and_spaces_after_punctuation(self):
+ def test_explicit_brand_override_preserves_short_vowels_and_spaces_after_punctuation(self):
   import os
   from unittest.mock import patch
   source="سَلام،بَچّه‌ها تا آخَرِ این ویدیو، در کِنارَم بِمونید"
@@ -24,6 +24,22 @@ class ParisaTtsTests(unittest.TestCase):
   self.assertIn("ِ",actual)
   self.assertIn("سَلام, بَچّه‌ها",actual)
   self.assertIn("ویدیو, در",actual)
+
+ def test_unapproved_default_stays_on_baseline_normalization(self):
+  import os
+  from unittest.mock import patch
+  with patch.dict(os.environ,{},clear=True):
+   actual=normalize_text("اویکس‌شو")
+  self.assertEqual(actual,"اویکس‌شو")
+
+ def test_production_worker_uses_neutral_profile_until_voice_approval(self):
+  from pathlib import Path
+  workflow=(Path(__file__).resolve().parents[1]/".github"/"workflows"/"media-worker.yml").read_text(encoding="utf-8")
+  self.assertIn("PARISA_TTS_NORMALIZATION: baseline",workflow)
+  self.assertIn('PARISA_TTS_SPEED: "1.0"',workflow)
+  self.assertIn('PARISA_TTS_PITCH_SHIFT: "0.0"',workflow)
+  self.assertIn('PARISA_TTS_PITCH_RANGE: "1.05"',workflow)
+  self.assertNotIn("PARISA_TTS_NORMALIZATION: brand_v_override",workflow)
 
  def test_human_diacritics_mode_is_supported_and_preserves_marks(self):
   import os

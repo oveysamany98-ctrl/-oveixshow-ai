@@ -58,6 +58,8 @@ class ProductionReportTests(unittest.TestCase):
         report = server.production_report()
         self.assertEqual(report["completed_long_videos"], 2)
         self.assertEqual(report["completed_shorts"], 2)
+        self.assertEqual(report["long_video_daily_target"], 2)
+        self.assertEqual(report["shorts_daily_target"], 2)
         self.assertEqual(report["queued_media_tasks"], 2)
         self.assertEqual(report["active_media_tasks"], 1)
         self.assertEqual(report["failed_media_tasks"], 1)

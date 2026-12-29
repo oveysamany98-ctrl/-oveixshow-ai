@@ -67,6 +67,7 @@ class ProductionReportTests(unittest.TestCase):
         self.assertEqual(report["failed_tasks"], 1)
         self.assertIn("registered mux outputs", report["note"])
         self.assertNotIn("not implemented", report["note"].lower())
+        self.assertIn("does not generate captions", report["note"])
 
     def test_report_query_counts_only_completed_final_output_stages(self):
         import inspect

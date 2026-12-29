@@ -72,7 +72,15 @@ class TelegramWebhookSandboxTests(unittest.TestCase):
         self.sent = []
         self.app = Starlette(routes=[Route("/telegram/webhook", server.telegram_webhook, methods=["POST"])])
         self.client = TestClient(self.app)
-        self.env = patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": self.TOKEN}, clear=False)
+        self.env = patch.dict(
+            os.environ,
+            {
+                "TELEGRAM_BOT_TOKEN": self.TOKEN,
+                "TELEGRAM_OWNER_USER_ID": str(self.USER_ID),
+                "TELEGRAM_OWNER_CHAT_ID": str(self.CHAT_ID),
+            },
+            clear=False,
+        )
         self.env.start()
         self.addCleanup(self.env.stop)
         self.schema = patch.object(server, "ensure_schema_sync")

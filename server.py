@@ -8057,6 +8057,8 @@ def combined_media_worker_lifespan(mcp_lifespan):
             not in {"1", "true", "yes"}
         )
         async with mcp_lifespan(app):
+            if (os.environ.get("NEON_STORAGE_SMOKE_ON_START") or "").strip() == "1":
+                await asyncio.to_thread(run_neon_storage_smoke_test)
             if run_embedded_worker:
                 await start_media_worker()
             else:

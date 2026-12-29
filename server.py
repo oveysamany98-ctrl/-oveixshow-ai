@@ -1186,9 +1186,11 @@ def production_report() -> dict:
                     """
                     SELECT status, COUNT(*) AS total
                     FROM production_jobs
+                    WHERE (created_at AT TIME ZONE 'Europe/Istanbul')::date = %s
                     GROUP BY status
                     ORDER BY status
-                    """
+                    """,
+                    (today_local(),),
                 )
                 job_rows = cur.fetchall()
                 jobs_by_status = {row["status"]: row["total"] for row in job_rows}

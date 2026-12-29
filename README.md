@@ -48,18 +48,17 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 
 ## Remaining work
 
-- Automatic semantic highlight detection from video/audio and full story-continuity understanding; current cut planning is based on FFmpeg signals and supplied subtitle timing.
-- Semantic highlight detection from video/audio and full story-continuity understanding; current cut planning still relies on FFmpeg signals, supplied subtitle timing, and owner-reviewed candidates.
-- Persian thumbnail typography overlay and final owner-approved packaging integration; Draft can generate and privately store the background image on an explicit owner action, but does not yet add final Persian text, compose the finished YouTube cover package, or publish it.
-- YouTube upload, scheduling, and analytics integration.
-- A human-reviewed real-footage branded render and voice-naturalness approval; CI uses synthetic footage and cannot replace owner review.
-- Production worker cutover and first real queue task remain gated behind explicit owner authorization. No production worker is activated by this Draft branch.
+The Draft branch has substantial automated and isolated CI coverage, but the daily-use MVP is **not yet accepted**. The remaining release gates are:
 
-The Draft branch now includes CPU-based tiny-ava v2 Parisa narration, Persian subtitle generation/burn-in plus a selectable MP4 subtitle track, final media QC, optional rights-gated music, and task-level recovery for assemble/mux. Background music remains off unless an owner-verified monetized-YouTube synchronization record is selected.
-- YouTube upload, scheduling, and analytics integration.
-- Owner upload of the approved logo-motion file to B2 and the first end-to-end branded render test on the deployed service.
+- Prove staging isolation with distinct Render service/environment, Neon project/database, private B2 bucket and Telegram bot; record resource identities only and keep secrets out of documentation.
+- Complete one owner-supervised real-media staging rehearsal using authorized test assets and staging-only credentials. Do not use production services or production media.
+- Upload and register the exact approved OVEIX SHOW logo-motion MP4 in the intended private media environment, then verify its identity and placement after a valid Parisa introduction.
+- Have the owner inspect the actual downloaded long-form MP4 and both same-day Shorts for playback, narration sync, Persian caption readability, composition, framing and source-range correctness.
+- Obtain separate human approval of Parisa's pronunciation, naturalness, warmth, pacing and fatigue. Sample 3 remains an audition candidate only.
+- Demonstrate the end-to-end daily operating procedure and realistic throughput before claiming the target of exactly two long-form videos and two Shorts per day is achievable.
+- Keep production worker cutover, YouTube publishing, scheduling and analytics outside the MVP until separately authorized.
 
-The worker queue performs supported render/mux tasks when a worker is deployed and configured; it does not imply that production services have been deployed or that YouTube publishing is automated.
+Already implemented in Draft: CPU Parisa TTS and Persian normalization, subtitle generation/burn-in plus selectable MP4 subtitles, final media QC, Persian thumbnail composition, owner-triggered SEO/thumbnail packaging, PostgreSQL task recovery/checkpoints, and rights-gated optional music (off by default). CI success validates the specific synthetic/isolated test paths only; it does not satisfy the real-media staging or owner-review gates.
 
 ## Environment
 
@@ -127,7 +126,7 @@ Telegram clip collections can now be marked ready and submitted once to the exis
 The YouTube Data API v3 client and first Telegram discovery workflow are in youtube_discovery.py and server.py. Telegram supports regional popular-video browsing, keyword search, selecting a result as an inspiration source, saving selected video/channel references in PostgreSQL, and listing saved sources. Send `ویدیو: <link>` or `کانال: <link>` to save a direct reference. Configure YOUTUBE_API_KEY as a Render secret to enable live requests. User-uploaded clip grouping, detailed creator-style analysis, reaction scripting, and final AI editing remain follow-up work; see YOUTUBE_DISCOVERY.md. The client does not download or reuse other creators' footage.
 
 
-The recurring virtual host's mandatory identity, voice, studio, natural-motion and visual quality rules are defined in `agents/virtual_host_continuity.md` and enforced by both the researcher and video producer agent instructions. The saved reference image is named «یوتیوبر مجازی». The Draft TTS adapter uses tiny-ava v2 Parisa speaker ID 0 with the selected `brand_v_override` pronunciation profile; this does not establish human approval of voice naturalness or guarantee visual identity outside the configured face-QC gate.
+The recurring virtual host's mandatory identity, voice, studio, natural-motion and visual quality rules are defined in `agents/virtual_host_continuity.md` and enforced by both the researcher and video producer agent instructions. The saved reference image is named «یوتیوبر مجازی». The Draft TTS adapter uses tiny-ava v2 Parisa speaker ID 0. Sample 3 (`brand_v_override`) is the owner's current human-audition candidate only; it is not final voice approval and must not be treated as a locked production default. This does not guarantee visual identity outside the configured face-QC gate.
 
 
 ## Parisa identity quality control

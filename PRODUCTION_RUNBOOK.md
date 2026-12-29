@@ -150,3 +150,17 @@ Operational caveats: GitHub Actions is a temporary one-task runner, not an alway
 - The approved logo-motion MP4 must be uploaded and registered in the intended private media environment before a branded render can be accepted. Keep its exact 8.04-second identity; do not substitute an approximation.
 - The target remains two long-form videos and two Shorts per day, with both Shorts sourced from approved same-day long-form outputs. This is a product target, not a demonstrated daily throughput guarantee.
 - No production worker activation, paid generation, YouTube publishing, merge, or deployment is authorized by this runbook.
+
+## Draft readiness audit — 2026-12-29
+
+This is a read-only evidence snapshot. It does not authorize resource creation, credential changes, a staging media task, merge, or deployment.
+
+- Pull request #13 is open and Draft, not merged. Reviewed head: `f5b0e24aaca99ace0a097751683bd04bddf760ab`.
+- GitHub Actions for that exact head returned 13 workflow runs; all 13 are completed successfully, with zero failed or in-progress runs. The set includes the full System Test, PR Checks, Persian Thumbnail Validation, Telegram Webhook Sandbox, PostgreSQL Worker Recovery, isolated B2 smoke, Parisa CPU/TTS/video checks, pronunciation/model comparison, and Delivery Presets. The Delivery Presets run is complete; do not describe it as still in progress. This is 13 observed runs, not 14.
+- Render inventory currently exposes only one service: `-oveixshow-ai` (web service ID `srv-dco4d6uk1f9s73aiv1a0`). No separate staging service is present in the connected inventory.
+- Neon inventory currently exposes one project, `my-neon-project` (project ID `frosty-mud-95537732`), with only the `production` branch (`br-billowing-sunset-blac1dfz`). No isolated staging project/branch is present in the connected inventory.
+- A separate private B2 staging bucket and a separate staging Telegram bot/token have not been evidenced in this audit. Their existence must remain **unverified**, not assumed.
+- The approved 8.04-second logo-motion MP4 is documented as a Library asset, but there is no evidence here that its exact bytes/checksum have been transferred to a private staging bucket or registered in staging Neon. Therefore branded staging render remains blocked. Do not register it against the production bot, production bucket, or production database.
+- The safe logo path remains: after staging isolation is independently confirmed and separately authorized, upload the exact owner-approved MP4 through the staging bot; verify MP4, 640×360, measured duration near 8.04 seconds, and a recorded SHA-256; then use staging `/media` → `ثبت لوگوموشن` and verify the owner-scoped media reference. Never substitute a recreated logo.
+
+**Current decision: NO-GO for real-media staging.** CI success proves only the checked synthetic/isolated paths. The next external prerequisites are a distinct staging Render service, Neon project, private B2 bucket, and Telegram bot. Creating or configuring those resources may incur cost or alter external settings, so it requires separate explicit owner authorization. Until then, continue only with Draft code/docs and synthetic CI; do not expose, rotate, or change any secret.

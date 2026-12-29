@@ -25,8 +25,9 @@ import worker
 
 
 class MemoryB2:
-    def __init__(self, source_path):
+    def __init__(self, source_path, source_key):
         self.source_path = Path(source_path)
+        self.source_key = source_key
         self.objects = {}
         self.downloads = []
         self.uploads = []

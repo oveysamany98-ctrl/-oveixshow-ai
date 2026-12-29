@@ -1237,6 +1237,8 @@ def production_report() -> dict:
         "scripts_generated_today": scripts,
         "completed_long_videos": int(completed_media["completed_long_videos"] or 0),
         "completed_shorts": int(completed_media["completed_shorts"] or 0),
+        "long_video_daily_target": DAILY_LIMITS["long_videos"]["maximum"],
+        "shorts_daily_target": DAILY_LIMITS["shorts"]["maximum"],
         "queued_media_tasks": int(media_tasks["queued"] or 0),
         "active_media_tasks": int(media_tasks["active"] or 0),
         "failed_media_tasks": int(media_tasks["failed"] or 0),
@@ -7750,8 +7752,8 @@ async def telegram_webhook_impl(request: Request):
                 f"گزارش روزانه Oveixshow — {report['date']}\n"
                 f"اسکریپت‌های ذخیره‌شده: {report['scripts_generated_today']}\n"
                 f"درخواست‌های Gemini: {report['gemini_requests_today']}/{report['gemini_request_limit']}\n"
-                f"ویدیوهای بلند تکمیل‌شده: {report['completed_long_videos']}\n"
-                f"شورت‌های تکمیل‌شده: {report['completed_shorts']}\n"
+                f"ویدیوهای بلند تکمیل‌شده: {report['completed_long_videos']} / {report.get('long_video_daily_target', 2)}\n"
+                f"شورت‌های تکمیل‌شده: {report['completed_shorts']} / {report.get('shorts_daily_target', 2)}\n"
                 f"کارهای رسانه‌ای: در انتظار {report.get('queued_media_tasks', 0)} | "
                 f"در حال اجرا {report.get('active_media_tasks', 0)} | "
                 f"خطا {report.get('failed_media_tasks', 0)}\n"

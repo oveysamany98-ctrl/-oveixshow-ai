@@ -1922,6 +1922,9 @@ def telegram_main_keyboard():
                 {"text": "🎞 مجموعه کلیپ‌ها", "callback_data": "clip_start"},
             ],
             [
+                {"text": "✂️ ساخت دو شورت", "callback_data": "menu_shorts"},
+            ],
+            [
                 {"text": "🎭 دسته‌بندی محتوا", "callback_data": "yt_categories"},
                 {"text": "🔥 ترندهای یوتیوب", "callback_data": "yt_trends"},
             ],
@@ -5676,6 +5679,7 @@ async def telegram_webhook_impl(request: Request):
             "menu_scripts": ("فهرست اسکریپت‌ها 📚", None),
             "menu_status": ("وضعیت تولید 📊", None),
             "menu_upload": ("ارسال فایل 📤", None),
+            "menu_shorts": ("ساخت دو شورت ✂️", None),
             "menu_help": ("راهنمای ربات 🧩", None),
         }
         if command_name == "clip_start":
@@ -6563,7 +6567,8 @@ async def telegram_webhook_impl(request: Request):
             command_name = {
                 "menu_ideas": "/ideas", "menu_auto": "/auto",
                 "menu_scripts": "/scripts", "menu_status": "/status",
-                "menu_upload": "/upload", "menu_help": "/help",
+                "menu_upload": "/upload", "menu_shorts": "/shortsrender",
+                "menu_help": "/help",
             }[command_name]
             command_text = command_name
         plain_text = (message.get("text") or "").strip()
@@ -7316,6 +7321,45 @@ async def telegram_webhook_impl(request: Request):
             await telegram_send_long(chat_id, "برای ساخت بستهٔ سئوی شورت، این قالب را کامل کن و بفرست:\n"
                 f"/shortseo {script_id} 35 65 | متن دقیق بخش تأییدشده را اینجا قرار بده\n\n"
                 "زمان‌ها بر حسب ثانیه‌اند و بازه باید ۱۵ تا ۶۰ ثانیه باشد. متن بعد از | باید دقیقاً از بخش تأییدشدهٔ ویدیو باشد.")
+            return JSONResponse({"ok": True})
+        if command_name == "/shortsrender":
+            from shorts_planner import ShortsPlanError, parse_manual_shorts_render_command
+            if len(command_text.split()) == 1:
+                await telegram_send_long(
+                    chat_id,
+                    "برای ساخت دقیقاً دو شورت عمودی از ویدیوهای بلند تأییدشدهٔ امروز، زمان‌های واقعی را وارد کن. "
+                    "هر بازه باید ۱۵ تا ۶۰ ثانیه باشد و دو بازه از یک ویدیو نباید هم‌پوشانی داشته باشند.\n\n"
+                    "از یک ویدیو:\n/shortsrender MEDIA_ID START1 END1 START2 END2\n"
+                    "مثال: /shortsrender 101 12 42 75 110\n\n"
+                    "از دو ویدیو:\n/shortsrender MEDIA_ID1 MEDIA_ID2 START1 END1 START2 END2\n"
+                    "مثال: /shortsrender 101 102 12 42 20 55\n\n"
+                    "شناسه‌ها را از /media بردار. زمان‌ها باید با نسخهٔ نهایی ویدیو تطبیق داشته باشند؛ "
+                    "ربات خودش زمان یا صحنه را حدس نمی‌زند. پس از ارسال، دو خروجی در صف Draft ثبت می‌شوند؛ "
+                    "هیچ درخواست Gemini یا انتشار YouTube انجام نمی‌شود."
+                )
+                return JSONResponse({"ok": True})
+            try:
+                source_ids, candidates = parse_manual_shorts_render_command(command_text)
+            except ShortsPlanError as exc:
+                await telegram_send(chat_id, "درخواست شورت معتبر نیست: " + str(exc))
+                return JSONResponse({"ok": True})
+            result = queue_daily_shorts_render(
+                media_ids=source_ids,
+                candidates=candidates,
+                output_name_prefix="oveixshow_short",
+            )
+            if not result.get("success"):
+                await telegram_send_long(
+                    chat_id,
+                    "ساخت دو شورت وارد صف نشد: " + str(result.get("message") or result.get("error") or "خطای نامشخص")
+                )
+                return JSONResponse({"ok": True})
+            await telegram_send(
+                chat_id,
+                f"✅ دو شورت عمودی 9:16 وارد صف Draft شدند.\nشناسهٔ کار: #{result.get('task_id')}\n"
+                "پس از پایان، فایل‌ها از بخش /queue و /media قابل دریافت‌اند. "
+                "این مرحله فقط زمان‌های انتخاب‌شده را رندر می‌کند؛ بازبینی انسانی همچنان لازم است."
+            )
             return JSONResponse({"ok": True})
         if command_name == "/shortseo":
             command_body = command_text.split(maxsplit=1)

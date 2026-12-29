@@ -2299,13 +2299,15 @@ def run_neon_storage_smoke_test():
         logging.error("Neon storage smoke blocked: backend is not explicitly neon.")
         return
 
-    storage, bucket = b2_storage_client()
+    storage = None
+    bucket = ""
     object_key = "staging-smoke/" + uuid.uuid4().hex + "/roundtrip.txt"
     payload = b"oveixshow-neon-staging-smoke-v1:" + uuid.uuid4().hex.encode("ascii")
     expected_hash = hashlib.sha256(payload).hexdigest()
     uploaded = False
     deleted = False
     try:
+        storage, bucket = b2_storage_client()
         storage.put_object(
             Bucket=bucket,
             Key=object_key,
@@ -2330,7 +2332,7 @@ def run_neon_storage_smoke_test():
     except Exception as exc:
         logging.error("Neon staging smoke failed stage=transfer error_type=%s", type(exc).__name__)
     finally:
-        if uploaded:
+        if uploaded and storage is not None:
             try:
                 storage.delete_object(Bucket=bucket, Key=object_key)
                 try:

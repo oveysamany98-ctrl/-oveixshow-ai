@@ -4,7 +4,7 @@
 
 The immediate goal is a dependable, phone-first workflow that the owner can use every day. Do not add optional/experimental features until this checklist is accepted.
 
-Keep all work on `feature/parisa-persian-tts` and PR #13 in Draft. This document does not authorize merge, production deployment, enabling any production worker, publishing to YouTube, paid API usage, or changing production defaults.
+Keep implementation work in Draft PRs. This document does not authorize merge, production deployment, enabling any production worker, publishing to YouTube, or paid API usage.
 
 ## In scope for the first usable version
 
@@ -17,8 +17,8 @@ Keep all work on `feature/parisa-persian-tts` and PR #13 in Draft. This document
    - No paid generation is started without an explicit owner action.
 3. **Parisa narration**
    - Persian script extraction, conservative pronunciation normalization, narration generation, and duration/timeline handling work on CPU.
-   - Sample 3 (`brand_v_override`) remains the owner's preferred *evaluation candidate only*. It is not final voice approval and must not become a production default without explicit approval.
-   - Human listening approval of pronunciation, naturalness, warmth, pacing, and fatigue remains a release gate.
+   - Sample 3 (`brand_v_override`) has been listened to and explicitly approved by the owner as Parisa's voice profile on 2026-12-29.
+   - The approved gated-worker profile uses speed 0.96, pitch shift 0.02, and pitch range 1.12; worker activation and Production rollout remain separate release gates.
 4. **Video assembly and finishing**
    - The owner can provide approved source clips and a dedicated Parisa intro where required.
    - The approved 8.04-second logo motion appears only immediately after a valid Parisa intro in long-form videos; never in Shorts.
@@ -52,7 +52,7 @@ Keep all work on `feature/parisa-persian-tts` and PR #13 in Draft. This document
 - [ ] One complete synthetic end-to-end run covers Telegram intake, queue, worker execution, output registration, and owner delivery without contacting production services.
 - [ ] One owner-supervised real-media staging rehearsal validates the whole supported path using explicitly authorized test resources; no production worker is activated by this checklist.
 - [ ] The owner reviews the actual downloaded long-form MP4 and both Shorts for playback, timing, Persian captions, Parisa/logo rules, and visual quality.
-- [ ] The owner separately approves the Parisa voice; sample 3 remains provisional until then.
+- [x] The owner listened to and approved Parisa sample 3 (`brand_v_override`) on 2026-12-29.
 - [ ] Production readiness, any deployment, and worker activation are reviewed as a separate decision requiring explicit owner authorization.
 
 ## Real-media staging rehearsal preparation

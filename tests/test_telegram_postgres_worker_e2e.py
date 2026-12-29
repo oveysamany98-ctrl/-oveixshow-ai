@@ -147,11 +147,6 @@ class TelegramPostgresWorkerE2ETests(unittest.TestCase):
     def tearDown(self):
         with server.connect_db() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT id FROM media_processing_tasks WHERE user_id=%s AND chat_id=%s AND payload->>'integration_test'=%s",
-                    (self.USER_ID, self.CHAT_ID, self.suffix),
-                )
-                self.task_ids.extend(int(row["id"]) for row in cur.fetchall())
                 if self.task_ids:
                     cur.execute(
                         "DELETE FROM media_task_outputs WHERE task_id=ANY(%s)",
@@ -211,9 +206,10 @@ class TelegramPostgresWorkerE2ETests(unittest.TestCase):
             with conn.cursor() as cur:
                 cur.execute(
                     """SELECT id, task_type, status, payload FROM media_processing_tasks
-                       WHERE user_id=%s AND chat_id=%s AND payload->>'media_ids' IS NOT NULL
+                       WHERE user_id=%s AND chat_id=%s
+                         AND payload->'media_ids'=jsonb_build_array(%s)
                        ORDER BY id DESC LIMIT 5""",
-                    (self.USER_ID, self.CHAT_ID),
+                    (self.USER_ID, self.CHAT_ID, self.source_id),
                 )
                 queued = cur.fetchall()
                 cur.execute(
@@ -261,6 +257,7 @@ class TelegramPostgresWorkerE2ETests(unittest.TestCase):
         self.assertEqual(int(completed_task["result"]["output_media_id"]), int(output["media_object_id"]))
         self.assertEqual(output["content_type"], "video/mp4")
         self.assertGreater(int(output["file_size"]), 0)
+        self.source_ids.append(int(output["media_object_id"]))
         self.assertEqual(jobs, 1)
         self.assertEqual(len(self.storage.downloads), 1)
         self.assertEqual(len(self.storage.uploads), 1)

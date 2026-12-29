@@ -2233,11 +2233,28 @@ def b2_storage_client():
         region = (os.environ.get("S3_REGION") or "").strip()
         if not all((endpoint, access, secret, bucket, region)):
             raise RuntimeError("S3-compatible object storage configuration is incomplete.")
-        if not endpoint.startswith("https://"):
-            raise RuntimeError("S3_ENDPOINT_URL must be an HTTPS S3 endpoint.")
+        from urllib.parse import urlsplit
+        parsed_endpoint = urlsplit(endpoint)
+        if (
+            parsed_endpoint.scheme != "https"
+            or not parsed_endpoint.hostname
+            or parsed_endpoint.username
+            or parsed_endpoint.password
+            or parsed_endpoint.query
+            or parsed_endpoint.fragment
+            or parsed_endpoint.path not in ("", "/")
+        ):
+            raise RuntimeError("S3_ENDPOINT_URL must be a clean HTTPS S3 endpoint URL.")
         import re
-        if not re.fullmatch(r"[a-z0-9-]+", region):
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,61}[a-z0-9]", region):
             raise RuntimeError("S3_REGION must be a valid lowercase region identifier.")
+        if (
+            not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket)
+            or ".." in bucket
+            or any(part.startswith("-") or part.endswith("-") for part in bucket.split("."))
+            or re.fullmatch(r"\\d{1,3}(?:\\.\\d{1,3}){3}", bucket)
+        ):
+            raise RuntimeError("S3_BUCKET_NAME is not a valid bucket name.")
         import boto3
         kwargs = {
             "endpoint_url": endpoint,
@@ -2502,8 +2519,8 @@ document.getElementById('send').onclick=async()=>{
     if(xhr.status>=200&&xhr.status<300)resolve();
     else reject(new Error('فضای ذخیره‌سازی پاسخ خطا داد: HTTP '+xhr.status+' '+(xhr.responseText||xhr.statusText||'').slice(0,240)));
    };
-   xhr.onerror=()=>reject(new Error('مرورگر نتوانست به B2 وصل شود. احتمالاً CORS، اینترنت، DNS یا TLS است؛ این خطا قبل از تأیید پاسخ سرور رخ داد.'));
-   xhr.ontimeout=()=>reject(new Error('زمان ارسال به B2 تمام شد؛ اتصال اینترنت را بررسی کن و لینک تازه بگیر.'));
+   xhr.onerror=()=>reject(new Error('مرورگر نتوانست به فضای ذخیره‌سازی وصل شود. احتمالاً CORS، اینترنت، DNS یا TLS است؛ این خطا قبل از تأیید پاسخ سرور رخ داد.'));
+   xhr.ontimeout=()=>reject(new Error('زمان ارسال به فضای ذخیره‌سازی تمام شد؛ اتصال اینترنت را بررسی کن و لینک تازه بگیر.'));
    xhr.onabort=()=>reject(new Error('آپلود لغو شد.'));
    xhr.send(f);
   });

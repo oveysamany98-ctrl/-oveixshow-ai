@@ -74,6 +74,8 @@ class ProductionReportTests(unittest.TestCase):
         self.assertIn("mto.stage = 'render_shorts'", source)
         self.assertIn("mt.finished_at IS NOT NULL", source)
         self.assertIn("Europe/Istanbul", source)
+        self.assertIn("FROM production_jobs", source)
+        self.assertIn("WHERE (created_at AT TIME ZONE 'Europe/Istanbul')::date = %s", source)
 
 
 if __name__ == "__main__":

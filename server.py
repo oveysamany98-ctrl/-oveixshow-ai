@@ -7686,7 +7686,7 @@ async def telegram_webhook_impl(request: Request):
             lines = [f"{labels.get(row['status'], row['status'])}: {row['total']}" for row in counts]
             await telegram_send(chat_id, "وضعیت صف تولید Oveixshow:\n" + ("\n".join(lines) if lines else "هنوز پرونده‌ای ثبت نشده است."))
             return JSONResponse({"ok": True})
-        if (message.get("text") or "").startswith("/report"):
+        if command_name == "/report" or (message.get("text") or "").startswith("/report"):
             report = production_report()
             if not report.get("date"):
                 await telegram_send(chat_id, "گزارش فعلاً در دسترس نیست؛ اتصال دیتابیس را بررسی کن.")

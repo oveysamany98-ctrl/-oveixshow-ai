@@ -1903,6 +1903,28 @@ async def register_telegram_webhook():
         # Telegram outages must not prevent the MCP service from starting.
         return
 
+def saved_script_keyboard(saved_scripts):
+    """Build the owner-facing, one-tap actions for persisted scripts."""
+    buttons = []
+    for row in saved_scripts:
+        script_id = int(row["id"])
+        buttons.append([
+            {"text": f"📦 بستهٔ سئو #{script_id}", "callback_data": f"script_seo:{script_id}"},
+            {"text": f"🔄 ساخت مجدد #{script_id}", "callback_data": f"script_seo_refresh:{script_id}"},
+        ])
+        buttons.append([
+            {"text": f"🎬 بستهٔ سئوی شورت #{script_id}", "callback_data": f"script_shortseo:{script_id}"},
+            {"text": f"📖 متن #{script_id}", "callback_data": f"script_full:{script_id}"},
+        ])
+        buttons.append([
+            {"text": f"🧩 استوری‌بورد #{script_id}", "callback_data": f"script_storyboard:{script_id}"},
+            {"text": f"🎥 پرامپت‌های تصویری #{script_id}", "callback_data": f"script_visuals:{script_id}"},
+        ])
+    return {"inline_keyboard": buttons + [[
+        {"text": "🏠 منوی اصلی", "callback_data": "menu_home"}
+    ]]}
+
+
 def telegram_main_keyboard():
     return {
         "inline_keyboard": [
@@ -7437,25 +7459,10 @@ async def telegram_webhook_impl(request: Request):
                     f"#{row['id']} — {row['topic']} ({row['word_count']} واژه)"
                     for row in saved_scripts
                 ]
-                buttons = []
-                for row in saved_scripts:
-                    script_id = int(row["id"])
-                    buttons.append([
-                        {"text": f"📦 بستهٔ سئو #{script_id}", "callback_data": f"script_seo:{script_id}"},
-                        {"text": f"🔄 ساخت مجدد #{script_id}", "callback_data": f"script_seo_refresh:{script_id}"},
-                    ])
-                    buttons.append([
-                        {"text": f"🎬 بستهٔ سئوی شورت #{script_id}", "callback_data": f"script_shortseo:{script_id}"},
-                        {"text": f"📖 متن #{script_id}", "callback_data": f"script_full:{script_id}"},
-                    ])
-                    buttons.append([
-                        {"text": f"🧩 استوری‌بورد #{script_id}", "callback_data": f"script_storyboard:{script_id}"},
-                        {"text": f"🎥 پرامپت‌های تصویری #{script_id}", "callback_data": f"script_visuals:{script_id}"},
-                    ])
                 await telegram_send(
                     chat_id,
                     "آخرین اسکریپت‌های ذخیره‌شده:\n" + "\n".join(lines) + "\n\nبرای مشاهدهٔ بستهٔ سئوی قبلی، دکمهٔ «بستهٔ سئو» را بزن؛ اگر بسته‌ای نباشد، همان‌جا ساخته می‌شود. دکمهٔ «ساخت مجدد» یک درخواست Gemini مصرف می‌کند.",
-                    reply_markup={"inline_keyboard": buttons + [[{"text": "🏠 منوی اصلی", "callback_data": "menu_home"}]]},
+                    reply_markup=saved_script_keyboard(saved_scripts),
                 )
             return JSONResponse({"ok": True})
         if command_name.startswith(("script_seo:", "script_seo_refresh:")):

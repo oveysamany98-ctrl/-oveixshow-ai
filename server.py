@@ -2188,11 +2188,15 @@ def b2_storage_client():
         if not endpoint.startswith("https://"):
             raise RuntimeError("AWS_ENDPOINT_URL_S3 must be an HTTPS Neon S3 endpoint.")
         import re
-        if not re.fullmatch(
-            r"https://br-[a-z0-9-]+\.storage\.c-[0-9]+\.[a-z0-9-]+\.aws\.neon\.tech",
+        endpoint_match = re.fullmatch(
+            r"https://br-[a-z0-9-]+\\.storage\\.c-[0-9]+\\.([a-z0-9-]+)\\.aws\\.neon\\.tech",
             endpoint,
-        ):
+        )
+        if not endpoint_match:
             raise RuntimeError("AWS_ENDPOINT_URL_S3 must be a Neon branch storage endpoint.")
+        endpoint_region = endpoint_match.group(1)
+        if region != endpoint_region:
+            raise RuntimeError("AWS_REGION must match the region in AWS_ENDPOINT_URL_S3.")
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", bucket):
             raise RuntimeError("STAGING_MEDIA_BUCKET is not a valid bucket name.")
         import boto3

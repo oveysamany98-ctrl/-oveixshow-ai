@@ -2189,7 +2189,7 @@ def b2_storage_client():
             raise RuntimeError("AWS_ENDPOINT_URL_S3 must be an HTTPS Neon S3 endpoint.")
         import re
         endpoint_match = re.fullmatch(
-            r"https://br-[a-z0-9-]+\\.storage\\.c-[0-9]+\\.([a-z0-9-]+)\\.aws\\.neon\\.tech",
+            r"https://br-[a-z0-9-]+\.storage\.c-[0-9]+\.([a-z0-9-]+)\.aws\.neon\.tech",
             endpoint,
         )
         if not endpoint_match:

@@ -64,7 +64,7 @@ class MediaMuxSmokeTest(unittest.TestCase):
                 "-y", "-loglevel", "error",
                 "-i", str(video), "-i", str(narration), "-i", str(subtitles),
                 "-map", "0:v:0", "-map", "1:a:0", "-map", "2:0",
-                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
                 "-t", f"{duration:.3f}", "-c:s", "mov_text",
                 "-movflags", "+faststart", str(output),
             ])

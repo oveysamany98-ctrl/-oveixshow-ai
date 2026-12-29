@@ -54,7 +54,7 @@ The Draft branch has substantial automated and isolated CI coverage, but the dai
 - Complete one owner-supervised real-media staging rehearsal using authorized test assets and staging-only credentials. Do not use production services or production media.
 - Upload and register the exact approved OVEIX SHOW logo-motion MP4 in the intended private media environment, then verify its identity and placement after a valid Parisa introduction.
 - Have the owner inspect the actual downloaded long-form MP4 and both same-day Shorts for playback, narration sync, Persian caption readability, composition, framing and source-range correctness.
-- Obtain separate human approval of Parisa's pronunciation, naturalness, warmth, pacing and fatigue. Sample 3 (`brand_v_override`) is the owner-approved Parisa voice profile (2026-12-29).
+- Parisa voice-profile approval is complete: the owner listened to and approved sample 3 (`brand_v_override`) on 2026-12-29. Remaining voice acceptance is real-media review of pronunciation, synchronization, naturalness, pacing and fatigue in generated narration.
 - Demonstrate the end-to-end daily operating procedure and realistic throughput before claiming the target of exactly two long-form videos and two Shorts per day is achievable.
 - Keep production worker cutover, YouTube publishing, scheduling and analytics outside the MVP until separately authorized.
 
@@ -126,7 +126,7 @@ Telegram clip collections can now be marked ready and submitted once to the exis
 The YouTube Data API v3 client and first Telegram discovery workflow are in youtube_discovery.py and server.py. Telegram supports regional popular-video browsing, keyword search, selecting a result as an inspiration source, saving selected video/channel references in PostgreSQL, and listing saved sources. Send `ویدیو: <link>` or `کانال: <link>` to save a direct reference. Configure YOUTUBE_API_KEY as a Render secret to enable live requests. User-uploaded clip grouping, detailed creator-style analysis, reaction scripting, and final AI editing remain follow-up work; see YOUTUBE_DISCOVERY.md. The client does not download or reuse other creators' footage.
 
 
-The recurring virtual host's mandatory identity, voice, studio, natural-motion and visual quality rules are defined in `agents/virtual_host_continuity.md` and enforced by both the researcher and video producer agent instructions. The saved reference image is named «یوتیوبر مجازی». The Draft TTS adapter uses tiny-ava v2 Parisa speaker ID 0. Sample 3 (`brand_v_override`) is the owner's current human-audition candidate only; it is not final voice approval and must not be treated as a locked production default. This does not guarantee visual identity outside the configured face-QC gate.
+The recurring virtual host's mandatory identity, voice, studio, natural-motion and visual quality rules are defined in `agents/virtual_host_continuity.md` and enforced by both the researcher and video producer agent instructions. The saved reference image is named «یوتیوبر مجازی». The Draft TTS adapter uses tiny-ava v2 Parisa speaker ID 0. Sample 3 (`brand_v_override`) is the owner's approved Parisa voice profile (2026-12-29); this does not itself authorize production activation, merge, or deployment. This does not guarantee visual identity outside the configured face-QC gate.
 
 
 ## Parisa identity quality control

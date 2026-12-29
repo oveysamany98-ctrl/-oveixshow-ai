@@ -55,6 +55,10 @@ Keep all work on `feature/parisa-persian-tts` and PR #13 in Draft. This document
 - [ ] The owner separately approves the Parisa voice; sample 3 remains provisional until then.
 - [ ] Production readiness, any deployment, and worker activation are reviewed as a separate decision requiring explicit owner authorization.
 
+## Real-media staging rehearsal preparation
+
+The detailed asset inventory, isolation preflight, controlled staging sequence, human review record, and stop conditions are maintained in [STAGING_REHEARSAL_CHECKLIST.md](STAGING_REHEARSAL_CHECKLIST.md). The checklist is preparation only; it does not authorize live execution or production changes.
+
 ## Current known limitations from the project runbook
 
 - Visual generation and source-clip selection still include manual steps.

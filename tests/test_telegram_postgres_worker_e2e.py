@@ -32,7 +32,7 @@ class MemoryB2:
         self.uploads = []
 
     def download_file(self, bucket, object_key, destination):
-        if object_key != "integration/source.mp4":
+        if object_key != self.source_key:
             raise AssertionError("Unexpected B2 source key: " + object_key)
         self.downloads.append((bucket, object_key))
         shutil.copyfile(self.source_path, destination)
@@ -98,13 +98,15 @@ class TelegramPostgresWorkerE2ETests(unittest.TestCase):
                     """INSERT INTO media_objects
                        (user_id, chat_id, object_key, file_name, file_size, content_type)
                        VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
-                    (self.USER_ID, self.CHAT_ID, "integration/source.mp4",
+                    (self.USER_ID, self.CHAT_ID, f"integration/{self.suffix}/source.mp4",
                      "synthetic-source.mp4", self.source_path.stat().st_size, "video/mp4"),
                 )
                 self.source_id = int(cur.fetchone()["id"])
                 self.source_ids.append(self.source_id)
 
-        self.storage = MemoryB2(self.source_path)
+        self.storage = MemoryB2(
+            self.source_path, f"integration/{self.suffix}/source.mp4"
+        )
         self.telegram_calls = []
         self.app = Starlette(routes=[
             Route("/telegram/webhook", server.telegram_webhook, methods=["POST"])

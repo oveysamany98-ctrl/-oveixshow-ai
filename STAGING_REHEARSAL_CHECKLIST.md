@@ -4,7 +4,7 @@
 
 ## 0. Non-negotiable safety boundary
 
-- [ ] Use a dedicated staging deployment, staging database, private staging B2 bucket, and staging Telegram bot/token. Do not point this rehearsal at production services.
+- [ ] Use a dedicated staging deployment, staging database, private staging object-storage bucket (Neon or B2), and staging Telegram bot/token. Do not point this rehearsal at production services.
 - [ ] Confirm staging credentials are distinct from production credentials. Never paste secrets into GitHub, this file, screenshots, or chat.
 - [ ] Confirm no production worker is running or being enabled as part of this rehearsal. Do not change MEDIA_WORKER_ENABLED, DISABLE_MEDIA_WORKER, Render environment variables, schedules, or deployment settings.
 - [ ] Do not invoke a paid model/API, purchase credits, enable a paid fallback, or generate paid media. Use already-authorized/local CPU assets only.
@@ -62,7 +62,7 @@ Record each asset's filename, type, duration/dimensions, source/rights, checksum
 - [ ] Reconfirm PR #17 is open and Draft; record current branch head SHA.
 - [ ] Reconfirm latest checks correspond to that exact head SHA. Do not treat checks on an older commit as validation of later changes.
 - [ ] Verify the staging bot rejects a non-owner identity without exposing media or task details.
-- [ ] Verify staging database and B2 bucket identifiers are not production identifiers.
+- [ ] Verify staging database and object-storage bucket identifiers are not production identifiers.
 - [ ] Verify all required asset files can be opened locally and their metadata/checksums recorded.
 - [ ] Verify there is no existing task with the rehearsal ID; use a new unique ID.
 - [ ] Verify no automatic schedule or worker gate is enabled. For this plan, use only a separately authorized, manually controlled staging process; do not start a production worker.
@@ -163,13 +163,14 @@ Resource identities only; never store connection strings, tokens, or secret valu
 
 ## Storage and Telegram staging handoff (2026-12-29)
 
-### Neon Object Storage fallback — verified, not wired into the app
+### Neon Object Storage — PR #18 Draft implementation
 
-- Neon Object Storage is enabled on the staging branch in `aws-us-east-1`, an eligible region.
+- Neon Object Storage is enabled on the dedicated staging branch in `aws-us-east-1`, an eligible region.
 - Private bucket `oveixshow-staging-media` exists and is currently empty.
-- A branch-scoped credential named `oveixshow-staging-render` exists with only `storage:read` and `storage:write` scopes and a 30-day expiry.
-- This is **not Backblaze B2**. The current application helper `b2_storage_client()` validates the endpoint against `s3.<region>.backblazeb2.com`; it will reject Neon's S3 endpoint. Do not point the current B2 configuration at Neon storage or rename Neon credentials to B2 variables.
-- Keep this bucket as an optional isolated fallback only. No app code or Render environment variables have been changed to use it.
+- Branch-scoped credential `oveixshow-staging-render-media` exists with only `storage:read` and `storage:write` scopes; its secret is stored only in Render Staging and is never recorded here.
+- PR #18 adds an explicit `STORAGE_BACKEND=neon` path to `b2_storage_client()`. It uses only the dedicated `AWS_*` variables and `STAGING_MEDIA_BUCKET`, enforces HTTPS Neon branch endpoints and path-style S3 addressing, and does not fall back to B2 credentials. B2 remains the default when `STORAGE_BACKEND` is unset.
+- Unit tests cover the Neon client configuration, missing-bucket fail-closed behavior, rejection of non-Neon endpoints, and unknown backend values. CI passed 9/9 workflows for PR #18 head `bf215f94df6973319b72b444e1f6cf85fc88bd6b`.
+- This is S3-compatible Neon storage, not Backblaze B2. Never copy Neon values into `B2_*` variables.
 
 ### Backblaze B2 — exact staging configuration needed
 
@@ -198,12 +199,29 @@ Do not deploy or start the staging service until all five B2 settings are presen
 The connected tools can manage Neon, Render and GitHub, but there is no Backblaze account/bucket management action and no Telegram BotFather action available in this session. These two external resources cannot be created or their secrets retrieved safely from here. No production bot, bucket, or credentials were touched.
 
 
-## Storage credential preparation update (2026-12-29)
+## Neon Object Storage staging preflight — 2026-12-29
 
-- Neon Object Storage remains an optional staging fallback, not a Backblaze B2 replacement in application configuration. The existing `b2_storage_client()` validation rejects Neon's endpoint; no code has been changed to bypass that safety check.
-- Verified private bucket: `oveixshow-staging-media`; current object count: 0.
-- Issued branch-scoped credential `oveixshow-staging-render-media`, scopes exactly `storage:read` and `storage:write`, expiring 2027-01-28. Secret values are not recorded here.
-- Saved the Neon S3 connection variables to the Render Staging service only: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_S3_FORCE_PATH_STYLE`, and `STAGING_MEDIA_BUCKET`. Values are secret and intentionally omitted. This does not wire the current B2-specific application code to Neon.
-- Render environment update used `deploy=false`; no deploy was triggered. The service remains suspended and the media worker remains disabled.
-- Do not add Neon values under `B2_*` names. Do not deploy until an explicit owner-approved implementation decision is made.
-- Telegram staging bot remains blocked on owner creation via the official BotFather account; the production bot is untouched.
+**Current status: PREPARED / LIVE S3 TRANSFER NOT RUN / DEPLOY NOT AUTHORIZED.**
+
+- Dedicated Neon staging project: `oveixshow-ai-staging`; branch `staging` (`br-misty-band-bl5jpva2`); database `oveixshow_staging`.
+- Neon storage endpoint is enabled in `us-east-1`; path-style addressing is required.
+- Private staging bucket `oveixshow-staging-media` exists. Latest listing showed zero objects.
+- Branch-scoped credential `oveixshow-staging-render-media` has only `storage:read` and `storage:write` scopes. Expiry: 2027-01-28. Never record its secret.
+- Render Staging contains these key names: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_S3_FORCE_PATH_STYLE`, `STAGING_MEDIA_BUCKET`, plus the staging-only database/API/worker settings. Secret values are intentionally omitted.
+- `STORAGE_BACKEND` is intentionally **not set yet**. The Render service is still attached to branch `fix/final-burned-in-subtitle-qc` (PR #17 base), while the Neon implementation exists on PR #18 branch `infra/isolated-staging-foundation`. Setting the switch or resuming the service before the correct code is deployed would be premature.
+- Render service `oveixshow-ai-staging` remains suspended, auto-deploy is off, and `DISABLE_MEDIA_WORKER=1`. No deploy or resume action was taken.
+- Current Neon bucket listing is empty. The available Neon management connector can inspect buckets/objects and mint presigned URLs, but it does not provide a raw S3 PUT/GET transfer action. Therefore, a real byte-for-byte upload/download test still needs the PR #18 application code running in an explicitly authorized Staging deployment, or a separately authorized S3 client execution path.
+- Do not add Neon values under `B2_*` names. Do not set `STORAGE_BACKEND=neon` on the current Render branch.
+
+### Exact live-test sequence after a separate Staging deploy approval
+
+1. Confirm PR #18 head SHA is the deployed Staging code and Production remains untouched.
+2. Confirm the service still uses only the Neon staging variables; then set `STORAGE_BACKEND=neon` on Staging only.
+3. Keep the service's embedded media worker disabled; do not enable production or shared workers.
+4. Generate a unique key under `staging-smoke/<run-id>/` and upload a small synthetic non-sensitive payload (for example a generated text file) to the private staging bucket.
+5. Verify `head_object` content length and metadata, download with `get_object`, and compare the downloaded bytes' SHA-256 with the original.
+6. Verify a presigned GET URL is private/authenticated as expected; do not publish it or store it in logs.
+7. Delete only that exact unique test object and confirm its absence; leave the bucket and all unrelated objects untouched.
+8. Record redacted evidence (run ID, object key, byte count, hashes, outcomes) and stop. No real user media, Telegram bot, Production worker, or YouTube publishing is involved.
+
+- Telegram staging bot remains blocked on owner creation via BotFather; Production bot is untouched. This does not block a narrowly scoped S3 storage smoke test.

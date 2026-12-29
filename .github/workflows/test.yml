@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - infra/isolated-staging-foundation
 
 jobs:
   test:

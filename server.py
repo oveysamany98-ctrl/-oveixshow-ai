@@ -7861,6 +7861,11 @@ async def telegram_webhook_impl(request: Request):
     return JSONResponse({"ok": True})
 
 
+async def healthz(_request):
+    """Lightweight process liveness endpoint; intentionally exposes no dependencies or secrets."""
+    return JSONResponse({"ok": True})
+
+
 def combined_media_worker_lifespan(mcp_lifespan):
     @asynccontextmanager
     async def lifespan(app):
@@ -7893,6 +7898,7 @@ if __name__ == "__main__":
     starlette_app = mcp.streamable_http_app()
     mcp_lifespan = starlette_app.router.lifespan_context
     starlette_app.router.routes.extend([
+        Route("/healthz", healthz, methods=["GET"]),
         Route("/telegram/webhook", telegram_webhook, methods=["POST"]),
         Route("/media/upload/{token}", media_upload_page, methods=["GET"]),
         Route("/media/presign", media_presign, methods=["POST"]),

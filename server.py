@@ -2219,7 +2219,7 @@ def b2_storage_client():
     if not endpoint.startswith("https://"):
         raise RuntimeError("B2_ENDPOINT_URL must be an HTTPS S3 endpoint.")
     import re
-    match = re.search(r"s3\\.([a-z0-9-]+)\\.backblazeb2\\.com$", endpoint.removeprefix("https://"))
+    match = re.search(r"s3\.([a-z0-9-]+)\.backblazeb2\.com$", endpoint.removeprefix("https://"))
     if not match:
         raise RuntimeError("B2_ENDPOINT_URL must match https://s3.<region>.backblazeb2.com.")
     import boto3

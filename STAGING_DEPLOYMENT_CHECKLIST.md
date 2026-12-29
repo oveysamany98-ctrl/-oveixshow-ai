@@ -91,3 +91,13 @@ The latest code head 8dbebe2c999c3f92f5d5b31981a722531eb6b28c has 13/13 GitHub A
 - Compared with the previously validated code head `8dbebe2c999c3f92f5d5b31981a722531eb6b28c`, this head adds one documentation-only commit modifying this checklist (2 additions, 2 deletions); no application code or workflow changed. The 13/13 result above is nevertheless directly observed on the exact current PR head.
 - Live staging remains NO-GO: Render inventory still contains only the existing Production service on `main`; Neon inventory contains only the Production project and `production` branch. Separate staging B2 bucket and Telegram bot/credentials remain unverified. Do not deploy Draft to the existing service or reuse Production credentials.
 - No secrets were read or copied; no resource, paid service, webhook, worker, production setting, merge, or deployment was changed.
+
+
+## Infrastructure recheck — 2026-12-29 (after owner Render screenshot)
+
+- Rechecked PR #13: open, Draft, unmerged. Current head at this check: `03b552e9b2c567ce4a465642dd66950c4f8f8273`.
+- Render still exposes exactly one service in the workspace: `srv-dco4d6uk1f9s73aiv1a0` (`-oveixshow-ai`). Its repository is this project, branch is `main`, auto-deploy is enabled on commit, plan is Free, and Preview Environments are off. The owner screenshot independently shows the Production service's Environment page with secret values masked.
+- Neon still exposes exactly one project, `frosty-mud-95537732` (`my-neon-project`), with exactly one branch, `production` (`br-billowing-sunset-blac1dfz`). No separate staging project or branch is evidenced.
+- Therefore no isolated staging deployment can safely be started. The existing Render service must not be repointed to the Draft branch, and none of its Production environment values may be copied. Separate staging B2 bucket/key, Telegram bot/token, Neon project/connection string, and staging-only MCP/Gemini credentials remain prerequisites.
+- The current PR head's two commits after the last fully tested code head `2abba5f261a49943e9693e730369be203da67b9c` are documentation-only (`STAGING_DEPLOYMENT_CHECKLIST.md` and `PRODUCTION_RUNBOOK.md`). No fresh workflow run was returned for the current documentation-only head; the 13/13 successful CI evidence remains scoped to the tested code head `2abba5f...`.
+- No environment variable values were viewed or changed; no service, database, bucket, bot, worker, webhook, paid resource, deployment, or merge was created or modified.

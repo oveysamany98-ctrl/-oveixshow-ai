@@ -2252,7 +2252,7 @@ def b2_storage_client():
             not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket)
             or ".." in bucket
             or any(part.startswith("-") or part.endswith("-") for part in bucket.split("."))
-            or re.fullmatch(r"\\d{1,3}(?:\\.\\d{1,3}){3}", bucket)
+            or re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", bucket)
         ):
             raise RuntimeError("S3_BUCKET_NAME is not a valid bucket name.")
         import boto3

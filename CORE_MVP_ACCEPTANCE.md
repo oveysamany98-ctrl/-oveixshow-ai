@@ -22,7 +22,7 @@ Keep all work on `feature/parisa-persian-tts` and PR #13 in Draft. This document
 4. **Video assembly and finishing**
    - The owner can provide approved source clips and a dedicated Parisa intro where required.
    - The approved 8.04-second logo motion appears only immediately after a valid Parisa intro in long-form videos; never in Shorts.
-   - The supported EDL/render/mux path produces playable MP4 with synchronized narration, Persian burned-in captions and selectable subtitle track, and final media QC.
+   - The supported EDL/render/mux path produces playable MP4 with synchronized narration, Persian captions burned into the video frames only (no embedded/selectable subtitle track), and final media QC.
    - If a required narration, intro, logo asset, subtitle, or source is missing, fail clearly rather than claiming a finished video.
 5. **Shorts**
    - The owner can select and review two non-overlapping 15–60 second highlights from approved same-day long-form source videos.

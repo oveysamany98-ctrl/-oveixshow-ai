@@ -8,7 +8,7 @@
 - [ ] Confirm staging credentials are distinct from production credentials. Never paste secrets into GitHub, this file, screenshots, or chat.
 - [ ] Confirm no production worker is running or being enabled as part of this rehearsal. Do not change MEDIA_WORKER_ENABLED, DISABLE_MEDIA_WORKER, Render environment variables, schedules, or deployment settings.
 - [ ] Do not invoke a paid model/API, purchase credits, enable a paid fallback, or generate paid media. Use already-authorized/local CPU assets only.
-- [ ] Keep B2 bucket private. Use a clearly named, isolated test prefix/bucket; never delete or overwrite existing objects.
+- [ ] Keep the staging object-storage bucket private. Use a clearly named, isolated test prefix/bucket; never delete or overwrite existing objects.
 - [ ] Use only owner-provided, licensed, or otherwise authorized test footage/audio. No third-party footage without permission.
 - [ ] Do not publish, schedule, or upload anything to YouTube.
 - [ ] If isolation cannot be demonstrated, STOP. Do not substitute production resources.
@@ -17,10 +17,10 @@
 
 | Item | Staging value / evidence |
 |---|---|
-| Staging app/deployment | Pending owner/operator confirmation |
-| Staging database identifier | Pending; must be distinct from production |
-| Private staging B2 bucket | Pending; must be distinct from production |
-| Staging Telegram bot identity | Pending; must be distinct from production |
+| Staging app/deployment | Render `oveixshow-ai-staging` (deployment remains separately gated) |
+| Staging database identifier | Neon `oveixshow_staging` on branch `staging` |
+| Private staging object-storage bucket | Neon `oveixshow-staging-media` (private; live transfer not yet proven) |
+| Staging Telegram bot identity | Pending owner creation via BotFather; Production bot must not be reused |
 | Test owner/chat identity | Pending; verify owner-only access |
 | Rehearsal operator and date | Pending |
 
@@ -55,7 +55,7 @@ Record each asset's filename, type, duration/dimensions, source/rights, checksum
 - [ ] CPU TTS model/G2P assets match pinned checksums and are already cached/provisioned; no paid download or fallback.
 - [ ] Sufficient temporary disk space exists for source files, intermediates, and outputs. Record free space before and after the run.
 - [ ] Staging DB schema is at the expected revision; all test rows are owner-scoped and use a unique rehearsal identifier.
-- [ ] Staging B2 access is limited to the test bucket and staging credentials; confirm no production bucket is configured.
+- [ ] Staging object-storage access is limited to the test bucket and staging credentials; confirm no production bucket is configured.
 
 ## 2. Preflight — evidence required before starting
 
@@ -75,7 +75,7 @@ Operator: __________  Date/time: __________  Rehearsal ID: __________
 
 Only proceed after the owner/operator explicitly confirms the staging isolation and authorizes this staging test.
 
-1. **Intake:** upload one small authorized source clip and required test assets through the staging Telegram bot. Confirm upload completion, declared/downloaded byte count, private B2 object, and owner-scoped Neon media record.
+1. **Intake:** upload one small authorized source clip and required test assets through the staging Telegram bot. Confirm upload completion, declared/downloaded byte count, private staging object, and owner-scoped Neon media record.
 2. **Registration:** register the approved logo motion in staging and verify the saved media reference points to the exact uploaded object. Confirm no production pointer changed.
 3. **Queue:** create one uniquely identified staging task from approved test inputs. Confirm /queue shows the expected owner, task type, and status; confirm a second user cannot inspect it.
 4. **Long-form assembly:** produce one short 16:9 staging MP4. Verify Parisa intro → exact 8.04-second logo motion → main content ordering. If there is no valid intro, the logo must be absent and the branded test must be marked blocked rather than forced through.
@@ -147,7 +147,7 @@ Resource identities only; never store connection strings, tokens, or secret valu
 - Neon default branch/database: `staging` / `oveixshow_staging` (`br-misty-band-bl5jpva2`).
 - Neon database verified: public schema currently has 0 tables; staging is not a clone of production data.
 - Render web service: `oveixshow-ai-staging` (`srv-dcpi21avcj2c73bm4oqg`), Virginia, Free plan, URL `https://oveixshow-ai-staging.onrender.com`.
-- Render auto-deploy is disabled. Service is suspended; no successful deploy has been performed.
+- Historical initial-provisioning snapshot: Render auto-deploy was disabled and the service was suspended; no successful deploy had been performed at that snapshot. See the later Neon Object Storage staging preflight section for the more recent observed service state.
 - Staging Render environment was reset to a staging-only database connection, a unique staging MCP key, and `DISABLE_MEDIA_WORKER=1`. Previous S3 credential variables were removed. Values are intentionally not recorded.
 - GitHub infrastructure branch: `infra/isolated-staging-foundation`.
 - PR #17 current head has 9/9 CI checks passing, remains Draft and unmerged.
@@ -172,11 +172,11 @@ Resource identities only; never store connection strings, tokens, or secret valu
 - Unit tests cover the Neon client configuration, missing-bucket fail-closed behavior, rejection of non-Neon endpoints, and unknown backend values. CI passed 9/9 workflows for PR #18 head `bf215f94df6973319b72b444e1f6cf85fc88bd6b`.
 - This is S3-compatible Neon storage, not Backblaze B2. Never copy Neon values into `B2_*` variables.
 
-### Backblaze B2 — exact staging configuration needed
+### Backblaze B2 — optional alternative, not the selected Neon path
 
 Create a new private bucket with a distinct staging-only name (suggested: `oveixshow-staging-media`) in the chosen B2 region. Create an application key restricted to that bucket, with only the object read/write/list capabilities required by the app. Do not grant account-wide access and do not reuse the production key.
 
-When the B2 resource exists, the staging Render service needs these variables set from the B2 console values:
+If the owner later chooses B2 instead of the selected Neon backend, the staging Render service would need these variables set from the B2 console values:
 
 - `B2_ENDPOINT_URL`: `https://s3.<region>.backblazeb2.com` (exact region endpoint shown by B2).
 - `B2_KEY_ID`: staging application key ID.

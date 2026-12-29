@@ -2170,6 +2170,44 @@ def media_rows_have_same_owner(rows):
 
 
 def b2_storage_client():
+    """Return the configured S3-compatible media client.
+
+    S3_* settings take precedence for isolated staging providers such as Neon
+    Object Storage. Legacy B2_* settings remain supported for production.
+    """
+    s3_names = (
+        "S3_ENDPOINT_URL",
+        "S3_ACCESS_KEY_ID",
+        "S3_SECRET_ACCESS_KEY",
+        "S3_BUCKET_NAME",
+        "S3_REGION",
+    )
+    use_generic_s3 = any((os.environ.get(name) or "").strip() for name in s3_names)
+    if use_generic_s3:
+        endpoint = (os.environ.get("S3_ENDPOINT_URL") or "").strip().rstrip("/")
+        access = (os.environ.get("S3_ACCESS_KEY_ID") or "").strip()
+        secret = (os.environ.get("S3_SECRET_ACCESS_KEY") or "").strip()
+        bucket = (os.environ.get("S3_BUCKET_NAME") or "").strip()
+        region = (os.environ.get("S3_REGION") or "").strip()
+        if not all((endpoint, access, secret, bucket, region)):
+            raise RuntimeError("S3-compatible object storage configuration is incomplete.")
+        if not endpoint.startswith("https://"):
+            raise RuntimeError("S3_ENDPOINT_URL must be an HTTPS S3 endpoint.")
+        import re
+        if not re.fullmatch(r"[a-z0-9-]+", region):
+            raise RuntimeError("S3_REGION must be a valid lowercase region identifier.")
+        import boto3
+        kwargs = {
+            "endpoint_url": endpoint,
+            "aws_access_key_id": access,
+            "aws_secret_access_key": secret,
+            "region_name": region,
+        }
+        if (os.environ.get("S3_FORCE_PATH_STYLE") or "").strip().lower() in {"1", "true", "yes"}:
+            from botocore.config import Config
+            kwargs["config"] = Config(s3={"addressing_style": "path"})
+        return boto3.client("s3", **kwargs), bucket
+
     endpoint = (os.environ.get("B2_ENDPOINT_URL") or "").strip().rstrip("/")
     access = (os.environ.get("B2_KEY_ID") or "").strip()
     secret = (os.environ.get("B2_APPLICATION_KEY") or "").strip()

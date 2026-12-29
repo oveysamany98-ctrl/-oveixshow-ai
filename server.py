@@ -92,7 +92,11 @@ class MCPAPIKeyMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if scope.get("path") == "/telegram/webhook" or scope.get("path", "").startswith("/media/"):
+        if (
+            scope.get("path") == "/healthz"
+            or scope.get("path") == "/telegram/webhook"
+            or scope.get("path", "").startswith("/media/")
+        ):
             await self.app(scope, receive, send)
             return
 

@@ -43,9 +43,9 @@ Set PARISA_TTS_MODEL_DIR to a directory containing the three binary assets, then
 
 Optional environment:
 - PARISA_TTS_THREADS (1–8, default 2)
-- PARISA_TTS_SPEED (0.7–1.4, approved Draft default 0.96)
-- PARISA_TTS_PITCH_SHIFT (-0.232–0.232, approved Draft default 0.02; upstream UI maps semitones by 0.058)
-- PARISA_TTS_PITCH_RANGE (0.7–1.4, approved Draft default 1.12)
+- PARISA_TTS_SPEED (0.7–1.4, safe default 1.0)
+- PARISA_TTS_PITCH_SHIFT (-0.232–0.232, safe default 0.0; upstream UI maps semitones by 0.058)
+- PARISA_TTS_PITCH_RANGE (0.7–1.4, safe default 1.05)
 - PARISA_TTS_MODEL, PARISA_TTS_MANIFEST, PARISA_TTS_G2P_ENCODER, PARISA_TTS_G2P_DECODER for explicit asset paths.
 
 ## Validation and release gates
@@ -59,7 +59,7 @@ Optional environment:
 
 ## Owner-selected evaluation candidate — 2026-12-29
 
-The owner selected sample 3, using `brand_v_override`, as the current **human-audition candidate**. This is an evaluation preference only: it is not final voice approval and must not be treated as a locked production default. Keep any profile selection explicit and reversible in Draft; do not change production defaults or claim that the voice has passed human naturalness review.
+The owner selected sample 3, using `brand_v_override`, as the current **human-audition candidate**. This is an evaluation preference only: it is not final voice approval and must not be treated as a locked production default. The general adapter and one-task worker defaults therefore remain `baseline` with neutral speed/pitch values; candidate settings are used only by explicit audition workflows until the owner separately approves a final voice profile.
 
 The tested candidate parameters were:
 

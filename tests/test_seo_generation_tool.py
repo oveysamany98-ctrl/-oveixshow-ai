@@ -41,9 +41,15 @@ class TelegramSeoWorkflowTests(unittest.TestCase):
   start=self.source.index('if command_name == "/scripts":')
   end=self.source.index('if command_name.startswith("script_storyboard:")',start)
   block=self.source[start:end]
-  self.assertIn('callback_data": f"script_seo:{script_id}"',block)
-  self.assertIn('callback_data": f"script_seo_refresh:{script_id}"',block)
-  self.assertIn('callback_data": f"script_shortseo:{script_id}"',block)
+  helper_start=self.source.index("def saved_script_keyboard(")
+  helper_end=self.source.index("def telegram_main_keyboard(",helper_start)
+  helper=self.source[helper_start:helper_end]
+  self.assertIn('callback_data": f"script_seo:{script_id}"',helper)
+  self.assertIn('callback_data": f"script_seo_refresh:{script_id}"',helper)
+  self.assertIn('callback_data": f"script_shortseo:{script_id}"',helper)
+  self.assertIn('callback_data": f"script_storyboard:{script_id}"',helper)
+  self.assertIn('callback_data": f"script_visuals:{script_id}"',helper)
+  self.assertIn("reply_markup=saved_script_keyboard(saved_scripts)",block)
   self.assertIn("await generate_seo_package(script_id)",block)
   self.assertIn("یک درخواست Gemini مصرف می‌کند",block)
  def test_shortseo_telegram_command_requires_exact_excerpt_and_timecodes(self):

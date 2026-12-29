@@ -183,3 +183,13 @@ This is a read-only evidence snapshot. It does not authorize resource creation, 
 - Added unit tests for the response and middleware exemption. Updated PR Checks to run on Draft-branch pushes affecting server/tests/workflow and to curl `/healthz` during the server startup smoke test.
 - Validation caveat: the 13/13 successful workflow set still applies to code head `880e4941ffeec5a94d900e8d614d7fe4721a0278`. Workflow run `52422826231` was observed in progress for an earlier intermediate commit and predates the final middleware exemption/test updates. The final Draft head must receive a fresh successful PR-check run before this liveness addition is considered CI-validated. Do not configure Render health checks or deploy based solely on the older 13/13 evidence.
 - The existing Production Render service was not changed; no merge, deployment, secret change, resource creation, or worker activation occurred.
+
+
+## Exact-head CI and staging status — 2026-12-29
+
+- Rechecked PR #13 current head `2abba5f261a49943e9693e730369be203da67b9c`. It remains open, Draft, and unmerged.
+- All 13 GitHub Actions pull_request runs for this exact head completed successfully; each of the 13 latest-attempt jobs was separately inspected and completed successfully. PR Checks job `162167268758` passed compile/import, FFmpeg narration/subtitle mux smoke, public `/healthz`, and MCP API-key protection.
+- The commit after code head `8dbebe2c999c3f92f5d5b31981a722531eb6b28c` is documentation-only and changes only `STAGING_DEPLOYMENT_CHECKLIST.md`; no application code or workflow changed. Unlike older snapshots in this runbook, this exact-head run is current evidence for PR head `2abba5f261a49943e9693e730369be203da67b9c`.
+- Infrastructure remains isolated from Draft: Render exposes only the existing Production web service on `main`; Neon exposes only the Production project and its `production` branch. A separate staging B2 bucket and Telegram bot/token have not been evidenced. Therefore no safe live staging deployment or real-media rehearsal can be completed yet.
+- Keep `DISABLE_MEDIA_WORKER=1` for web service and do not enable `MEDIA_WORKER_ENABLED` against Production. Do not repoint the current Render service, copy Production credentials, or register a staging webhook until all separate staging identities are verified.
+- No secrets were read/copied, no paid resources were created, and no Production configuration, webhook, worker, merge, or deployment was changed.

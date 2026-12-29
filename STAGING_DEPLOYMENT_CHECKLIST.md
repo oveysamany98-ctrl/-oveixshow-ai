@@ -30,7 +30,7 @@ Do not copy any environment variable value from the Production Render service. T
 - Plan: use Free only if its resource limits are sufficient; do not upgrade without explicit approval.
 - Auto-deploy: off for the first controlled validation, then enable only after a successful manual deploy and owner review.
 - Public URL: do not share or configure Telegram webhook until the app has passed the basic boot and health checks.
-- Health check: the current app has no dedicated /healthz route configured in Render. Do not claim a Render health check exists. Add and test a non-sensitive health/readiness endpoint before relying on Render health-check routing.
+- Health check: the Draft app now exposes /healthz as a minimal liveness endpoint (HTTP 200, {"ok": true}); it intentionally does not claim that Neon, B2, Telegram, or Gemini are ready. Configure Render's health-check path to /healthz only after the new endpoint's CI test passes.
 
 ## 3. Environment configuration
 
@@ -54,7 +54,7 @@ Use only values issued for the staging identities above:
 - [ ] Confirm the service branch is exactly feature/parisa-persian-tts.
 - [ ] Confirm auto-deploy is disabled for the first deployment.
 - [ ] Confirm the service does not have a production database, bucket, or Telegram token linked through an environment group.
-- [ ] Confirm a safe /healthz route exists and is tested before setting Render's health-check path.
+- [x] Add a safe /healthz liveness route and a unit test; the PR-check workflow also verifies the live HTTP response. Await the current Draft CI run before setting Render's health-check path.
 - [ ] Keep media worker execution disabled.
 
 ## 5. Controlled validation order
@@ -80,4 +80,4 @@ Use only values issued for the staging identities above:
 
 ## Current evidence
 
-As of 2026-12-29, PR #13 head 880e4941ffeec5a94d900e8d614d7fe4721a0278 has 13/13 successful GitHub Actions runs, with every run's job successful. Render inventory shows only the main-bound Production Web Service and Preview Environments are off. Neon inventory shows only the Production project/branch. A separate staging B2 bucket and Telegram bot are unverified. Therefore the code-validation gate is green, but the isolated infrastructure gate remains blocked.
+The 13/13 CI evidence applies to the earlier code head 880e4941ffeec5a94d900e8d614d7fe4721a0278. The current Draft adds the /healthz liveness route and a new CI assertion; the new head's checks must pass before this addition is treated as validated. Render inventory shows only the main-bound Production Web Service and Preview Environments are off. Neon inventory shows only the Production project/branch. A separate staging B2 bucket and Telegram bot are unverified. Therefore the code-validation gate is green, but the isolated infrastructure gate remains blocked.

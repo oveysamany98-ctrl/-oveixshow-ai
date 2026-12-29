@@ -1941,6 +1941,9 @@ def telegram_main_keyboard():
                 {"text": "📤 ارسال فایل", "callback_data": "menu_upload"},
             ],
             [
+                {"text": "📅 گزارش روزانه", "callback_data": "menu_report"},
+            ],
+            [
                 {"text": "🎞 مجموعه کلیپ‌ها", "callback_data": "clip_start"},
             ],
             [
@@ -5700,6 +5703,7 @@ async def telegram_webhook_impl(request: Request):
             "menu_auto": ("تولید خودکار 🤖", None),
             "menu_scripts": ("فهرست اسکریپت‌ها 📚", None),
             "menu_status": ("وضعیت تولید 📊", None),
+            "menu_report": ("گزارش روزانه 📅", None),
             "menu_upload": ("ارسال فایل 📤", None),
             "menu_shorts": ("ساخت دو شورت ✂️", None),
             "menu_help": ("راهنمای ربات 🧩", None),
@@ -6588,7 +6592,7 @@ async def telegram_webhook_impl(request: Request):
                 return JSONResponse({"ok": True})
             command_name = {
                 "menu_ideas": "/ideas", "menu_auto": "/auto",
-                "menu_scripts": "/scripts", "menu_status": "/status",
+                "menu_scripts": "/scripts", "menu_status": "/status", "menu_report": "/report",
                 "menu_upload": "/upload", "menu_shorts": "/shortsrender",
                 "menu_help": "/help",
             }[command_name]

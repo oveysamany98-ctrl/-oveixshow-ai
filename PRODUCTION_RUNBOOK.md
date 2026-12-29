@@ -4,7 +4,7 @@ This runbook describes the supported development-branch workflow. Deterministic 
 
 ## Current implementation boundary
 
-- The Persian Telegram inline menu is the preferred user interface. Topic text is requested only after the owner taps a topic-creation or search action; legacy slash commands remain available for maintenance and compatibility.
+- The Persian Telegram inline menu is the preferred user interface. Use **📅 گزارش روزانه** for the current day's counts and **📊 وضعیت تولید** for job-status totals. In **📚 اسکریپت‌ها**, each saved script has one-tap actions for its full text, storyboard, scene-generation prompts, and SEO packages. Topic text is requested only after the owner taps a topic-creation or search action; legacy slash commands remain available for maintenance and compatibility.
 - Script/storyboard generation uses Gemini and consumes quota only when the owner explicitly starts a generation action. Reading saved output does not call Gemini.
 - The branch adds official read-only YouTube discovery and creator-source saving; live requests require `YOUTUBE_API_KEY` on Render.
 - The branch adds button-first clip collections, private B2 uploads, clip ordering/removal, FFmpeg smart analysis, saved EDL drafts, and guarded render submission from Telegram.

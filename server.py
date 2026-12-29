@@ -2291,76 +2291,6 @@ def b2_storage_client():
 
 
 
-def run_neon_storage_smoke_test():
-    """One-shot, staging-only byte round-trip; never logs credentials or payload."""
-    if (os.environ.get("NEON_STORAGE_SMOKE_ON_START") or "").strip() != "1":
-        return
-    if (os.environ.get("STORAGE_BACKEND") or "").strip().lower() != "neon":
-        logging.error("Neon storage smoke blocked: backend is not explicitly neon.")
-        return
-
-    storage = None
-    bucket = ""
-    object_key = "staging-smoke/" + uuid.uuid4().hex + "/roundtrip.txt"
-    payload = b"oveixshow-neon-staging-smoke-v1:" + uuid.uuid4().hex.encode("ascii")
-    expected_hash = hashlib.sha256(payload).hexdigest()
-    uploaded = False
-    deleted = False
-    try:
-        storage, bucket = b2_storage_client()
-        storage.put_object(
-            Bucket=bucket,
-            Key=object_key,
-            Body=payload,
-            ContentType="text/plain",
-        )
-        uploaded = True
-        head = storage.head_object(Bucket=bucket, Key=object_key)
-        if int(head.get("ContentLength") or -1) != len(payload):
-            raise RuntimeError("Neon smoke HEAD content length mismatch.")
-        response = storage.get_object(Bucket=bucket, Key=object_key)
-        downloaded = response["Body"].read()
-        response["Body"].close()
-        actual_hash = hashlib.sha256(downloaded).hexdigest()
-        if downloaded != payload or not hmac.compare_digest(actual_hash, expected_hash):
-            raise RuntimeError("Neon smoke GET byte/hash mismatch.")
-        print(
-            "NEON_STAGING_SMOKE_RESULT=PASS "
-            f"operations=PUT,HEAD,GET bytes={len(payload)} sha256={expected_hash}",
-            flush=True,
-        )
-    except Exception as exc:
-        print(
-            f"NEON_STAGING_SMOKE_RESULT=FAIL error_type={type(exc).__name__}",
-            flush=True,
-        )
-    finally:
-        if uploaded and storage is not None:
-            try:
-                storage.delete_object(Bucket=bucket, Key=object_key)
-                try:
-                    storage.head_object(Bucket=bucket, Key=object_key)
-                    raise RuntimeError("Neon smoke object still exists after DELETE.")
-                except Exception as exc:
-                    from botocore.exceptions import ClientError
-                    if isinstance(exc, RuntimeError):
-                        raise
-                    if not isinstance(exc, ClientError):
-                        raise
-                    code = str(exc.response.get("Error", {}).get("Code", ""))
-                    status = int(exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0) or 0)
-                    if code not in {"404", "NoSuchKey", "NotFound"} and status != 404:
-                        raise
-                deleted = True
-                print("NEON_STAGING_SMOKE_DELETE=VERIFIED", flush=True)
-            except Exception as exc:
-                logging.error("Neon staging smoke cleanup failed error_type=%s", type(exc).__name__)
-        if not uploaded:
-            logging.error("Neon staging smoke stopped before object creation; no object cleanup needed.")
-        if uploaded and not deleted:
-            logging.error("Neon staging smoke cleanup requires operator attention.")
-
-
 def reconcile_b2_orphan_objects_sync(
     dry_run=True,
     min_age_hours=168,
@@ -8062,8 +7992,6 @@ def combined_media_worker_lifespan(mcp_lifespan):
             not in {"1", "true", "yes"}
         )
         async with mcp_lifespan(app):
-            if (os.environ.get("NEON_STORAGE_SMOKE_ON_START") or "").strip() == "1":
-                await asyncio.to_thread(run_neon_storage_smoke_test)
             if run_embedded_worker:
                 await start_media_worker()
             else:

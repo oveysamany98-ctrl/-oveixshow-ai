@@ -7918,6 +7918,106 @@ async def telegram_webhook_impl(request: Request):
     return JSONResponse({"ok": True})
 
 
+_NEON_STORAGE_SMOKE_USED = False
+
+
+async def neon_storage_smoke(request):
+    """One-time, token-gated live S3 smoke test for the isolated Neon staging bucket."""
+    global _NEON_STORAGE_SMOKE_USED
+    expected = (os.environ.get("NEON_STORAGE_SMOKE_TOKEN") or "").strip()
+    supplied = (request.query_params.get("token") or "").strip()
+    if not expected or not supplied or not hmac.compare_digest(supplied, expected):
+        return JSONResponse(
+            {"ok": False, "error": "not_found"},
+            status_code=404,
+            headers={"Cache-Control": "no-store"},
+        )
+    if _NEON_STORAGE_SMOKE_USED:
+        return JSONResponse(
+            {"ok": False, "error": "already_used"},
+            status_code=409,
+            headers={"Cache-Control": "no-store"},
+        )
+    _NEON_STORAGE_SMOKE_USED = True
+
+    expected_endpoint = (
+        "https://br-misty-band-bl5jpva2.storage.c-17.us-east-1.aws.neon.tech"
+    )
+    expected_bucket = "oveixshow-staging-media"
+    if (
+        (os.environ.get("STORAGE_BACKEND") or "").strip().lower() != "neon"
+        or (os.environ.get("AWS_ENDPOINT_URL_S3") or "").strip().rstrip("/")
+        != expected_endpoint
+        or (os.environ.get("STAGING_MEDIA_BUCKET") or "").strip()
+        != expected_bucket
+    ):
+        return JSONResponse(
+            {"ok": False, "error": "staging_target_guard_failed"},
+            status_code=409,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    client, bucket = b2_storage_client()
+    object_key = "staging-smoke/pr18-" + uuid.uuid4().hex + ".txt"
+    payload = b"OVEIXSHOW NEON STAGING S3 SMOKE TEST\\n"
+    uploaded = False
+    try:
+        client.put_object(
+            Bucket=bucket,
+            Key=object_key,
+            Body=payload,
+            ContentType="text/plain",
+        )
+        uploaded = True
+        head = client.head_object(Bucket=bucket, Key=object_key)
+        if int(head.get("ContentLength", -1)) != len(payload):
+            raise RuntimeError("uploaded_size_mismatch")
+        result = client.get_object(Bucket=bucket, Key=object_key)
+        try:
+            downloaded = result["Body"].read()
+        finally:
+            result["Body"].close()
+        if downloaded != payload:
+            raise RuntimeError("download_bytes_mismatch")
+        digest = hashlib.sha256(downloaded).hexdigest()
+        client.delete_object(Bucket=bucket, Key=object_key)
+        uploaded = False
+        remaining = client.list_objects_v2(
+            Bucket=bucket, Prefix=object_key, MaxKeys=1
+        )
+        if int(remaining.get("KeyCount", len(remaining.get("Contents", [])))) != 0:
+            raise RuntimeError("delete_verification_failed")
+        return JSONResponse(
+            {
+                "ok": True,
+                "backend": "neon",
+                "bucket": expected_bucket,
+                "object_key": object_key,
+                "bytes": len(payload),
+                "sha256": digest,
+                "put": True,
+                "head": True,
+                "get": True,
+                "byte_match": True,
+                "delete": True,
+                "delete_verified": True,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+    except Exception as exc:
+        if uploaded:
+            try:
+                client.delete_object(Bucket=bucket, Key=object_key)
+            except Exception:
+                logging.error("Neon staging smoke cleanup failed.")
+        logging.error("Neon staging smoke failed: %s", type(exc).__name__)
+        return JSONResponse(
+            {"ok": False, "error": type(exc).__name__},
+            status_code=502,
+            headers={"Cache-Control": "no-store"},
+        )
+
+
 async def healthz(_request):
     """Lightweight process liveness endpoint; intentionally exposes no dependencies or secrets."""
     return JSONResponse({"ok": True})
@@ -7960,6 +8060,7 @@ if __name__ == "__main__":
         Route("/media/upload/{token}", media_upload_page, methods=["GET"]),
         Route("/media/presign", media_presign, methods=["POST"]),
         Route("/media/complete", media_complete, methods=["POST"]),
+        *([Route("/media/__neon-storage-smoke", neon_storage_smoke, methods=["GET"])] if os.environ.get("NEON_STORAGE_SMOKE_TOKEN") else []),
     ])
     asyncio.run(register_telegram_webhook())
     starlette_app.router.lifespan_context = combined_media_worker_lifespan(mcp_lifespan)

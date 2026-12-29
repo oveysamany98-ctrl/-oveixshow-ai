@@ -137,3 +137,25 @@ Do not retry blindly. Preserve the task ID and redacted diagnostic evidence, the
 Owner reviewer: __________  Date: __________  Evidence location: __________
 
 Passing this rehearsal does not authorize merge, production deployment, production worker activation, paid API usage, or YouTube publishing. Those require separate explicit owner authorization.
+
+
+## Provisioned isolated staging resources (2026-12-29)
+
+Resource identities only; never store connection strings, tokens, or secret values here.
+
+- Neon project: `oveixshow-ai-staging` (`misty-shape-29586704`).
+- Neon default branch/database: `staging` / `oveixshow_staging` (`br-misty-band-bl5jpva2`).
+- Neon database verified: public schema currently has 0 tables; staging is not a clone of production data.
+- Render web service: `oveixshow-ai-staging` (`srv-dcpi21avcj2c73bm4oqg`), Virginia, Free plan, URL `https://oveixshow-ai-staging.onrender.com`.
+- Render auto-deploy is disabled. Service is suspended; no successful deploy has been performed.
+- Staging Render environment was reset to a staging-only database connection, a unique staging MCP key, and `DISABLE_MEDIA_WORKER=1`. Previous S3 credential variables were removed. Values are intentionally not recorded.
+- GitHub infrastructure branch: `infra/isolated-staging-foundation`.
+- PR #17 current head has 9/9 CI checks passing, remains Draft and unmerged.
+
+### Remaining manual provisioning gates
+
+- [ ] Create a separate private B2 staging bucket and restricted staging application key in Backblaze. No Backblaze connector is available here; never reuse production bucket credentials.
+- [ ] Create or authorize a separate Telegram staging bot and store its token only in the staging secret manager. The existing production bot must not be redirected.
+- [ ] Confirm staging Render variables contain only staging credentials before the first staging deploy.
+- [ ] Keep media worker disabled until a staging-only worker path is validated.
+- [ ] First deploy is a staging-only deploy and requires separate explicit authorization; production merge/deploy remains prohibited.

@@ -165,3 +165,13 @@ The owner reviewed the regenerated sample 1 from human-audition run 52390860067 
 - This is a limited listening preference for tone/prosody only. It does **not** approve the voice as final, lock the voice, or authorize changing production defaults.
 - Continue pronunciation work separately: inspect actual G2P phoneme output and expand regression coverage for the conservative Persian diacritics lexicon before proposing another audition.
 - Keep all further work on `feature/parisa-persian-tts` / PR #13 in Draft. No merge, production deployment, worker activation, or permanent voice selection is authorized.
+
+
+## Owner final voice approval — sample 3 — 2026-12-29
+
+The owner explicitly confirmed that they listened to sample 3 and approve it as Parisa's voice. This supersedes all earlier audition-only and provisional status notes above.
+
+- Approved model: tiny-ava v2, Parisa voice ID `0`.
+- Approved normalization profile: `brand_v_override`.
+- Approved delivery settings: speed `0.96`, pitch shift `0.02`, pitch range `1.12`.
+- The gated one-task worker configuration may use these settings. The worker remains disabled unless its independent secret/variable gates are satisfied; this approval does not merge or deploy code, rotate credentials, or activate Production processing.

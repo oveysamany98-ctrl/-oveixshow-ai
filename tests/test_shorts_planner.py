@@ -96,6 +96,17 @@ class DailyShortsPlannerTests(unittest.TestCase):
                 with self.assertRaises(ShortsPlanError):
                     parse_manual_shorts_render_command(command)
 
+    def test_short_render_keeps_source_audio_and_is_honest_about_captions(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        renderer = (root / "edit_renderer.py").read_text(encoding="utf-8")
+        server_source = (root / "server.py").read_text(encoding="utf-8")
+        self.assertIn('preserve_audio = purpose in {"brand_intro", "short_highlight"}', renderer)
+        self.assertIn('command += ["-map", "0:a:0"', renderer)
+        self.assertIn("صدای اصلی حفظ شده است", server_source)
+        self.assertIn("این مرحله زیرنویس جداگانه اضافه نمی‌کند", server_source)
+        self.assertNotIn("نریشن و زیرنویس هنوز باید به هر خروجی اضافه شوند", server_source)
+
     def test_ignores_out_of_range_and_unknown_sources(self):
         candidates = self.candidates + [
             {"candidate_id": "too-long", "source_media_id": 101, "start_seconds": 0,

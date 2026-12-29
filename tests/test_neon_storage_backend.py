@@ -72,6 +72,27 @@ class NeonStorageBackendTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Neon staging Object Storage is not configured"):
                 server.b2_storage_client()
 
+    def test_neon_backend_never_falls_back_to_generic_s3(self):
+        env = self.neon_env()
+        env.pop("AWS_ACCESS_KEY_ID")
+        env.update({
+            "S3_ENDPOINT_URL": "https://other-storage.example.test",
+            "S3_ACCESS_KEY_ID": "generic-access",
+            "S3_SECRET_ACCESS_KEY": "generic-secret",
+            "S3_BUCKET_NAME": "other-bucket",
+            "S3_REGION": "us-east-1",
+        })
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "Neon staging Object Storage is not configured"):
+                server.b2_storage_client()
+
+    def test_neon_backend_rejects_invalid_bucket_name(self):
+        env = self.neon_env()
+        env["STAGING_MEDIA_BUCKET"] = "bad_bucket_name"
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "valid bucket name"):
+                server.b2_storage_client()
+
     def test_unknown_backend_fails_closed(self):
         with patch.dict(os.environ, {"STORAGE_BACKEND": "unknown"}, clear=True):
             with self.assertRaisesRegex(RuntimeError, "STORAGE_BACKEND"):

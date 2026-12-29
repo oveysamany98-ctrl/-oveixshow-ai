@@ -50,7 +50,7 @@ def main() -> int:
         print("B2 smoke test blocked: endpoint must use HTTPS")
         return 2
     region_match = re.search(
-        r"s3\\.([a-z0-9-]+)\\.backblazeb2\\.com$",
+        r"s3\.([a-z0-9-]+)\.backblazeb2\.com$",
         endpoint.removeprefix("https://").rstrip("/"),
     )
     if not region_match:
@@ -61,7 +61,7 @@ def main() -> int:
     run_id = os.environ["GITHUB_RUN_ID"]
     attempt = os.environ["GITHUB_RUN_ATTEMPT"]
     key = f"integration-tests/telegram-neon-b2/gha-{run_id}-{attempt}/smoke.txt"
-    payload = b"OVEIXSHOW isolated B2 integration smoke test. Safe to delete.\\n"
+    payload = b"OVEIXSHOW isolated B2 integration smoke test. Safe to delete.\n"
     digest = hashlib.sha256(payload).hexdigest()
 
     s3 = boto3.client(

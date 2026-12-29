@@ -79,7 +79,7 @@ Only proceed after the owner/operator explicitly confirms the staging isolation 
 2. **Registration:** register the approved logo motion in staging and verify the saved media reference points to the exact uploaded object. Confirm no production pointer changed.
 3. **Queue:** create one uniquely identified staging task from approved test inputs. Confirm /queue shows the expected owner, task type, and status; confirm a second user cannot inspect it.
 4. **Long-form assembly:** produce one short 16:9 staging MP4. Verify Parisa intro → exact 8.04-second logo motion → main content ordering. If there is no valid intro, the logo must be absent and the branded test must be marked blocked rather than forced through.
-5. **Narration and captions:** mux the authorized full-timeline narration and Persian captions. Verify opening silence, speech synchronization, burned-in caption pixels, selectable mov_text subtitle stream, RTL readability, and no caption overflow.
+5. **Narration and captions:** mux the authorized full-timeline narration and Persian captions. Verify opening silence, speech synchronization, visibly burned-in Persian caption pixels, absence of any embedded/selectable subtitle stream, RTL readability, and no caption overflow.
 6. **Final QC:** run ffprobe inventory, full decode, duration/sync checks, audio peak/mean checks, frame/black-screen checks, and playback verification. A green automated QC result does not replace human review.
 7. **Shorts:** render exactly two owner-reviewed, non-overlapping 9:16 excerpts of 15–60 seconds from the approved same-day long-form source. Verify selected source audio, portrait dimensions/orientation, captions if supplied, duration, full decode, and playback.
 8. **Delivery:** deliver only through the staging bot's private owner-scoped download action. Download each output and open it on a phone. Do not call an output delivered until it is playable and inspected.
@@ -211,17 +211,16 @@ The connected tools can manage Neon, Render and GitHub, but there is no Backblaz
 - The Render Staging service tracks `infra/isolated-staging-foundation`; auto-deploy remains off. The latest cleanup commit `2d2b3f8fe567c0d2f0c2168d846c20cd6e742986` is Live. The environment-variable inventory exposes names only, not values; do not infer secret values from that inventory.
 - Render service `oveixshow-ai-staging` is active on the Free plan, auto-deploy is off, and the embedded media worker remains disabled. The cleanup deployment completed successfully and `/healthz` returned HTTP 200.
 - A protected one-shot test executed through the Staging application and verified real S3-compatible `PUT`, `HEAD`, and `GET` for a 64-byte synthetic payload, including byte-for-byte and SHA-256 equality; `DELETE` was also verified. The `staging-smoke/` prefix was subsequently confirmed empty. This proves the Render Staging ↔ Neon storage transfer path at test time.
-- Do not add Neon values under `B2_*` names. Do not set `STORAGE_BACKEND=neon` on the current Render branch.
+- Do not add Neon values under `B2_*` names. The Staging storage path was exercised with Neon; do not copy Staging settings or credentials into Production.
 
-### Exact live-test sequence after a separate Staging deploy approval
+### Completed Neon storage smoke-test sequence
 
-1. Confirm PR #18 head SHA is the deployed Staging code and Production remains untouched.
-2. Confirm the service still uses only the Neon staging variables; then set `STORAGE_BACKEND=neon` on Staging only.
-3. Keep the service's embedded media worker disabled; do not enable production or shared workers.
-4. Generate a unique key under `staging-smoke/<run-id>/` and upload a small synthetic non-sensitive payload (for example a generated text file) to the private staging bucket.
-5. Verify `head_object` content length and metadata, download with `get_object`, and compare the downloaded bytes' SHA-256 with the original.
-6. Verify a presigned GET URL is private/authenticated as expected; do not publish it or store it in logs.
-7. Delete only that exact unique test object and confirm its absence; leave the bucket and all unrelated objects untouched.
-8. Record redacted evidence (run ID, object key, byte count, hashes, outcomes) and stop. No real user media, Telegram bot, Production worker, or YouTube publishing is involved.
+1. Confirmed the dedicated Render Staging service and Neon staging branch/bucket; Production remained untouched.
+2. Used the Staging application with Neon storage configuration and kept the embedded media worker disabled.
+3. Uploaded a unique 64-byte synthetic text payload using S3-compatible PUT.
+4. Verified HEAD content length and GET payload equality, including matching SHA-256.
+5. Deleted the exact test object and confirmed the `staging-smoke/` prefix was empty.
+6. Removed the one-shot test code from `server.py`; cleanup commit `2d2b3f8fe567c0d2f0c2168d846c20cd6e742986` was deployed Live.
+7. This smoke test did not require Telegram, real user media, Production worker activation, paid API usage, or YouTube publishing.
 
 - Telegram staging bot remains blocked on owner creation via BotFather; Production bot is untouched. This does not block a narrowly scoped S3 storage smoke test.

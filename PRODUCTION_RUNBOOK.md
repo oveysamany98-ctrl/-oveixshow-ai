@@ -193,3 +193,8 @@ This is a read-only evidence snapshot. It does not authorize resource creation, 
 - Infrastructure remains isolated from Draft: Render exposes only the existing Production web service on `main`; Neon exposes only the Production project and its `production` branch. A separate staging B2 bucket and Telegram bot/token have not been evidenced. Therefore no safe live staging deployment or real-media rehearsal can be completed yet.
 - Keep `DISABLE_MEDIA_WORKER=1` for web service and do not enable `MEDIA_WORKER_ENABLED` against Production. Do not repoint the current Render service, copy Production credentials, or register a staging webhook until all separate staging identities are verified.
 - No secrets were read/copied, no paid resources were created, and no Production configuration, webhook, worker, merge, or deployment was changed.
+
+
+## Telegram owner bootstrap configuration (Draft security control)
+
+For a fresh bot database with no `telegram_owner` row, first-owner claim is fail-closed. Before exposing a staging bot, configure both `TELEGRAM_OWNER_USER_ID` and `TELEGRAM_OWNER_CHAT_ID` through the staging service's protected environment/secret settings. Both must match the intended owner's numeric Telegram user ID and private chat ID; missing, malformed, or mismatched values cannot claim ownership. Do not place these identifiers in repository files, logs, screenshots, or public documentation. Existing installations with a populated owner row continue to authenticate against that stored row. This configuration requirement applies to fresh staging bootstrap and must not be used to alter Production owner state during Draft validation.

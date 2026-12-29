@@ -183,3 +183,13 @@ The latest code head 8dbebe2c999c3f92f5d5b31981a722531eb6b28c has 13/13 GitHub A
 - No persistent worker host/service has been evidenced. The GitHub Actions one-task runner is not a guarantee of immediate execution or daily throughput.
 - TTS model/G2P assets require persistent worker storage via `PARISA_TTS_MODEL_DIR`; no isolated staging worker with that path has been provisioned or verified.
 - End-to-end real-media rehearsal still requires isolated staging Render/Neon/B2/Telegram identities, the exact approved logo-motion asset registered in staging, and human review of actual MP4 outputs.
+
+
+## Latest safe continuation — 2026-12-29
+
+- Rechecked PR #13 at head `efdc7adf3d9895accb1428e3d057ac73f51a3818`: it remains open, Draft, and unmerged. The 13 successful workflow runs previously verified belong to head `9471f91cd42d07c584c2599be1a4da1a2f55f6e1`; there are no pull_request workflow runs yet for the newer safety commits. Do not transfer the earlier CI result to this newer head.
+- Rechecked Render and Neon inventories: the workspace still has only the existing Production web service `srv-dco4d6uk1f9s73aiv1a0` on `main`; Neon still has only project `frosty-mud-95537732` and its `production` branch. No staging resources were created.
+- Identified and closed an unsafe automation path: the B2 integration smoke workflow previously ran automatically on PR updates using repository B2 secrets, despite the bucket identity not being proven staging-only. It is now manual-dispatch-only, requires `B2_STAGING_SMOKE_ENABLED=true`, a non-empty `B2_STAGING_BUCKET_NAME`, and an explicit `confirm_staging_only=true` dispatch input. The test itself refuses to connect unless the secret bucket name exactly matches the separately configured staging bucket variable.
+- The B2 smoke workflow was not dispatched and no B2 request was made. Existing historical B2 workflow success is evidence only that the prior test completed; it does not prove the old credentials were staging-scoped.
+- No secrets or variable values were read, created, or changed. No Render/Neon/B2/Telegram resource, worker, webhook, paid API, Production setting, deployment, or merge was changed.
+- The latest safety commits require fresh CI validation. A fresh CI result for the latest head is still pending; do not claim the B2 gating change is CI-passed until GitHub reports it.

@@ -196,3 +196,14 @@ Do not deploy or start the staging service until all five B2 settings are presen
 ### Why two owner-only steps remain
 
 The connected tools can manage Neon, Render and GitHub, but there is no Backblaze account/bucket management action and no Telegram BotFather action available in this session. These two external resources cannot be created or their secrets retrieved safely from here. No production bot, bucket, or credentials were touched.
+
+
+## Storage credential preparation update (2026-12-29)
+
+- Neon Object Storage remains an optional staging fallback, not a Backblaze B2 replacement in application configuration. The existing `b2_storage_client()` validation rejects Neon's endpoint; no code has been changed to bypass that safety check.
+- Verified private bucket: `oveixshow-staging-media`; current object count: 0.
+- Issued branch-scoped credential `oveixshow-staging-render-media`, scopes exactly `storage:read` and `storage:write`, expiring 2027-01-28. Secret values are not recorded here.
+- Saved the Neon S3 connection variables to the Render Staging service only: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_S3_FORCE_PATH_STYLE`, and `STAGING_MEDIA_BUCKET`. Values are secret and intentionally omitted. This does not wire the current B2-specific application code to Neon.
+- Render environment update used `deploy=false`; no deploy was triggered. The service remains suspended and the media worker remains disabled.
+- Do not add Neon values under `B2_*` names. Do not deploy until an explicit owner-approved implementation decision is made.
+- Telegram staging bot remains blocked on owner creation via the official BotFather account; the production bot is untouched.

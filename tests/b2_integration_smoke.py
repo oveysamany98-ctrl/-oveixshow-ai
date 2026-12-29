@@ -1,7 +1,9 @@
-"""One-object, one-prefix Backblaze B2 smoke test for PR #13.
+"""One-object Backblaze B2 smoke test, gated to an explicitly identified staging bucket.
 
-Uses only GitHub Actions secrets at runtime. Never prints credentials.
-The object key is unique to a workflow run and only that exact key is deleted.
+Uses GitHub Actions secrets at runtime and never prints credentials. The test
+refuses to connect unless the secret bucket name exactly matches the separately
+configured B2_STAGING_BUCKET_NAME repository variable. Only its unique object
+key is targeted for upload, verification, and deletion.
 """
 from __future__ import annotations
 
@@ -28,12 +30,19 @@ def main() -> int:
         "B2_KEY_ID",
         "B2_APPLICATION_KEY",
         "B2_BUCKET_NAME",
+        "EXPECTED_B2_BUCKET_NAME",
         "GITHUB_RUN_ID",
         "GITHUB_RUN_ATTEMPT",
     )
     missing = [name for name in required if not os.environ.get(name)]
     if missing:
-        print("B2 smoke test blocked: required CI secrets/metadata are unavailable: " + ", ".join(missing))
+        print("B2 smoke test blocked: required staging configuration/metadata are unavailable: " + ", ".join(missing))
+        return 2
+
+    bucket = os.environ["B2_BUCKET_NAME"]
+    expected_bucket = os.environ["EXPECTED_B2_BUCKET_NAME"]
+    if bucket != expected_bucket:
+        print("B2 smoke test blocked: configured B2 secret does not match the explicitly approved staging bucket name")
         return 2
 
     endpoint = os.environ["B2_ENDPOINT_URL"]
@@ -41,7 +50,7 @@ def main() -> int:
         print("B2 smoke test blocked: endpoint must use HTTPS")
         return 2
     region_match = re.search(
-        r"s3\.([a-z0-9-]+)\.backblazeb2\.com$",
+        r"s3\\.([a-z0-9-]+)\\.backblazeb2\\.com$",
         endpoint.removeprefix("https://").rstrip("/"),
     )
     if not region_match:
@@ -49,11 +58,10 @@ def main() -> int:
         return 2
     region = region_match.group(1)
 
-    bucket = os.environ["B2_BUCKET_NAME"]
     run_id = os.environ["GITHUB_RUN_ID"]
     attempt = os.environ["GITHUB_RUN_ATTEMPT"]
     key = f"integration-tests/telegram-neon-b2/gha-{run_id}-{attempt}/smoke.txt"
-    payload = b"OVEIXSHOW isolated B2 integration smoke test. Safe to delete.\n"
+    payload = b"OVEIXSHOW isolated B2 integration smoke test. Safe to delete.\\n"
     digest = hashlib.sha256(payload).hexdigest()
 
     s3 = boto3.client(
@@ -78,6 +86,7 @@ def main() -> int:
 
     uploaded = False
     verified = False
+    return_code = 1
     try:
         s3.put_object(
             Bucket=bucket,
@@ -101,11 +110,9 @@ def main() -> int:
         if downloaded != payload or hashlib.sha256(downloaded).hexdigest() != digest:
             raise RuntimeError("B2 GET content/hash verification failed")
         verified = True
+        return_code = 0
     except Exception as exc:  # CI log intentionally excludes request headers/credentials.
         print(f"B2 upload/read verification failed: {type(exc).__name__}: {exc}")
-        return_code = 1
-    else:
-        return_code = 0
     finally:
         if uploaded:
             try:

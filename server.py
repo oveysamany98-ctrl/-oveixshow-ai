@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import os
+from urllib.parse import urlparse
 import uuid
 import secrets
 import subprocess
@@ -1947,18 +1948,60 @@ async def telegram_call(method, payload, timeout=20):
 async def register_telegram_webhook():
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
     if not token:
-        return
-    base_url = (os.environ.get("RENDER_EXTERNAL_URL") or "https://oveixshow-ai.onrender.com").rstrip("/")
+        logging.error("Telegram webhook registration skipped: TELEGRAM_BOT_TOKEN is missing.")
+        return False
+
+    # Never fall back to the production hostname from a staging deployment.
+    base_url = (os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+    parsed_url = urlparse(base_url)
+    if (
+        parsed_url.scheme != "https"
+        or not parsed_url.hostname
+        or parsed_url.path not in ("", "/")
+        or parsed_url.query
+        or parsed_url.fragment
+        or parsed_url.hostname == "oveixshow-ai.onrender.com"
+    ):
+        logging.error(
+            "Telegram webhook registration skipped: RENDER_EXTERNAL_URL is missing or invalid for this staging service."
+        )
+        return False
+
+    webhook_url = base_url + "/telegram/webhook"
     try:
-        await telegram_call("setWebhook", {
-            "url": base_url + "/telegram/webhook",
+        registered = await telegram_call("setWebhook", {
+            "url": webhook_url,
             "secret_token": telegram_secret(token),
             "allowed_updates": ["message", "callback_query"],
             "drop_pending_updates": False,
         })
-    except Exception:
-        # Telegram outages must not prevent the MCP service from starting.
-        return
+        if registered is not True:
+            logging.error("Telegram webhook registration failed: Telegram did not confirm setWebhook.")
+            return False
+
+        webhook_info = await telegram_call("getWebhookInfo", {})
+        actual_url = str((webhook_info or {}).get("url") or "").rstrip("/")
+        if actual_url != webhook_url:
+            logging.error(
+                "Telegram webhook verification failed: registered URL does not match this service (host=%s).",
+                parsed_url.hostname,
+            )
+            return False
+
+        pending = (webhook_info or {}).get("pending_update_count", 0)
+        logging.info(
+            "Telegram webhook registered and verified (host=%s, pending_updates=%s).",
+            parsed_url.hostname,
+            pending if isinstance(pending, int) else "unknown",
+        )
+        return True
+    except httpx.HTTPStatusError as exc:
+        status_code = exc.response.status_code if exc.response is not None else "unknown"
+        logging.error("Telegram webhook registration failed (HTTP status %s).", status_code)
+    except Exception as exc:
+        # Do not log exception text: Telegram request URLs contain the bot token.
+        logging.error("Telegram webhook registration failed (%s).", type(exc).__name__)
+    return False
 
 def saved_script_keyboard(saved_scripts):
     """Build the owner-facing, one-tap actions for persisted scripts."""

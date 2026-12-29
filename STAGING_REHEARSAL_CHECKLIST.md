@@ -19,7 +19,7 @@
 |---|---|
 | Staging app/deployment | Render `oveixshow-ai-staging` (deployment remains separately gated) |
 | Staging database identifier | Neon `oveixshow_staging` on branch `staging` |
-| Private staging object-storage bucket | Neon `oveixshow-staging-media` (private; live transfer not yet proven) |
+| Private staging object-storage bucket | Neon `oveixshow-staging-media` (private; Render↔Neon S3 round-trip verified 2026-12-29; temporary test object deleted) |
 | Staging Telegram bot identity | Pending owner creation via BotFather; Production bot must not be reused |
 | Test owner/chat identity | Pending; verify owner-only access |
 | Rehearsal operator and date | Pending |
@@ -169,7 +169,7 @@ Resource identities only; never store connection strings, tokens, or secret valu
 - Private bucket `oveixshow-staging-media` exists and is currently empty.
 - Branch-scoped credential `oveixshow-staging-render-media` exists with only `storage:read` and `storage:write` scopes; its secret is stored only in Render Staging and is never recorded here.
 - PR #18 adds an explicit `STORAGE_BACKEND=neon` path to `b2_storage_client()`. It uses only the dedicated `AWS_*` variables and `STAGING_MEDIA_BUCKET`, enforces HTTPS Neon branch endpoints and path-style S3 addressing, and does not fall back to B2 credentials. B2 remains the default when `STORAGE_BACKEND` is unset.
-- Unit tests cover the Neon client configuration, missing-bucket fail-closed behavior, rejection of non-Neon endpoints, and unknown backend values. CI passed 9/9 workflows for PR #18 head `bf215f94df6973319b72b444e1f6cf85fc88bd6b`.
+- Unit tests cover the Neon client configuration, missing-bucket fail-closed behavior, rejection of non-Neon endpoints, and unknown backend values. The latest PR #18 head `2d2b3f8fe567c0d2f0c2168d846c20cd6e742986` passed the `Oveixshow System Test` GitHub Actions run (push run #743): dependency installation, Python syntax compilation, complete unit-test suite, MCP initialization, and server startup all succeeded. This is one workflow run, not a claim that all optional workflows ran.
 - This is S3-compatible Neon storage, not Backblaze B2. Never copy Neon values into `B2_*` variables.
 
 ### Backblaze B2 — optional alternative, not the selected Neon path
@@ -201,16 +201,16 @@ The connected tools can manage Neon, Render and GitHub, but there is no Backblaz
 
 ## Neon Object Storage staging preflight — 2026-12-29
 
-**Current status: PREPARED / LIVE S3 TRANSFER NOT RUN / DEPLOY NOT AUTHORIZED.**
+**Verified outcome (2026-12-29): LIVE S3 TRANSFER PASS / TEMPORARY TEST CODE REMOVED / CLEANUP DEPLOY LIVE.**
 
 - Dedicated Neon staging project: `oveixshow-ai-staging`; branch `staging` (`br-misty-band-bl5jpva2`); database `oveixshow_staging`.
 - Neon storage endpoint is enabled in `us-east-1`; path-style addressing is required.
-- Private staging bucket `oveixshow-staging-media` exists. Latest listing showed zero objects.
-- Branch-scoped credential `oveixshow-staging-render-media` has only `storage:read` and `storage:write` scopes. Expiry: 2027-01-28. Never record its secret.
+- Private staging bucket `oveixshow-staging-media` exists. The isolated `staging-smoke/` prefix is empty after the test.
+- The Render Staging ↔ Neon test used a branch-scoped credential with only `storage:read` and `storage:write` scopes. Credential secrets are never recorded here.
 - Render Staging contains these key names: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_S3_FORCE_PATH_STYLE`, `STAGING_MEDIA_BUCKET`, plus the staging-only database/API/worker settings. Secret values are intentionally omitted.
-- Render's variable-name inventory includes `STORAGE_BACKEND`, but the connector deliberately does not reveal its value. Its effective value (empty, `b2`, or `neon`) is therefore **unverified**; do not infer it from the key's presence. The service tracks `infra/isolated-staging-foundation`, but the latest live deploy is still the cleanup commit `4827bfc2`; auto-deploy is off. The new region-preflight code is in GitHub Draft only and has not been deployed. Do not change this switch or deploy without separate approval.
-- Render service `oveixshow-ai-staging` is currently not suspended; it tracks branch `infra/isolated-staging-foundation`. Auto-deploy is off and its trigger is disabled. `DISABLE_MEDIA_WORKER=1` remains a staging-only safeguard. This status was read from Render; no resume, environment update, or deploy was performed in this audit.
-- Current Neon bucket listing is empty. The available Neon management connector can inspect buckets/objects and mint presigned URLs, but it does not provide a raw S3 PUT/GET transfer action. Therefore, a real byte-for-byte upload/download test still needs the PR #18 application code running in an explicitly authorized Staging deployment, or a separately authorized S3 client execution path.
+- The Render Staging service tracks `infra/isolated-staging-foundation`; auto-deploy remains off. The latest cleanup commit `2d2b3f8fe567c0d2f0c2168d846c20cd6e742986` is Live. The environment-variable inventory exposes names only, not values; do not infer secret values from that inventory.
+- Render service `oveixshow-ai-staging` is active on the Free plan, auto-deploy is off, and the embedded media worker remains disabled. The cleanup deployment completed successfully and `/healthz` returned HTTP 200.
+- A protected one-shot test executed through the Staging application and verified real S3-compatible `PUT`, `HEAD`, and `GET` for a 64-byte synthetic payload, including byte-for-byte and SHA-256 equality; `DELETE` was also verified. The `staging-smoke/` prefix was subsequently confirmed empty. This proves the Render Staging ↔ Neon storage transfer path at test time.
 - Do not add Neon values under `B2_*` names. Do not set `STORAGE_BACKEND=neon` on the current Render branch.
 
 ### Exact live-test sequence after a separate Staging deploy approval

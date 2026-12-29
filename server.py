@@ -3036,7 +3036,8 @@ def mux_narration_and_subtitles(
 
     Narration must be silent only over the logo-motion audio interval. Presenter
     video clips and ordinary footage are silent. Persian subtitles are burned into
-    the video image and retained as a selectable text track.
+    the video image only; no selectable subtitle track is muxed, preventing duplicate
+    captions in players that display both the picture and embedded subtitles.
     """
     try:
         video_id = int(video_media_id)
@@ -3297,16 +3298,10 @@ def mux_narration_and_subtitles(
             else:
                 command.extend(["-map", "1:a:0", "-af", "alimiter=limit=0.95"])
             if subtitle_path:
-                command.extend(["-map", "2:0"])
-            if subtitle_path:
                 command.extend(["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"])
             else:
                 command.extend(["-c:v", "copy"])
-            command.extend(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-t", f"{video_duration:.3f}"])
-            if subtitle_path:
-                command.extend(["-c:s", "mov_text"])
-            else:
-                command.append("-sn")
+            command.extend(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-t", f"{video_duration:.3f}", "-sn"])
             command.extend(["-movflags", "+faststart", str(output_path)])
             try:
                 completed = subprocess.run(command, capture_output=True, text=True, timeout=600, check=False)
@@ -3334,7 +3329,7 @@ def mux_narration_and_subtitles(
                 probe_report = json.loads(probe_result.stdout or "{}")
                 media_qc = validate_probe_report(
                     probe_report, expected_width=video_width, expected_height=video_height,
-                    subtitles_required=bool(subtitle_path), expected_duration=video_duration,
+                    subtitles_required=False, expected_duration=video_duration,
                 )
                 decode_result = subprocess.run(
                     [ffmpeg, "-hide_banner", "-i", str(output_path),
@@ -3363,13 +3358,13 @@ def mux_narration_and_subtitles(
                 registered = persist_media_task_output_sync(
                     task_id, lease_token, "mux", 0, object_key, safe_name,
                     file_size, video["user_id"], video["chat_id"],
-                    "Narrated MP4 with burned-in and selectable Persian subtitles" if subtitle_id else "Narrated MP4",
+                    "Narrated MP4 with burned-in Persian subtitles only" if subtitle_id else "Narrated MP4",
                     f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; background music ID: {music_id or 'disabled'}; rights: {music_rights['license_type'] if music_rights else 'not used'}.",
                 )
             else:
                 registered = _register_media_task_output(
                     object_key, safe_name, file_size, video["user_id"], video["chat_id"],
-                    "Narrated MP4 with burned-in and selectable Persian subtitles" if subtitle_id else "Narrated MP4",
+                    "Narrated MP4 with burned-in Persian subtitles only" if subtitle_id else "Narrated MP4",
                     f"Source video ID: {video_id}; narration ID: {audio_id}; subtitle ID: {subtitle_id or 'none'}; background music ID: {music_id or 'disabled'}; rights: {music_rights['license_type'] if music_rights else 'not used'}.",
                 )
             output_row = {"id": registered["output_media_id"]}
@@ -3386,12 +3381,12 @@ def mux_narration_and_subtitles(
             "video_duration_seconds": round(video_duration, 2),
             "narration_duration_seconds": round(audio_duration, 2),
             "audio": "parisa_narration_plus_logo_motion_audio",
-            "subtitles": "burned_in_and_selectable_mp4_track" if subtitle_id else "none",
+            "subtitles": "burned_in_only_no_embedded_track" if subtitle_id else "none",
             "subtitle_style": "Noto Sans Arabic; centered RTL; white text with dark outline; mobile-safe sizing" if subtitle_id else "none",
             "background_music": "mixed_and_ducked" if music_id else "disabled",
             "final_media_quality_control": media_qc,
             "status": "received",
-            "note": "Parisa's complete spoken script comes from the narration track; only logo-motion source audio is mixed from the video. Keep the narration silent over the logo interval. Persian captions are burned into the picture and retained as a selectable MP4 text track. Review synchronization and playback.",
+            "note": "Parisa's complete spoken script comes from the narration track; only logo-motion source audio is mixed from the video. Keep the narration silent over the logo interval. Persian captions are burned into the picture only; no embedded subtitle track is included, preventing duplicate captions. Review synchronization and playback.",
         }
     except MediaTaskLeaseLost:
         raise
@@ -5417,7 +5412,7 @@ async def process_media_task(task):
                     f"پردازش درخواست #{task_id} تمام شد.\n"
                     f"شناسه فایل خروجی: {result.get('output_media_id')}\n"
                     f"شناسه پرونده: {result.get('production_job_id')}\n"
-                    "نریشن اضافه شده؛ زیرنویس در صورت ارسال به شکل ترک قابل انتخاب است. موسیقی اضافه نشده."
+                    "نریشن اضافه شده؛ زیرنویس فارسی روی تصویر چسبانده شده و ترک تکراری جداگانه ندارد. موسیقی اضافه نشده."
                 )
             output_ids = []
             if task_type == "render_shorts":

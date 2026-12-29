@@ -24,7 +24,7 @@ class MediaMuxSmokeTest(unittest.TestCase):
             self.fail(result.stderr[-2000:])
         return result
 
-    def test_narration_and_persian_srt_mux_to_mp4(self):
+    def test_narration_mux_does_not_add_duplicate_selectable_subtitles(self):
         with tempfile.TemporaryDirectory(prefix="oveixshow-test-") as directory:
             root = Path(directory)
             video = root / "video.mp4"
@@ -63,9 +63,9 @@ class MediaMuxSmokeTest(unittest.TestCase):
             self.run_ffmpeg([
                 "-y", "-loglevel", "error",
                 "-i", str(video), "-i", str(narration), "-i", str(subtitles),
-                "-map", "0:v:0", "-map", "1:a:0", "-map", "2:0",
+                "-map", "0:v:0", "-map", "1:a:0", "-sn",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-                "-t", f"{duration:.3f}", "-c:s", "mov_text",
+                "-t", f"{duration:.3f}",
                 "-movflags", "+faststart", str(output),
             ])
 
@@ -78,7 +78,7 @@ class MediaMuxSmokeTest(unittest.TestCase):
             info = inspected.stderr or ""
             self.assertIn("Video: h264", info)
             self.assertIn("Audio: aac", info)
-            self.assertIn("Subtitle: mov_text", info)
+            self.assertNotIn("Subtitle:", info)
             self.assertIn("Duration: 00:00:04.00", info)
 
 

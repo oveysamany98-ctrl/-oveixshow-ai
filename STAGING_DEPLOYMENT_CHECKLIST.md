@@ -1,0 +1,83 @@
+# Oveixshow AI — isolated Staging deployment checklist
+
+**Status: BLOCKED — do not deploy until every isolation gate below is evidenced.**
+
+This checklist is for deploying the current Draft branch to a new Render Web Service. It is not permission to repoint the existing Production service, reuse Production credentials, create paid resources, or activate the real media worker.
+
+## 1. Non-negotiable isolation
+
+The Draft app performs database work during startup and registers a Telegram webhook. A staging instance must never receive Production credentials.
+
+| Component | Required staging identity | Gate |
+|---|---|---|
+| Render | New Web Service, separate from -oveixshow-ai, tracking feature/parisa-persian-tts | Not evidenced yet |
+| Neon | Separate staging project/database with its own DATABASE_URL | Not evidenced yet |
+| Backblaze B2 | Separate private staging bucket, application key restricted to that bucket | Not evidenced yet |
+| Telegram | Separate staging bot and token; webhook must point only to staging | Not evidenced yet |
+| Gemini | Separate/limited staging key or explicitly approved test quota; no automatic paid image requests | Not evidenced yet |
+| MCP | New staging-only MCP_API_KEY | Must be generated for staging |
+
+Do not copy any environment variable value from the Production Render service. The Production variable names are documented in PRODUCTION_RUNBOOK.md; their values were not inspected.
+
+## 2. Render service configuration (after isolation is proven)
+
+- Repository: https://github.com/oveysamany98-ctrl/-oveixshow-ai
+- Branch: feature/parisa-persian-tts
+- Runtime: Python
+- Build command: pip install -r requirements.txt
+- Start command: python server.py
+- Region: choose the closest supported region to the staging database after its location is known.
+- Plan: use Free only if its resource limits are sufficient; do not upgrade without explicit approval.
+- Auto-deploy: off for the first controlled validation, then enable only after a successful manual deploy and owner review.
+- Public URL: do not share or configure Telegram webhook until the app has passed the basic boot and health checks.
+- Health check: the current app has no dedicated /healthz route configured in Render. Do not claim a Render health check exists. Add and test a non-sensitive health/readiness endpoint before relying on Render health-check routing.
+
+## 3. Environment configuration
+
+Use only values issued for the staging identities above:
+
+- DATABASE_URL: staging Neon connection string.
+- B2_APPLICATION_KEY, B2_KEY_ID, B2_BUCKET_NAME, B2_ENDPOINT_URL: staging bucket-scoped credentials and endpoint.
+- TELEGRAM_BOT_TOKEN: staging-only bot token.
+- MCP_API_KEY: newly generated staging-only secret.
+- GEMINI_API_KEY, GEMINI_MODEL: only if script/SEO generation is part of the approved smoke; use a bounded key/quota and do not trigger paid image generation.
+- DISABLE_MEDIA_WORKER=1: keep the embedded web-service worker disabled until an independently isolated worker is designed and approved.
+- Do not set MEDIA_WORKER_ENABLED=true; do not run the scheduled one-task worker against Production data.
+
+## 4. Pre-deploy gates
+
+- [ ] Verify the staging Neon project ID and branch ID are different from Production.
+- [ ] Verify the staging B2 bucket name and application-key scope; confirm it cannot access Production bucket objects.
+- [ ] Verify the staging Telegram bot identity; confirm no Production bot token is used.
+- [ ] Confirm staging-only Gemini and MCP credentials are stored as Render secrets and never committed to Git.
+- [ ] Confirm the new Render service ID is distinct from the Production service ID srv-dco4d6uk1f9s73aiv1a0.
+- [ ] Confirm the service branch is exactly feature/parisa-persian-tts.
+- [ ] Confirm auto-deploy is disabled for the first deployment.
+- [ ] Confirm the service does not have a production database, bucket, or Telegram token linked through an environment group.
+- [ ] Confirm a safe /healthz route exists and is tested before setting Render's health-check path.
+- [ ] Keep media worker execution disabled.
+
+## 5. Controlled validation order
+
+1. Deploy the Draft commit to the isolated Render service.
+2. Verify process boot and health endpoint without sending user media.
+3. Verify Neon connection and schema initialization only against the staging project.
+4. Verify B2 access using one uniquely named disposable object in the staging bucket; confirm exact HEAD/GET/hash and delete only that object.
+5. Verify Telegram webhook registration using the staging bot only; send a harmless /start test from the owner account.
+6. Verify owner authorization and private media upload using a synthetic, non-sensitive test file.
+7. Verify the registered media object is owner-scoped and points only to the staging bucket/database.
+8. Do not queue real assembly, narration, thumbnail, or image-generation tasks until each relevant paid/resource boundary is explicitly approved.
+9. Upload the exact owner-approved logo-motion MP4 only after the staging media path is verified. Confirm MP4, 640×360, duration near 8.04 seconds, SHA-256, then register via staging /media → ثبت لوگوموشن.
+10. Conduct one owner-supervised real-footage rehearsal, review audio, Persian captions, frame composition, and output on a phone. This is separate from synthetic CI success.
+
+## 6. Rollback
+
+- Stop/disable the staging service first; do not change the existing Production service.
+- Remove only the staging bot webhook if it was registered, using the staging bot token.
+- Preserve staging logs and test evidence for diagnosis.
+- Delete only uniquely identified staging test objects and rows after confirming their staging resource IDs.
+- Do not delete or alter Production resources as part of staging rollback.
+
+## Current evidence
+
+As of 2026-12-29, PR #13 head 880e4941ffeec5a94d900e8d614d7fe4721a0278 has 13/13 successful GitHub Actions runs, with every run's job successful. Render inventory shows only the main-bound Production Web Service and Preview Environments are off. Neon inventory shows only the Production project/branch. A separate staging B2 bucket and Telegram bot are unverified. Therefore the code-validation gate is green, but the isolated infrastructure gate remains blocked.

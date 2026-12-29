@@ -43,7 +43,7 @@ Cloud-hosted production coordinator for the Oveixshow YouTube channel. The owner
 - `queue_edit_render` accepts optional owner-uploaded `narration_media_id` and `subtitle_media_id`. When narration is supplied, the worker automatically muxes it with the retained Parisa/logo audio. Persian SRT/WebVTT captions are styled with Noto Sans Arabic and burned into the video pixels only; no selectable or embedded MP4 subtitle track is retained. The full-timeline narration must be silent during the Parisa-intro/logo interval; the worker verifies that opening silence with FFmpeg before muxing to prevent duplicate speech.
 - Logo motion is allowed only immediately after `parisa_on_screen_intro` or `parisa_voice_intro` in a 16:9 long-form EDL. Shorts and videos without either Parisa introduction must omit it.
 
-- MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `analyze_edit_sources` (FFmpeg scene/silence analysis and EDL planning), `queue_edit_render` (owner-scoped EDL render), `queue_daily_shorts_render` (two reviewed Shorts), `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds an existing narration track and optional selectable SRT/WebVTT subtitle track; no background music). Telegram exposes the owner workflows through Persian inline buttons; tasks are persisted in the PostgreSQL-backed worker queue and can be inspected with `/queue`.
+- MCP tools: `list_incoming_media`, `list_production_jobs`, `update_production_job`, `analyze_edit_sources` (FFmpeg scene/silence analysis and EDL planning), `queue_edit_render` (owner-scoped EDL render), `queue_daily_shorts_render` (two reviewed Shorts), `assemble_video_from_media` (silent visual MP4 rough cut), and `mux_narration_and_subtitles` (adds an existing narration track and optional burned-in-only SRT/WebVTT captions; no background music). Telegram exposes the owner workflows through Persian inline buttons; tasks are persisted in the PostgreSQL-backed worker queue and can be inspected with `/queue`.
 - Backblaze B2 setup guide: [B2_SETUP.md](B2_SETUP.md).
 
 ## Remaining work
@@ -54,7 +54,7 @@ The Draft branch has substantial automated and isolated CI coverage, but the dai
 - Complete one owner-supervised real-media staging rehearsal using authorized test assets and staging-only credentials. Do not use production services or production media.
 - Upload and register the exact approved OVEIX SHOW logo-motion MP4 in the intended private media environment, then verify its identity and placement after a valid Parisa introduction.
 - Have the owner inspect the actual downloaded long-form MP4 and both same-day Shorts for playback, narration sync, Persian caption readability, composition, framing and source-range correctness.
-- Obtain separate human approval of Parisa's pronunciation, naturalness, warmth, pacing and fatigue. Sample 3 remains an audition candidate only.
+- Obtain separate human approval of Parisa's pronunciation, naturalness, warmth, pacing and fatigue. Sample 3 (`brand_v_override`) is the owner-approved Parisa voice profile (2026-12-29).
 - Demonstrate the end-to-end daily operating procedure and realistic throughput before claiming the target of exactly two long-form videos and two Shorts per day is achievable.
 - Keep production worker cutover, YouTube publishing, scheduling and analytics outside the MVP until separately authorized.
 

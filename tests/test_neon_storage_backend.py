@@ -51,6 +51,27 @@ class NeonStorageBackendTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Neon branch storage endpoint"):
                 server.b2_storage_client()
 
+    def test_neon_backend_rejects_region_mismatch(self):
+        env = self.neon_env()
+        env["AWS_REGION"] = "us-west-2"
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "AWS_REGION must match"):
+                server.b2_storage_client()
+
+    def test_neon_backend_fails_closed_when_access_key_missing(self):
+        env = self.neon_env()
+        env.pop("AWS_ACCESS_KEY_ID")
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "Neon staging Object Storage is not configured"):
+                server.b2_storage_client()
+
+    def test_neon_backend_fails_closed_when_secret_key_missing(self):
+        env = self.neon_env()
+        env.pop("AWS_SECRET_ACCESS_KEY")
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "Neon staging Object Storage is not configured"):
+                server.b2_storage_client()
+
     def test_unknown_backend_fails_closed(self):
         with patch.dict(os.environ, {"STORAGE_BACKEND": "unknown"}, clear=True):
             with self.assertRaisesRegex(RuntimeError, "STORAGE_BACKEND"):

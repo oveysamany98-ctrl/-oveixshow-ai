@@ -159,3 +159,40 @@ Resource identities only; never store connection strings, tokens, or secret valu
 - [ ] Confirm staging Render variables contain only staging credentials before the first staging deploy.
 - [ ] Keep media worker disabled until a staging-only worker path is validated.
 - [ ] First deploy is a staging-only deploy and requires separate explicit authorization; production merge/deploy remains prohibited.
+
+
+## Storage and Telegram staging handoff (2026-12-29)
+
+### Neon Object Storage fallback — verified, not wired into the app
+
+- Neon Object Storage is enabled on the staging branch in `aws-us-east-1`, an eligible region.
+- Private bucket `oveixshow-staging-media` exists and is currently empty.
+- A branch-scoped credential named `oveixshow-staging-render` exists with only `storage:read` and `storage:write` scopes and a 30-day expiry.
+- This is **not Backblaze B2**. The current application helper `b2_storage_client()` validates the endpoint against `s3.<region>.backblazeb2.com`; it will reject Neon's S3 endpoint. Do not point the current B2 configuration at Neon storage or rename Neon credentials to B2 variables.
+- Keep this bucket as an optional isolated fallback only. No app code or Render environment variables have been changed to use it.
+
+### Backblaze B2 — exact staging configuration needed
+
+Create a new private bucket with a distinct staging-only name (suggested: `oveixshow-staging-media`) in the chosen B2 region. Create an application key restricted to that bucket, with only the object read/write/list capabilities required by the app. Do not grant account-wide access and do not reuse the production key.
+
+When the B2 resource exists, the staging Render service needs these variables set from the B2 console values:
+
+- `B2_ENDPOINT_URL`: `https://s3.<region>.backblazeb2.com` (exact region endpoint shown by B2).
+- `B2_KEY_ID`: staging application key ID.
+- `B2_APPLICATION_KEY`: staging application key secret.
+- `B2_BUCKET_NAME`: exact staging bucket name.
+- `DATABASE_URL`, `MCP_API_KEY`, and `DISABLE_MEDIA_WORKER=1` remain staging-only.
+
+Do not deploy or start the staging service until all five B2 settings are present and verified. Never paste key values into GitHub files, issues, chat, or logs.
+
+### Telegram staging bot — exact handoff
+
+- Create a completely separate bot using Telegram's verified `@BotFather` account and `/newbot`.
+- Suggested display name: `Oveixshow Staging`; choose a unique username ending in `bot`.
+- Store the returned token directly in the staging Render secret/environment settings as `TELEGRAM_BOT_TOKEN`; never put it in GitHub or this checklist.
+- The application calls `register_telegram_webhook()` at startup and registers `/telegram/webhook` using the staging service URL. Therefore, do not set a webhook manually and do not add the production bot token to staging.
+- Do not start the service until the staging bot token is saved. Verify the webhook points only to `https://oveixshow-ai-staging.onrender.com/telegram/webhook` after a separately authorized staging-only deploy.
+
+### Why two owner-only steps remain
+
+The connected tools can manage Neon, Render and GitHub, but there is no Backblaze account/bucket management action and no Telegram BotFather action available in this session. These two external resources cannot be created or their secrets retrieved safely from here. No production bot, bucket, or credentials were touched.

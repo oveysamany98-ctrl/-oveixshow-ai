@@ -156,3 +156,13 @@ The latest code head 8dbebe2c999c3f92f5d5b31981a722531eb6b28c has 13/13 GitHub A
 ### Review outcome
 - No source code was changed as part of this security review because safely changing owner bootstrap requires a deliberate migration/compatibility path and tests against existing installations.
 - No live webhook, upload route, B2 object, or database was exercised.
+
+
+## Owner-bootstrap hardening implemented — 2026-12-29
+
+- Replaced first-private-visitor ownership of an empty Telegram bot with an explicit bootstrap allowlist. The first /start can claim an empty owner row only when both TELEGRAM_OWNER_USER_ID and TELEGRAM_OWNER_CHAT_ID are configured and exactly match the sender and private chat.
+- Existing installations with an already-populated telegram_owner row continue to use the existing owner check; no existing owner row is rewritten by this change.
+- If either bootstrap setting is absent, malformed, or mismatched, the new bot remains unclaimed and the visitor is denied. This is intentional fail-closed behavior.
+- Added unit coverage for matching, missing, malformed, and mismatched bootstrap identities, plus a source-level assertion that the webhook uses the configured allowlist.
+- Required staging setup: provision both values through the staging secret/config channel before exposing the staging bot. Never add real Telegram IDs or credentials to repository files or commit messages.
+- Source and tests changed in commits 32e2fff5fedc9e7e1ba9b2047f0982b3632e37b3 and 50176a5b54323a468052806647db696d23feae1f. The latest head currently has no returned Actions run; these tests are added but are not yet represented as CI-passed.

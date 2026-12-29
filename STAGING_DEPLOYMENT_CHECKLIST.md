@@ -110,3 +110,27 @@ The latest code head 8dbebe2c999c3f92f5d5b31981a722531eb6b28c has 13/13 GitHub A
 - The connected GitHub read interface does not expose repository Actions variable values or secret values. The current value of `MEDIA_WORKER_ENABLED` and presence of worker secrets were not verified. Do not infer that the worker is disabled from the Render screenshot; the GitHub Actions gate is separate from Render environment variables.
 - No workflow was dispatched, no schedule was edited, no Actions variable/secret was changed, and no worker task was started. Before any future staging execution, the worker must be isolated to staging-only credentials and an explicitly controlled staging gate; Production workflow_dispatch must not be used for staging.
 - The `daily.yml` placeholder is not counted as a completed daily production pipeline. A true end-to-end daily workflow remains pending isolated staging validation and implementation of orchestration beyond the current echo-only job.
+
+
+## Extended workflow and delivery-path audit — 2026-12-29
+
+### Confirmed workflow behavior
+- `.github/workflows/daily.yml` is a scheduled/manual placeholder only. Its job prints informational text; it does not invoke the Telegram bot, create production tasks, call the script generator, render, or deliver. The daily target of two long videos and two Shorts is a policy target, not a verified automated daily capability.
+- `.github/workflows/media-worker.yml` is the only scheduled task processor reviewed. It runs at most one task per scheduled invocation and is gated by `vars.MEDIA_WORKER_ENABLED == 'true'`. The gate value cannot be read through the current GitHub connection, so its live state remains UNKNOWN. The manual path also requires `process_one_task=true`.
+- `worker.py` orphan scanning is separately opt-in with `MEDIA_B2_ORPHAN_SCAN_ENABLED=true`; destructive deletion is separately opt-in with `MEDIA_B2_ORPHAN_CLEANUP_ENABLED=true`. No such values were inspected or changed.
+- `tests/b2_integration_smoke.py` writes, reads, and deletes exactly one uniquely named object under `integration-tests/telegram-neon-b2/gha-<run>-<attempt>/smoke.txt`. The workflow receives B2 credentials from GitHub Actions secrets on PR #13. The test verifies object-level integrity but does not prove that the configured bucket/key is staging-only. Do not rerun or expand this integration test until the bucket identity and restricted key are independently confirmed as staging resources.
+- TTS, subtitle, thumbnail, video E2E, Telegram sandbox, and PostgreSQL recovery workflows are test/audition workflows. They are not the production daily orchestration. The optional commercial Cilla comparison is explicitly gated by a manual boolean and was not dispatched.
+- Shorts planning is deterministic ranking of owner-supplied candidate ranges. It does not discover semantic highlights automatically; the current MVP correctly defers that capability and requires owner-reviewed ranges.
+- Media QC modules implement structural stream/duration/audio/black-frame checks, but synthetic CI and automated QC do not replace playback and human review of real long-form and Shorts outputs.
+
+### Additional hard release blockers
+1. Daily orchestration is not implemented; the echo-only daily manager must not be represented as an operational production pipeline.
+2. GitHub Actions worker gate state is unverified; no assumption of disabled/enabled is permitted.
+3. B2 smoke test credential-to-bucket isolation is unverified. Its one-object write/delete behavior must be treated as potentially touching the configured production bucket until proven otherwise.
+4. No isolated staging resource set has been evidenced (Render, Neon, B2, Telegram).
+5. No real-media staging rehearsal or owner playback acceptance has been completed.
+6. Parisa sample 3 remains evaluation-only; no final voice approval or production default change.
+7. The exact logo MP4 is in the ChatGPT Library and is not yet registered in private staging B2.
+
+### Actions intentionally not taken
+- No workflow dispatch, scheduled job, B2 integration test, live Telegram request, database mutation, upload, deletion, render, TTS audition, paid API request, deployment, worker activation, secret change, or merge was initiated during this audit.

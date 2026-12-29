@@ -98,6 +98,11 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn('ContentType": "audio/wav"', helper)
         self.assertIn("media_objects", helper)
 
+    def test_narration_metadata_does_not_claim_unapproved_voice_profile(self):
+        helper = ast.get_source_segment(SERVER, function_node("generate_and_register_parisa_narration"))
+        self.assertIn('os.environ.get("PARISA_TTS_NORMALIZATION", "baseline")', helper)
+        self.assertNotIn("approved brand_v_override profile", helper)
+
     def test_telegram_draft_render_uses_linked_spoken_script(self):
         source = SERVER
         self.assertIn("extract_spoken_persian_script", source)

@@ -54,7 +54,7 @@ Use only values issued for the staging identities above:
 - [ ] Confirm the service branch is exactly feature/parisa-persian-tts.
 - [ ] Confirm auto-deploy is disabled for the first deployment.
 - [ ] Confirm the service does not have a production database, bucket, or Telegram token linked through an environment group.
-- [x] Add a safe /healthz liveness route and a unit test; the PR-check workflow also verifies the live HTTP response. Await the current Draft CI run before setting Render's health-check path.
+- [x] Add a safe /healthz liveness route and a unit test; PR Checks passed the live HTTP response and confirmed unauthenticated MCP requests still receive HTTP 401 on tested code head 8dbebe2c999c3f92f5d5b31981a722531eb6b28c. Render's health-check path may be configured to /healthz on a future isolated staging service only.
 - [ ] Keep media worker execution disabled.
 
 ## 5. Controlled validation order
@@ -80,4 +80,4 @@ Use only values issued for the staging identities above:
 
 ## Current evidence
 
-The 13/13 CI evidence applies to the earlier code head 880e4941ffeec5a94d900e8d614d7fe4721a0278. The current Draft adds the /healthz liveness route and a new CI assertion; the new head's checks must pass before this addition is treated as validated. Render inventory shows only the main-bound Production Web Service and Preview Environments are off. Neon inventory shows only the Production project/branch. A separate staging B2 bucket and Telegram bot are unverified. Therefore the code-validation gate is green, but the isolated infrastructure gate remains blocked.
+The latest code head 8dbebe2c999c3f92f5d5b31981a722531eb6b28c has 13/13 GitHub Actions workflow runs completed successfully, and all 13 latest-attempt jobs passed. This includes PR Checks for /healthz and MCP API-key protection, the full System Test, real CPU Parisa inference, TTS-to-video MP4 smoke, Telegram sandbox, PostgreSQL recovery, isolated B2 smoke, thumbnail validation, pronunciation experiments, human audition, model comparison, and delivery presets. The earlier intermediate PR Checks failure (run 52422826231) is superseded by successful current-head run 52423041720. Render inventory still shows only the main-bound Production Web Service and Preview Environments are off. Neon inventory shows only the Production project/branch. A separate staging B2 bucket and Telegram bot are unverified. Therefore the code-validation gate is green, but the isolated infrastructure gate remains blocked. CI success is not a live staging rehearsal.

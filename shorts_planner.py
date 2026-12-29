@@ -123,3 +123,56 @@ def build_daily_shorts_plans(
             "selection_score": item["score"],
         })
     return plans
+
+
+def parse_manual_shorts_render_command(command_text: str) -> tuple[list[int], list[dict[str, Any]]]:
+    """Parse an owner-reviewed Telegram request for exactly two Shorts.
+
+    Supported forms:
+      /shortsrender MEDIA_ID START1 END1 START2 END2
+      /shortsrender MEDIA_ID1 MEDIA_ID2 START1 END1 START2 END2
+
+    Timecodes must come from the final same-day long-form source videos.
+    """
+    fields = str(command_text or "").strip().split()
+    if fields and fields[0].split("@", 1)[0].lower() == "/shortsrender":
+        fields = fields[1:]
+    if len(fields) == 5:
+        source_ids_raw = [fields[0]]
+        timing_raw = fields[1:]
+        source_for_candidate = [0, 0]
+    elif len(fields) == 6:
+        source_ids_raw = fields[:2]
+        timing_raw = fields[2:]
+        source_for_candidate = [0, 1]
+    else:
+        raise ShortsPlanError(
+            "Use /shortsrender MEDIA_ID START1 END1 START2 END2, or "
+            "/shortsrender MEDIA_ID1 MEDIA_ID2 START1 END1 START2 END2."
+        )
+    try:
+        source_ids = [int(value) for value in source_ids_raw]
+        timings = [float(value) for value in timing_raw]
+    except (TypeError, ValueError) as exc:
+        raise ShortsPlanError("Media IDs and timecodes must be valid numbers.") from exc
+    if any(value <= 0 for value in source_ids) or len(set(source_ids)) != len(source_ids):
+        raise ShortsPlanError("Source media IDs must be positive and unique.")
+    if len(timings) != 4 or not all(math.isfinite(value) for value in timings):
+        raise ShortsPlanError("All four timecodes must be finite numbers.")
+    candidates = []
+    for index in range(2):
+        start = timings[index * 2]
+        end = timings[index * 2 + 1]
+        if start < 0 or not MIN_SHORT_SECONDS <= end - start <= MAX_SHORT_SECONDS:
+            raise ShortsPlanError("Each Short must be a 15–60 second range with a non-negative start.")
+        candidates.append({
+            "candidate_id": f"owner-reviewed-{index + 1}",
+            "source_media_id": source_ids[source_for_candidate[index]],
+            "start_seconds": start,
+            "end_seconds": end,
+            "score": 100,
+            "hook": "",
+        })
+    # Reuse the planner's overlap and source validation before any queue write.
+    build_daily_shorts_plans(candidates, source_ids)
+    return source_ids, candidates

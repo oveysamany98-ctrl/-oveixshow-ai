@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-import tests.b2_integration_smoke as smoke
+import b2_integration_smoke as smoke
 
 
 class B2IntegrationGuardTests(unittest.TestCase):

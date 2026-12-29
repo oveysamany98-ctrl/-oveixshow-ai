@@ -3329,7 +3329,7 @@ def mux_narration_and_subtitles(
                 probe_report = json.loads(probe_result.stdout or "{}")
                 media_qc = validate_probe_report(
                     probe_report, expected_width=video_width, expected_height=video_height,
-                    subtitles_required=False, expected_duration=video_duration,
+                    subtitles_required=bool(subtitle_path), expected_duration=video_duration,
                 )
                 decode_result = subprocess.run(
                     [ffmpeg, "-hide_banner", "-i", str(output_path),

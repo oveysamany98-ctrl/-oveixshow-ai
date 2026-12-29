@@ -8,3 +8,4 @@ psycopg[binary]
 boto3
 imageio-ffmpeg
 Pillow>=10.4,<13
+pylopdf-fonts-ar==0.1.1

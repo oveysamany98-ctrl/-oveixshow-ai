@@ -1255,8 +1255,9 @@ def production_report() -> dict:
             "Completed long-form counts include only successfully completed, "
             "registered mux outputs; Shorts counts include only completed "
             "render_shorts outputs. Rough cuts and partial outputs are excluded. "
-            "Daily throughput is not guaranteed until a real-media staging rehearsal "
-            "and owner review are complete."
+            "The manual Shorts renderer retains source audio but does not generate "
+            "captions or hook overlays; owner review remains required. Daily throughput "
+            "is not guaranteed until a real-media staging rehearsal is complete."
         ),
     }
 

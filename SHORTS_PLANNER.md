@@ -87,3 +87,25 @@ stereo track so the segments can be concatenated consistently. A missing audio
 stream on a Parisa or logo-motion segment causes rendering to fail rather than
 silently producing a logo-only opening. The owner/editor must still verify that
 the retained intro audio is actually Parisa's voice.
+
+## Owner-only Telegram manual render
+
+The **✂️ ساخت دو شورت** menu action explains the accepted command formats:
+
+```text
+/shortsrender MEDIA_ID START1 END1 START2 END2
+/shortsrender MEDIA_ID1 MEDIA_ID2 START1 END1 START2 END2
+```
+
+Use the first form when both highlights come from one same-day long-form
+video; use the second when each highlight comes from a different same-day
+long-form video. Media IDs are obtained from the private `/media` list.
+Each range must be 15–60 seconds, and two ranges from one source must not
+overlap. The command validates the format and planner constraints before
+queueing; the queue function then verifies that every source is a video
+uploaded today in Istanbul time and belongs to the configured Telegram owner.
+No Gemini request is made. Rendering still requires an available worker, and
+the resulting MP4 files require owner playback and quality review.
+
+This is a manual, owner-reviewed selection path—not automatic semantic
+highlight detection, transcript analysis, or automatic caption generation.

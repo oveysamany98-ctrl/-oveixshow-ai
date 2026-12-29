@@ -183,9 +183,9 @@ it downloads the three upstream ONNX files and verifies the tiny-ava SHA-256
 and both G2P Git blob IDs before installing `requirements-tts.txt`. Each
 one-task runner receives `PARISA_TTS_MODEL_DIR` plus the owner-approved Parisa profile (`brand_v_override`, speed 0.96, pitch shift
 0.02, pitch range 1.12). This profile is configured in the gated worker but
-does not enable the worker or authorize Production rollout. Sample 3 (`brand_v_override`) remains an audition candidate only and is
-used only by explicit audition/comparison workflows until the owner approves a
-final voice profile.
+does not enable the worker or authorize Production rollout. Sample 3 is the
+owner-approved final Parisa voice profile; no further audition approval is
+required. Real-media staging review and separate Production rollout gates remain.
 
 The cache is eviction-managed and the runner is temporary; this is not a
 permanent disk on Render. The workflow is gated by `MEDIA_WORKER_ENABLED == 'true'` and all required

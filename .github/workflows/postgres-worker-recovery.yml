@@ -8,6 +8,7 @@ on:
       - "worker.py"
       - "tests/test_media_task_output_idempotency.py"
       - "tests/test_media_queue_contract.py"
+      - "tests/test_telegram_postgres_worker_e2e.py"
       - ".github/workflows/postgres-worker-recovery.yml"
 
 permissions:
@@ -52,3 +53,4 @@ jobs:
         run: |
           python -m unittest tests.test_media_task_output_idempotency -v
           python -m unittest tests.test_media_queue_contract -v
+          python -m unittest tests.test_telegram_postgres_worker_e2e -v

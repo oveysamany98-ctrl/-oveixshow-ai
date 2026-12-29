@@ -193,3 +193,11 @@ The latest code head 8dbebe2c999c3f92f5d5b31981a722531eb6b28c has 13/13 GitHub A
 - The B2 smoke workflow was not dispatched and no B2 request was made. Existing historical B2 workflow success is evidence only that the prior test completed; it does not prove the old credentials were staging-scoped.
 - No secrets or variable values were read, created, or changed. No Render/Neon/B2/Telegram resource, worker, webhook, paid API, Production setting, deployment, or merge was changed.
 - The latest safety commits require fresh CI validation. A fresh CI result for the latest head is still pending; do not claim the B2 gating change is CI-passed until GitHub reports it.
+
+
+## B2 guard CI wiring — 2026-12-29
+
+- The B2 smoke workflow now has a pull-request-only validation job that installs boto3, compiles the smoke script, and runs unit tests proving a missing or mismatched staging bucket name is rejected before any S3 client is created. This PR job has no B2 secrets and makes no network request.
+- The actual B2 object smoke remains workflow_dispatch-only and additionally requires `B2_STAGING_SMOKE_ENABLED=true`, a non-empty `B2_STAGING_BUCKET_NAME`, and explicit `confirm_staging_only=true`. The smoke script compares the secret bucket name to that independently configured expected staging name before constructing the S3 client.
+- Latest PR head at this documentation update: `284fd866272b82e481d9d43a4858fb9f0abfe74f`. GitHub has not returned a pull_request or push workflow run for this head yet. The 13/13 success evidence remains scoped to the earlier head `9471f91cd42d07c584c2599be1a4da1a2f55f6e1`; do not call the newer safety changes CI-passed.
+- No B2 workflow_dispatch was issued. No B2 network call, secret read, variable change, resource creation, deployment, worker activation, webhook change, or merge occurred.

@@ -39,8 +39,10 @@ with the wrong access-key ID (or vice versa) still fails authentication.
 4. Keep `AWS_ENDPOINT_URL_S3` equal to the endpoint returned by Neon for this
    branch, `AWS_REGION` equal to the returned region, and
    `STAGING_MEDIA_BUCKET=oveixshow-staging-media`.
-5. Confirm `AWS_S3_FORCE_PATH_STYLE=true`; the boto3 client must use path-style
-   addressing and SigV4.
+5. The application currently hardcodes boto3 path-style addressing with
+   `Config(s3={"addressing_style": "path"})`; `AWS_S3_FORCE_PATH_STYLE` is
+   not read by this code path. Verify the code-level setting, not the unused
+   environment variable. Neon S3 requests use SigV4.
 6. Run a controlled staging-only S3 check (ListBucket, then PUT/HEAD/GET/DELETE
    of a tiny object under a unique `staging-smoke/` key). Verify deletion and
    confirm the prefix is empty afterwards.

@@ -57,9 +57,11 @@ Optional environment:
 - The real CPU end-to-end workflow validates script extraction, TTS inference, the intro/logo/main audio timeline, and a final MP4 containing video, AAC audio, and selectable mov_text subtitles. This CI test does not exercise production Neon/B2 credentials or a live Telegram job. Do not merge or enable Production without separate release authorization and a real worker/queue verification.
 
 
-## Approved Draft default profile — 2026-12-28
+## Owner-selected evaluation candidate — 2026-12-29
 
-The owner explicitly finalized `brand_v_override` as the default Parisa TTS configuration for this Draft implementation. Unless overridden by environment variables, narration now uses:
+The owner selected sample 3, using `brand_v_override`, as the current **human-audition candidate**. This is an evaluation preference only: it is not final voice approval and must not be treated as a locked production default. Keep any profile selection explicit and reversible in Draft; do not change production defaults or claim that the voice has passed human naturalness review.
+
+The tested candidate parameters were:
 
 - Normalization: `brand_v_override`
 - tiny-ava v2 voice ID: `0` (Parisa)
@@ -68,7 +70,7 @@ The owner explicitly finalized `brand_v_override` as the default Parisa TTS conf
 - Pitch range: `1.12`
 - Output: 24 kHz mono PCM-16 WAV
 
-This is the approved project default, not a claim of independently measured MOS or guaranteed subjective naturalness. These defaults do not enable production processing; persistent model-asset provisioning, end-to-end queue integration and a separate production release authorization remain required.
+These values describe the audition sample, not an approved release configuration. Human approval of pronunciation, naturalness, warmth, pacing, and fatigue remains a separate acceptance gate.
 
 
 ## Draft EDL narration integration

@@ -1,0 +1,5 @@
+# Optional dependencies for the dedicated Parisa TTS worker only.
+# Do not add these packages to the Render web-service requirements.
+onnxruntime>=1.20,<2
+numpy>=1.26,<3
+soundfile>=0.12,<1

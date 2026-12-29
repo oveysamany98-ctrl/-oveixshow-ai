@@ -1,0 +1,139 @@
+# Oveixshow AI — Real-Media Staging Rehearsal & Asset Readiness Checklist
+
+**Status:** Draft preparation only. This document is a plan and evidence sheet; it does not authorize a live run.
+
+## 0. Non-negotiable safety boundary
+
+- [ ] Use a dedicated staging deployment, staging database, private staging B2 bucket, and staging Telegram bot/token. Do not point this rehearsal at production services.
+- [ ] Confirm staging credentials are distinct from production credentials. Never paste secrets into GitHub, this file, screenshots, or chat.
+- [ ] Confirm no production worker is running or being enabled as part of this rehearsal. Do not change MEDIA_WORKER_ENABLED, DISABLE_MEDIA_WORKER, Render environment variables, schedules, or deployment settings.
+- [ ] Do not invoke a paid model/API, purchase credits, enable a paid fallback, or generate paid media. Use already-authorized/local CPU assets only.
+- [ ] Keep B2 bucket private. Use a clearly named, isolated test prefix/bucket; never delete or overwrite existing objects.
+- [ ] Use only owner-provided, licensed, or otherwise authorized test footage/audio. No third-party footage without permission.
+- [ ] Do not publish, schedule, or upload anything to YouTube.
+- [ ] If isolation cannot be demonstrated, STOP. Do not substitute production resources.
+
+**Required staging identifiers (record names/IDs only; never secrets):**
+
+| Item | Staging value / evidence |
+|---|---|
+| Staging app/deployment | Pending owner/operator confirmation |
+| Staging database identifier | Pending; must be distinct from production |
+| Private staging B2 bucket | Pending; must be distinct from production |
+| Staging Telegram bot identity | Pending; must be distinct from production |
+| Test owner/chat identity | Pending; verify owner-only access |
+| Rehearsal operator and date | Pending |
+
+## 1. Asset inventory and admission checks
+
+Record each asset's filename, type, duration/dimensions, source/rights, checksum, and staging media ID after upload. Do not store the asset bytes or credentials in this repository.
+
+### Required branding and host assets
+
+- [ ] **Approved OVEIX SHOW logo motion** — use the exact owner-approved MP4, not a recreated substitute. Expected characteristics: MP4, 640×360 (16:9), approximately 8.04 seconds (source measured duration previously recorded as 8.042667 s; EDL target 8.04 s). Verify playback, dimensions, duration, and checksum before registration.
+- [ ] Upload the logo motion only to the private staging bucket using the staging bot's authorized upload flow.
+- [ ] In staging /media, register the uploaded logo using the button labelled «ثبت لوگوموشن». Confirm the bot accepts the measured duration/aspect ratio and returns the expected owner-scoped registration. Do not register a production asset or alter a production pointer.
+- [ ] **Parisa intro choice:** record one of (a) approved visible/on-screen intro, or (b) approved voice-only intro. A logo may follow only a valid dedicated Parisa intro in a 16:9 long-form EDL; it must never appear in Shorts.
+- [ ] If using a visible Parisa intro/body shot: confirm the approved face reference and the required YuNet/SFace model files are available in staging, their checksums are verified, and the face-QC threshold has been calibrated against approved samples. If these prerequisites are missing, use a voice-only intro for this rehearsal or mark the visible-host path BLOCKED; do not bypass the gate.
+- [ ] If using a voice-only intro: confirm the dedicated voice-intro clip is approved and correctly tagged; visible-face QC is not required for that clip.
+- [ ] **Parisa voice:** sample 3 / brand_v_override is still evaluation-only. Do not mark it final or change production defaults. Use only an explicitly authorized staging audition file, and keep human voice approval as a separate pending gate.
+
+### Required content and media inputs
+
+- [ ] Owner-approved Persian script with spoken text clearly separated from storyboard/visual prompts.
+- [ ] Owner-authorized source clips for a long-form 16:9 test, with a recorded order and rights/source note for each clip.
+- [ ] Dedicated Parisa intro clip and the exact approved logo motion, if testing the branded opening.
+- [ ] Full-timeline narration WAV generated using already-authorized CPU/local assets; verify the narration is silent over the Parisa-intro/logo interval to prevent duplicate speech.
+- [ ] Persian SRT or WebVTT with timestamps inside the final video duration; review RTL shaping and punctuation.
+- [ ] Two owner-reviewed, non-overlapping Shorts excerpts from the same approved test-day long-form source(s), each 15–60 seconds, with exact source timecodes and selected audio. Do not invent excerpts/timecodes.
+- [ ] Background music remains OFF. Only consider it in a separate rehearsal if the owner has already registered and retained evidence for monetized-YouTube synchronization rights; no rights evidence means no music.
+
+### Technical prerequisites
+
+- [ ] FFmpeg and ffprobe available in the staging worker image; the FFmpeg build exposes the subtitles/libass filter.
+- [ ] Noto Sans Arabic (or the project's approved Persian-capable font) is installed and verified.
+- [ ] CPU TTS model/G2P assets match pinned checksums and are already cached/provisioned; no paid download or fallback.
+- [ ] Sufficient temporary disk space exists for source files, intermediates, and outputs. Record free space before and after the run.
+- [ ] Staging DB schema is at the expected revision; all test rows are owner-scoped and use a unique rehearsal identifier.
+- [ ] Staging B2 access is limited to the test bucket and staging credentials; confirm no production bucket is configured.
+
+## 2. Preflight — evidence required before starting
+
+- [ ] Reconfirm PR #13 is open and Draft; record current branch head SHA.
+- [ ] Reconfirm latest checks correspond to that exact head SHA. Do not treat checks on an older commit as validation of later changes.
+- [ ] Verify the staging bot rejects a non-owner identity without exposing media or task details.
+- [ ] Verify staging database and B2 bucket identifiers are not production identifiers.
+- [ ] Verify all required asset files can be opened locally and their metadata/checksums recorded.
+- [ ] Verify there is no existing task with the rehearsal ID; use a new unique ID.
+- [ ] Verify no automatic schedule or worker gate is enabled. For this plan, use only a separately authorized, manually controlled staging process; do not start a production worker.
+- [ ] Capture a baseline list of staging media/task records and staging bucket object keys under the test prefix. Never run broad cleanup.
+
+**Preflight decision:** ☐ GO — all checks evidenced  ☐ NO-GO — one or more checks missing  
+Operator: __________  Date/time: __________  Rehearsal ID: __________
+
+## 3. Controlled rehearsal sequence
+
+Only proceed after the owner/operator explicitly confirms the staging isolation and authorizes this staging test.
+
+1. **Intake:** upload one small authorized source clip and required test assets through the staging Telegram bot. Confirm upload completion, declared/downloaded byte count, private B2 object, and owner-scoped Neon media record.
+2. **Registration:** register the approved logo motion in staging and verify the saved media reference points to the exact uploaded object. Confirm no production pointer changed.
+3. **Queue:** create one uniquely identified staging task from approved test inputs. Confirm /queue shows the expected owner, task type, and status; confirm a second user cannot inspect it.
+4. **Long-form assembly:** produce one short 16:9 staging MP4. Verify Parisa intro → exact 8.04-second logo motion → main content ordering. If there is no valid intro, the logo must be absent and the branded test must be marked blocked rather than forced through.
+5. **Narration and captions:** mux the authorized full-timeline narration and Persian captions. Verify opening silence, speech synchronization, burned-in caption pixels, selectable mov_text subtitle stream, RTL readability, and no caption overflow.
+6. **Final QC:** run ffprobe inventory, full decode, duration/sync checks, audio peak/mean checks, frame/black-screen checks, and playback verification. A green automated QC result does not replace human review.
+7. **Shorts:** render exactly two owner-reviewed, non-overlapping 9:16 excerpts of 15–60 seconds from the approved same-day long-form source. Verify selected source audio, portrait dimensions/orientation, captions if supplied, duration, full decode, and playback.
+8. **Delivery:** deliver only through the staging bot's private owner-scoped download action. Download each output and open it on a phone. Do not call an output delivered until it is playable and inspected.
+9. **Recovery/idempotency:** only if separately approved, use a disposable staging task to test one controlled interruption/recovery. Verify one committed output per task/stage/index and no duplicate media/job rows. Do not simulate failure against a production task.
+10. **Cleanup:** remove only the exact rehearsal objects/rows created for this rehearsal, after confirming IDs and ownership. Preserve logs/evidence with secrets redacted. Do not run orphan cleanup or broad bucket deletion.
+
+## 4. Human review and acceptance record
+
+For each downloaded file, record the filename, media ID, checksum, duration, dimensions, playback app/device, reviewer, and result.
+
+| Review item | Pass / Fail / Blocked | Notes |
+|---|---|---|
+| Long-form MP4 opens and fully plays | Pending | |
+| Parisa intro is present and correctly placed | Pending | |
+| Logo is exact, 8.04 s target, after valid intro only | Pending | |
+| Narration timing and opening silence are correct | Pending | |
+| Persian captions are readable, correctly shaped RTL, and synchronized | Pending | |
+| Selectable subtitle track exists and works | Pending | |
+| No black/frozen frames, corrupt audio, or unintended silence | Pending | |
+| Short 1: 9:16, 15–60 s, approved excerpt/audio | Pending | |
+| Short 2: 9:16, 15–60 s, non-overlapping approved excerpt/audio | Pending | |
+| All files are downloadable privately by owner | Pending | |
+| No duplicate output/media/job rows after approved recovery test | Pending / N/A | |
+| No production resource, paid API, or publishing action was used | Pending | |
+
+**Parisa voice approval is a separate decision:** ☐ Not evaluated ☐ Evaluation only ☐ Approved by owner  
+Do not infer approval from CI, automated ASR, or a successful render.
+
+## 5. Stop conditions
+
+Stop immediately and mark the run BLOCKED if:
+- any production endpoint, production database, production B2 bucket, live bot, or production worker is detected;
+- owner authorization, asset rights, or staging isolation is unclear;
+- an asset checksum/format/duration does not match the approved record;
+- owner-only access fails or secrets appear in logs;
+- the logo is inserted without a valid Parisa intro, appears in a Short, or is not the exact approved file;
+- narration overlaps the intro/logo interval, subtitles fail to render, or output QC fails;
+- a task creates duplicate committed outputs or recovery behavior is unclear;
+- any step would require paid usage, a deployment, a merge, production worker activation, or YouTube publishing.
+
+Do not retry blindly. Preserve the task ID and redacted diagnostic evidence, then investigate in Draft/staging only.
+
+## 6. Rehearsal closeout
+
+- [ ] All test outputs opened and reviewed by the owner.
+- [ ] All staging-only test rows and exact test objects reconciled.
+- [ ] No unrelated media/object was changed or deleted.
+- [ ] Logs/screenshots contain no secrets or private access tokens.
+- [ ] Failures and blockers recorded with task IDs and reproducible steps.
+- [ ] Owner has separately accepted or rejected the actual long-form and both Shorts.
+- [ ] Owner has separately accepted or rejected Parisa voice.
+- [ ] PR #13 remains open and Draft.
+
+**Outcome:** ☐ PASS (staging rehearsal only) ☐ FAIL ☐ BLOCKED ☐ NOT RUN  
+Owner reviewer: __________  Date: __________  Evidence location: __________
+
+Passing this rehearsal does not authorize merge, production deployment, production worker activation, paid API usage, or YouTube publishing. Those require separate explicit owner authorization.

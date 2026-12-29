@@ -1,0 +1,124 @@
+name: Parisa tiny-ava v2 Real CPU Smoke Test
+
+on:
+  push:
+    branches:
+      - feature/parisa-persian-tts
+    paths:
+      - "parisa_tts.py"
+      - "parisa_script_extractor.py"
+      - "parisa_video_pipeline.py"
+      - "tests/test_parisa_script_extractor.py"
+      - "tests/test_parisa_video_pipeline.py"
+      - "requirements-tts.txt"
+      - "tiny-ava-v2.json"
+      - "tests/test_parisa_tts.py"
+      - ".github/workflows/parisa-tts-real-smoke.yml"
+  pull_request:
+    paths:
+      - "parisa_tts.py"
+      - "requirements-tts.txt"
+      - "tiny-ava-v2.json"
+      - "tests/test_parisa_tts.py"
+      - ".github/workflows/parisa-tts-real-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parisa-tiny-ava-real-smoke
+  cancel-in-progress: false
+
+jobs:
+  cpu-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PARISA_TTS_MODEL_DIR: ${{ github.workspace }}/.cache/parisa-tts-assets
+      PARISA_TTS_THREADS: "2"
+      PARISA_TTS_SPEED: "0.96"
+      PARISA_TTS_PITCH_SHIFT: "0.02"
+      PARISA_TTS_PITCH_RANGE: "1.12"
+    steps:
+      - name: Check out PR code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-tts.txt
+
+      - name: Restore model assets from GitHub cache
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/parisa-tts-assets
+          key: parisa-tiny-ava-v2-${{ runner.os }}-ee49d4f51882cd7a-4552ee4941dd67ff-29d7ef2f6c8ca944
+
+      - name: Download and verify the three upstream ONNX assets
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        env:
+          MODEL_URL: https://huggingface.co/mehdi-hf/tiny-ava/resolve/main/onnx/tiny-ava-v2.onnx
+          G2P_ENCODER_URL: https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets/g2p/g2p_encoder.onnx
+          G2P_DECODER_URL: https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets/g2p/g2p_decoder.onnx
+        run: |
+          set -euo pipefail
+          mkdir -p "$PARISA_TTS_MODEL_DIR"
+          curl --fail --location --retry 3 --retry-delay 2 "$MODEL_URL" -o "$PARISA_TTS_MODEL_DIR/tiny-ava-v2.onnx"
+          curl --fail --location --retry 3 --retry-delay 2 "$G2P_ENCODER_URL" -o "$PARISA_TTS_MODEL_DIR/g2p_encoder.onnx"
+          curl --fail --location --retry 3 --retry-delay 2 "$G2P_DECODER_URL" -o "$PARISA_TTS_MODEL_DIR/g2p_decoder.onnx"
+          python - <<'PY'
+          import hashlib, os, pathlib
+          root = pathlib.Path(os.environ["PARISA_TTS_MODEL_DIR"])
+          expected = {
+              "tiny-ava-v2.onnx": ("sha256", "ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2"),
+              "g2p_encoder.onnx": ("git-sha1", "4552ee4941dd67ff3e4adb26e5c47787cd947b21"),
+              "g2p_decoder.onnx": ("git-sha1", "29d7ef2f6c8ca944d9ad655625e1d194a3b757a2"),
+          }
+          for name, (kind, digest) in expected.items():
+              raw = (root / name).read_bytes()
+              actual = hashlib.sha256(raw).hexdigest() if kind == "sha256" else hashlib.sha1(b"blob " + str(len(raw)).encode() + bytes([0]) + raw).hexdigest()
+              if actual != digest:
+                  raise SystemExit(f"Checksum mismatch for {name}: {actual}")
+              print(f"Verified {name}: {len(raw):,} bytes")
+          PY
+
+      - name: Install CPU inference dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-tts.txt
+
+      - name: Run real Persian Parisa inference on ONNX Runtime CPU
+        run: |
+          python -u parisa_tts.py \
+            --text "سلام، من پریسا هستم. به اویکس‌شو خوش آمدید. امروز قراره یک موضوع جذاب رو با هم بررسی کنیم." \
+            --output "${{ runner.temp }}/parisa-real-smoke.wav" \
+            --model-dir "$PARISA_TTS_MODEL_DIR"
+
+      - name: Verify WAV decode, duration, amplitude, and CPU provider
+        run: |
+          python - <<'PY'
+          import os, pathlib, numpy as np, soundfile as sf, onnxruntime as ort
+          p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "parisa-real-smoke.wav"
+          audio, sr = sf.read(p, dtype="float32")
+          assert sr == 24000, sr
+          assert audio.ndim == 1 and len(audio) > 12000, audio.shape
+          assert np.isfinite(audio).all()
+          peak = float(np.max(np.abs(audio)))
+          rms = float(np.sqrt(np.mean(audio * audio)))
+          assert peak > 0.005 and rms > 0.0005, (peak, rms)
+          assert peak <= 0.991, peak
+          assert "CPUExecutionProvider" in ort.get_available_providers()
+          print({"sample_rate": sr, "samples": len(audio), "duration_seconds": round(len(audio)/sr, 3), "peak": peak, "rms": rms, "providers": ort.get_available_providers()})
+          PY
+
+      - name: Upload real Parisa WAV sample
+        uses: actions/upload-artifact@v4
+        with:
+          name: parisa-tiny-ava-v2-real-cpu-smoke
+          path: ${{ runner.temp }}/parisa-real-smoke.wav
+          if-no-files-found: error
+          retention-days: 7

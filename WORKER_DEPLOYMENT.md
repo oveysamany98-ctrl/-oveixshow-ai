@@ -33,9 +33,13 @@ Optional:
 - `LOG_LEVEL=INFO`
 
 The worker also imports `server.py`, so install the repository's full
-`requirements.txt` and use a supported Python version. To enable visible Parisa identity
+`requirements.txt` and use a supported Python version. Persian subtitle burn-in requires
+an FFmpeg build with the `subtitles`/libass filter and the Noto Sans Arabic font family
+(`fonts-noto-core` on Ubuntu); the one-task GitHub Actions workflow installs and verifies
+these system packages before processing a task. If the font or libass filter is missing,
+subtitle rendering fails closed instead of silently producing an unstyled export. To enable visible Parisa identity
 QC on this worker, also install `requirements-face-qc.txt`; the GitHub Actions one-task
-workflow installs both dependency files. The default Render web service does not install
+workflow installs the Python dependency files. The default Render web service does not install
 OpenCV, so visible Parisa EDL segments fail closed there until the worker with this optional
 dependency processes them. Voice-only intro mode remains unaffected.
 
@@ -99,10 +103,7 @@ current free-tier eligibility, region capacity, idle-instance policy, and
 billing safeguards before relying on it. Do not create paid resources or
 upgrade an account as part of this setup.
 
-This worker currently performs the existing silent rough-cut assembly and
-narration/subtitle mux only. It is not yet the complete AI editing agent, and
-it does not generate the two Shorts, voiceover, music, styled captions,
-thumbnails, or final SEO package.
+This worker supports silent rough-cut assembly, EDL rendering, narration/subtitle mux, and (on the Parisa Draft branch) automatic tiny-ava v2 narration from the linked Persian script during long-form EDL rendering. It is not yet the complete AI editing agent, and it does not yet automate daily Shorts scheduling, thumbnails, or the final SEO package. The Draft branch supports optional rights-gated background music, disabled unless an owner-verified license record is selected.
 
 
 ## GitHub Actions one-task runner (no always-on VM)
@@ -171,7 +172,129 @@ for this workflow. Public standard Ubuntu runners currently provide 4 CPUs and
 does not make GitHub Actions a persistent server: each run is temporary, the
 schedule may be delayed, and each run handles only one task.
 
-This only moves the existing `assemble` and `mux` tasks off Render. It does
-not yet implement the complete AI video editor or the daily two-long/two-Short
-production pipeline. It is a low-cost worker pilot, not a guarantee that all
-future video sizes and durations will fit within one run.
+This moves the existing media tasks off Render and, in the Draft branch, adds cached CPU model assets for Parisa TTS. The worker's GitHub-hosted VM is ephemeral: the ONNX files are restored from an eviction-managed Actions cache or downloaded and checksum-verified on a cache miss. They are not stored on Render. The worker can now synthesize the linked script's intro and main narration, preserve the exact 8.04-second logo audio window, register the WAV in B2, and mux it into the rendered long-form MP4. This still does not implement the complete AI video editor or the daily two-long/two-Short pipeline.
+
+
+## Parisa TTS in the Draft worker
+
+The Draft branch's `.github/workflows/media-worker.yml` restores a cache keyed by
+the pinned tiny-ava v2 model and Persian G2P asset identities. On a cache miss,
+it downloads the three upstream ONNX files and verifies the tiny-ava SHA-256
+and both G2P Git blob IDs before installing `requirements-tts.txt`. Each
+one-task runner receives `PARISA_TTS_MODEL_DIR` plus the neutral, unapproved
+production-safe defaults (`baseline`, speed 1.0, pitch shift 0.0, pitch range
+1.05). Sample 3 (`brand_v_override`) remains an audition candidate only and is
+used only by explicit audition/comparison workflows until the owner approves a
+final voice profile.
+
+The cache is eviction-managed and the runner is temporary; this is not a
+permanent disk on Render. The workflow is gated by `MEDIA_WORKER_ENABLED == 'true'` and all required
+repository secrets. Its scheduled trigger runs every 30 minutes on the
+repository default branch; manual dispatch requires the explicit one-task input.
+The Draft changes do not change the repository variable, trigger a production
+task, or deploy either service.
+
+The Telegram long-form draft-render action now requires a linked saved script.
+It extracts only the spoken-script section, validates the intro/main split,
+generates both speech segments, pads the intro to its EDL clip duration, inserts
+the exact logo silence interval, uploads the composite WAV to owner-scoped B2
+media, then runs the existing MP4 narration/subtitle mux. If the TTS assets are
+not provisioned, the intro does not fit its video clip, or audio validation
+fails, the worker stops with an explicit error and preserves the intermediate
+video ID for recovery rather than claiming success.
+
+
+## B2 orphan-object reconciliation (Draft)
+
+The standalone worker includes a bounded reconciliation pass for app-owned
+objects under only the `incoming/` and `outputs/` prefixes.
+
+- It compares B2 objects against every `media_objects.object_key` and every
+  non-expired upload token key in Neon.
+- Only objects older than seven days are candidates. Registered objects,
+  currently valid upload keys, recent objects, and all other bucket prefixes
+  are protected.
+- The scan must finish completely within its configured object cap before
+  deletion is permitted. An incomplete listing or scan-limit overflow is
+  fail-closed and deletes nothing.
+- Enable periodic scanning with
+  `MEDIA_B2_ORPHAN_SCAN_ENABLED=true`. It runs once at worker startup and then
+  every 24 hours by default; the interval can be raised with
+  `MEDIA_B2_ORPHAN_SCAN_INTERVAL_SECONDS` (minimum one hour).
+- Scanning is dry-run by default. Actual deletion requires the separate,
+  explicit `MEDIA_B2_ORPHAN_CLEANUP_ENABLED=true` flag. Each pass deletes at
+  most 100 verified candidates; additional candidates remain for a later pass.
+- Do not enable cleanup until reviewing dry-run candidate counts and confirming
+  the B2 bucket contains only the application's expected data under those
+  prefixes. No cleanup flags are enabled by this Draft change.
+
+The reconciliation function is covered by mocked tests for registered and
+active-upload protection, minimum age, prefix allowlisting, explicit deletion
+opt-in, bounded deletion, and fail-closed behavior on incomplete listings.
+
+
+## Worker lease fencing, retries, and Telegram idempotency
+
+The Draft branch adds two independent fencing layers:
+
+- Every media-task claim receives a fresh UUID `lease_token`. Heartbeats,
+  final status writes, retry requeues, and the EDL intermediate-output
+  checkpoint must present that exact token while the row is still
+  `running`. Stale recovery clears the token before a task can be claimed
+  again. A worker whose lease was reclaimed cannot refresh the new lease or
+  overwrite the newer worker's result.
+- Telegram webhook `update_id` values are stored in
+  `telegram_update_receipts`. Completed duplicates are acknowledged without
+  running the handler again. A concurrent in-progress duplicate receives
+  HTTP 503 so Telegram can retry; an abandoned receipt can be reclaimed after
+  30 minutes using a new UUID receipt lease. Completion and release are
+  fenced to that receipt lease.
+
+Media tasks continue to use bounded attempts (`max_attempts`) and stale
+heartbeat recovery. Retry requeues set `available_at` and use bounded exponential
+backoff starting at 30 seconds (30s, 60s, then capped at 8 minutes); the queue
+claim query ignores tasks until `available_at` is reached, preventing a hot
+failure loop. A task with a persisted EDL intermediate output or one or more individually
+checkpointed Shorts is marked failed for manual recovery instead of being
+rendered again. Each Shorts file registration and its task checkpoint share a
+single Neon transaction, so a crash cannot leave a registered Short invisible
+to stale-task recovery.
+
+Assemble and mux use a task/lease-scoped B2 object key and one Neon transaction
+to register the output media row, its production job, the unique
+`media_task_outputs(task_id, stage, output_index)` checkpoint, and the task
+result checkpoint. The unique task/stage/index key is the idempotency boundary:
+repeated registration returns the same media and production-job IDs. If a worker
+dies after that transaction but before marking the task completed, stale recovery
+requeues the task; the next claim returns the saved result checkpoint and
+the worker completes the task without rerendering or creating another media
+row/job. Direct or repeated calls to the assemble/mux functions also verify the
+current lease and read the unique stage checkpoint before any FFmpeg/B2 work. Each lease uses a distinct object
+key so a stale worker cannot overwrite the replacement worker's B2 object. A
+crash after B2 upload but before the Neon transaction can leave an unreferenced
+attempt-specific object; it is not exposed as media and is eligible for the
+existing age-gated orphan scan. The Telegram `/queue` command exposes committed
+assemble/mux checkpoint outputs for download even if the task exhausts retries.
+This is a cross-system recovery strategy, not a distributed exactly-once
+transaction between B2 and Neon.
+
+The `PostgreSQL Worker Recovery Integration` workflow starts an isolated
+PostgreSQL 16 service and tests both assemble and mux checkpoint recovery by
+running the actual queue claim, stale recovery, and `process_media_task` path.
+It does not contact the production database, B2, Telegram, or enable a worker. A stale worker may
+finish CPU work after losing its lease, but its database checkpoint and final
+task write are rejected. Any storage object created before the fenced database
+checkpoint can remain unreferenced and is handled by the separate B2 orphan
+inventory process.
+
+The webhook receipt ledger provides duplicate suppression, not a distributed
+transaction across Telegram, Neon, and external side effects. A process crash
+after an external side effect but before the receipt is marked completed can
+still require operator review; retries are not claimed to be mathematically
+exactly-once. The 30-minute reclaim window intentionally favors avoiding
+concurrent duplicate processing over immediate recovery.
+
+CI covers fresh claims, stale-token rejection, heartbeat fencing, abandoned
+receipt reclaim, duplicate receipt suppression, and existing worker/webhook
+integration paths. These changes do not activate a worker, change production
+secrets, merge the Draft PR, or deploy the application.

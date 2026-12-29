@@ -80,6 +80,89 @@ class ParisaAudioPipelineTests(unittest.TestCase):
         self.assertIn("SRT/WebVTT", SERVER)
         self.assertIn("شناسه_SRT_یا_VTT", SERVER)
 
+    def test_long_form_queue_accepts_script_text_for_automatic_parisa_tts(self):
+        node = function_node("queue_edit_render")
+        names = {arg.arg for arg in node.args.args}
+        self.assertIn("narration_text", names)
+        source = ast.get_source_segment(SERVER, node)
+        self.assertIn("split_spoken_persian_script", source)
+        self.assertIn('"narration_text": narration_text', source)
+
+    def test_worker_generates_registers_and_muxes_parisa_tts_before_completion(self):
+        source = ast.get_source_segment(SERVER, function_node("process_media_task"))
+        self.assertIn("generate_and_register_parisa_narration", source)
+        self.assertIn('payload["narration_text"]', source)
+        self.assertIn("mux_narration_and_subtitles", source)
+        helper = ast.get_source_segment(SERVER, function_node("generate_and_register_parisa_narration"))
+        self.assertIn("compose_parisa_narration", helper)
+        self.assertIn('ContentType": "audio/wav"', helper)
+        self.assertIn("media_objects", helper)
+
+    def test_narration_metadata_does_not_claim_unapproved_voice_profile(self):
+        helper = ast.get_source_segment(SERVER, function_node("generate_and_register_parisa_narration"))
+        self.assertIn('os.environ.get("PARISA_TTS_NORMALIZATION", "baseline")', helper)
+        self.assertNotIn("approved brand_v_override profile", helper)
+
+    def test_telegram_draft_render_uses_linked_spoken_script(self):
+        source = SERVER
+        self.assertIn("extract_spoken_persian_script", source)
+        self.assertIn("storyboard_script_id", source)
+        self.assertIn("narration_text=narration_text", source)
+        self.assertIn("PARISA_MAIN_BEGIN", source)
+
+    def test_worker_muxes_generated_persian_srt_when_no_manual_subtitle_is_supplied(self):
+        helper = ast.get_source_segment(SERVER, function_node("generate_and_register_parisa_narration"))
+        self.assertIn("build_parisa_srt", helper)
+        self.assertIn('"application/x-subrip"', helper)
+        self.assertIn('"subtitle_media_id"', helper)
+        worker = ast.get_source_segment(SERVER, function_node("process_media_task"))
+        self.assertIn('narration_meta["subtitle_media_id"]', worker)
+        self.assertIn('if not subtitle_id', worker)
+        self.assertIn("mux_narration_and_subtitles", worker)
+
+    def test_mux_burns_persian_captions_and_keeps_selectable_track(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("find_persian_font_dir", source)
+        self.assertIn("build_persian_subtitle_filter", source)
+        self.assertIn('"-vf", caption_filter', source)
+        self.assertIn('"libx264"', source)
+        self.assertIn('"mov_text"', source)
+        self.assertIn("burned_in_and_selectable_mp4_track", source)
+        self.assertIn("persian_caption_burnin_unavailable", source)
+
+    def test_background_music_is_optional_and_rights_gated(self):
+        source = ast.get_source_segment(SERVER, function_node("queue_edit_render"))
+        self.assertIn("background_music_media_id", source)
+        self.assertIn("music_rights_not_verified", source)
+        self.assertIn("media_music_rights", source)
+        worker = ast.get_source_segment(SERVER, function_node("process_media_task"))
+        self.assertIn('payload.get("background_music_media_id", 0)', worker)
+        mux = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("build_ducked_music_filter", mux)
+        self.assertIn("music_rights_not_verified", mux)
+
+    def test_music_rights_registration_is_owner_scoped(self):
+        source = ast.get_source_segment(SERVER, function_node("register_background_music_rights"))
+        self.assertIn("telegram_owner WHERE singleton=TRUE", source)
+        self.assertIn("validate_music_rights", source)
+        self.assertIn("monetized_youtube", source)
+
+    def test_final_mp4_quality_gate_runs_before_storage_upload(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("ffprobe", source)
+        self.assertIn("validate_probe_report", source)
+        self.assertIn("validate_audio_levels", source)
+        self.assertIn("validate_black_frame_diagnostics", source)
+        self.assertIn("full video/audio decode", source)
+        self.assertLess(source.index("validate_probe_report"), source.index("storage.upload_file"))
+
+    def test_persian_subtitle_burnin_does_not_depend_on_background_music(self):
+        source = ast.get_source_segment(SERVER, function_node("mux_narration_and_subtitles"))
+        self.assertIn("if subtitle_path:", source)
+        self.assertIn('command.extend(["-vf", caption_filter])', source)
+        self.assertIn('"background_music": "mixed_and_ducked" if music_id else "disabled"', source)
+        self.assertIn("alimiter=limit=0.95", source)
+
     def test_shorts_do_not_insert_brand_intro(self):
         planner = (ROOT / "shorts_planner.py").read_text(encoding="utf-8")
         self.assertIn('"target_aspect_ratio": "9:16"', planner)

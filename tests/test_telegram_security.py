@@ -36,7 +36,7 @@ class TelegramOwnerAccessTest(unittest.TestCase):
 
     def test_webhook_checks_owner_before_private_callback_actions(self):
         import inspect
-        source = inspect.getsource(server.telegram_webhook)
+        source = inspect.getsource(server.telegram_webhook_impl)
         self.assertLess(
             source.index('if not telegram_owner_chat_allowed'),
             source.index('if command_name.startswith("media_download:")'),
@@ -58,6 +58,30 @@ class TelegramOwnerAccessTest(unittest.TestCase):
         self.assertFalse(
             server.telegram_owner_chat_allowed("private", 12345, 12345, None)
         )
+
+    def test_owner_bootstrap_requires_explicit_matching_identity(self):
+        self.assertTrue(
+            server.telegram_owner_bootstrap_allowed(12345, 12345, "12345", "12345")
+        )
+        self.assertFalse(
+            server.telegram_owner_bootstrap_allowed(12345, 12345, None, None)
+        )
+        self.assertFalse(
+            server.telegram_owner_bootstrap_allowed(12345, 12345, "67890", "12345")
+        )
+        self.assertFalse(
+            server.telegram_owner_bootstrap_allowed(12345, 12345, "12345", "67890")
+        )
+        self.assertFalse(
+            server.telegram_owner_bootstrap_allowed(12345, 12345, "not-an-id", "12345")
+        )
+
+    def test_webhook_bootstrap_uses_preconfigured_owner_ids(self):
+        import inspect
+        source = inspect.getsource(server.telegram_webhook_impl)
+        self.assertIn('TELEGRAM_OWNER_USER_ID', source)
+        self.assertIn('TELEGRAM_OWNER_CHAT_ID', source)
+        self.assertIn('telegram_owner_bootstrap_allowed', source)
 
 
 if __name__ == "__main__":

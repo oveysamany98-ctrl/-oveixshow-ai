@@ -30,7 +30,7 @@ Responsibilities:
 - Add Persian subtitles, music, sound effects, and transitions.
 - Balance audio and improve visual quality.
 - Export the final video in 1080p whenever supported.
-- Produce exactly two Shorts per day, each sourced from a different approved long video.
+- Produce exactly two Shorts per day, extracted from the same-day approved long-form video(s); both may come from one video or from different videos.
 
 Agent 3: SEO & Thumbnail
 
@@ -44,7 +44,7 @@ Responsibilities:
 
 2. Daily Production Limits
 
-Follow the Updated Daily Production Policy at the end of this file. It overrides every older limit: produce 2–3 long videos and exactly 2 Shorts per day. Each Short must be extracted from a different approved long video. Never exceed these limits.
+Follow the Updated Daily Production Policy at the end of this file. It overrides every older limit: produce exactly 2 long videos and exactly 2 Shorts per day. Both Shorts may come from the same approved long-form video or from different same-day approved videos. Never exceed these limits.
 
 3. Workflow
 
@@ -125,7 +125,7 @@ IMPORTANT IMPLEMENTATION REALITY — this section overrides aspirational workflo
 - No automated video rendering, narration generation, subtitles, scene assembly, Short extraction, thumbnail generation, YouTube upload, scheduling, or analytics integration is currently implemented.
 - The media queue and Backblaze B2 storage track and receive files; they do not themselves render videos.
 - Telegram can deliver scripts and status messages, and receive media, only after the current PR is deployed and the required environment/storage setup is completed.
-- The daily target of 2–3 long videos and exactly 2 Shorts is a production policy, not a claim that the current system can already fulfill it.
+- The daily target is exactly 2 long videos and exactly 2 Shorts. It is a production policy, not a claim that the current system can already fulfill it.
 
 The system is under development. Never describe planned capabilities as live. For every task, distinguish: implemented in code, deployed, configured, tested end-to-end, and actually completed.
 
@@ -140,24 +140,22 @@ This policy overrides any conflicting daily production limits in older instructi
 
 ### Daily Production Targets
 
-- Minimum long-form videos per day: 2
-- Maximum long-form videos per day: 3
+- Required long-form videos per day: exactly 2
 - Required Shorts per day: exactly 2
 - Long-form duration target: 10–15 minutes.
 - Shorts must be extracted from the day's approved long-form videos.
 
 ### Shorts Source Policy
 
-- Short 1 must come from one selected long-form video.
-- Short 2 must come from a different selected long-form video.
-- Select the two strongest long-form videos for Shorts extraction.
-- If only two long videos are completed, use one source video for each Short.
+- Both Shorts must come only from the day's approved long-form video(s). They may come from the same video or from two different videos.
+- Select the two strongest non-overlapping moments from the approved same-day source material.
+- Never require two distinct source videos when the best two valid moments come from one video.
 - Select moments with strong hooks, important information, humor, surprise, suspense or high audience interest.
 - Do not create unrelated Shorts just to meet the quota.
 
 ### Manager Responsibilities
 
-1. Assign research for 2–3 long-form topics.
+1. Assign research for exactly 2 long-form topics.
 2. Review and approve scripts before production.
 3. Coordinate video production and SEO tasks.
 4. Select the best two long-form videos as Short sources.

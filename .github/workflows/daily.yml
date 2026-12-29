@@ -13,6 +13,6 @@ jobs:
         run: |
           echo "Oveixshow AI Manager started"
           echo "Daily production limit: 2 long videos"
-          echo "Daily Shorts limit: 1"
+          echo "Daily Shorts target: 2 (selected from the same-day long-form videos)"
           echo "Timezone: Europe/Istanbul"
           

@@ -1,16 +1,16 @@
 # Oveixshow Production Runbook (Phone-First MVP)
 
-This runbook describes the supported development-branch workflow. Deterministic FFmpeg analysis, EDL rendering, narration muxing, and reviewed-candidate Shorts rendering are implemented in the branch; they are not active on the live Render service until PR #12 is explicitly approved, merged, and deployed. YouTube publishing is not automated.
+This runbook describes the supported development-branch workflow. Deterministic FFmpeg analysis, EDL rendering, narration muxing, and reviewed-candidate Shorts rendering are implemented in the branch; they are not active on the live Render service until PR #13 is explicitly approved, merged, and deployed. YouTube publishing is not automated.
 
 ## Current implementation boundary
 
-- The Persian Telegram inline menu is the preferred user interface. Topic text is requested only after the owner taps a topic-creation or search action; legacy slash commands remain available for maintenance and compatibility.
+- The Persian Telegram inline menu is the preferred user interface. Use **📅 گزارش روزانه** for the current day's counts and **📊 وضعیت تولید** for job-status totals. In **📚 اسکریپت‌ها**, each saved script has one-tap actions for its full text, storyboard, scene-generation prompts, and SEO packages. Topic text is requested only after the owner taps a topic-creation or search action; legacy slash commands remain available for maintenance and compatibility.
 - Script/storyboard generation uses Gemini and consumes quota only when the owner explicitly starts a generation action. Reading saved output does not call Gemini.
 - The branch adds official read-only YouTube discovery and creator-source saving; live requests require `YOUTUBE_API_KEY` on Render.
 - The branch adds button-first clip collections, private B2 uploads, clip ordering/removal, FFmpeg smart analysis, saved EDL drafts, and guarded render submission from Telegram.
 - Smart analysis uses FFmpeg scene/silence signals, pacing profiles, optional SRT/WebVTT cue timing, and dialogue-safe protected intervals. It does not understand story meaning or transcribe audio.
 - The optional Claude edit-planning module remains a separate paid opt-in; it is not required for deterministic smart analysis and requires `ANTHROPIC_API_KEY` plus `ANTHROPIC_MODEL`.
-- Visual generation is still a manual step. A production video-generation API and fixed voice provider/voice ID are not yet configured inside the backend.
+- Visual/video generation and source-clip selection still include manual steps. The Draft branch has a configured tiny-ava v2 CPU Parisa TTS adapter; this does not mean the owner's sample-3 voice candidate has final human approval or that production defaults are approved.
 - Do not mark a video delivered until a playable MP4 has been checked.
 
 ## Mandatory Parisa opening and Oveix Show logo motion
@@ -33,7 +33,7 @@ For a final narrated long-form export, supply a full-timeline narration audio fi
 2. Save the returned script ID.
 3. Retrieve `/script <id>` and review factual claims, Persian wording, story arc, and runtime.
 4. Retrieve `/storyboard <id>`. Confirm scene durations add up to the target 10–15 minutes and that every scene has a clear visual purpose.
-5. Retrieve `/visuals <id>` (retrieval command not yet wired). Each generation prompt must be standalone and specify the correct aspect ratio and clip duration.
+5. Tap **🎥 پرامپت‌های تصویری** beside the saved script, or use `/visuals <id>`, to receive each standalone scene-generation prompt as a separate copy-ready Telegram message. Review aspect ratio, clip duration, host continuity, and scene numbering before generating footage.
 
 ### 2. Generate footage with the selected visual-generation tool
 1. Open the selected video-generation tool on the phone and use one scene brief at a time.
@@ -45,17 +45,19 @@ For a final narrated long-form export, supply a full-timeline narration audio fi
 ### 3. Assemble the long video
 1. Import the scene clips into a phone editor such as CapCut, if available to the owner.
 2. In the ready Telegram clip collection, designate one dedicated 1–30 second clip as **Parisa on-screen intro** or **Parisa voice intro**. Run **تحلیل هوشمند تدوین** to create a saved draft EDL. The plan places the selected Parisa intro first, then the approved OVEIX SHOW logo motion for 8.04 seconds, then main content. The render action remains blocked until the approved logo-motion file is uploaded to private B2 and registered from the **/media** list. Registration verifies its 8.04-second duration and 16:9 aspect ratio.
-3. Add the full-timeline Persian narration and optional SRT/WebVTT subtitles through the narration finishing stage. The narration file must be silent during the Parisa/logo interval; the worker verifies the opening silence with FFmpeg before muxing and blocks the output if the speech would overlap the intro. Add music only after its commercial YouTube licence is verified and recorded; background-music mixing is not yet implemented.
+3. Add the full-timeline Persian narration and optional SRT/WebVTT subtitles through the narration finishing stage. The narration file must be silent during the Parisa/logo interval; the worker verifies the opening silence with FFmpeg before muxing and blocks the output if the speech would overlap the intro. Background music is optional and remains off by default. Draft supports owner-uploaded music only after the rights registry validates monetized-YouTube synchronization permission and supporting evidence; this is an owner attestation, not independent legal verification.
 4. Use only licensed, original, or otherwise permitted music and footage.
 5. Export MP4, 16:9, preferably 1080p at 30 FPS.
 6. Watch the exported file from beginning to end. Check missing scenes, audio sync, subtitle readability, black frames, and playback.
 
 ### 4. Produce the two Shorts
-1. Select two strongest self-contained moments from the approved long-form video(s) of the same production day; they may come from the same or different long videos.
-2. Use the storyboard timecodes to locate the moments. Do not invent a source segment.
-3. Reframe or regenerate footage vertically at 9:16 when a landscape crop would cut off important action or the host.
-4. Add a strong opening hook and readable Persian subtitles.
-5. Export each as MP4, preferably 1080x1920. Verify both files play correctly.
+1. Upload the approved same-day long-form MP4 file(s) to the private Telegram media library and note their media IDs from `/media`.
+2. Select two self-contained moments from the final rendered video(s), using their actual final-render timecodes. They may come from the same or different same-day long videos. Each range must be 15–60 seconds, and two ranges from one source must not overlap.
+3. In Telegram, tap **✂️ ساخت دو شورت** and send one of the exact commands shown:
+   - Same source: `/shortsrender MEDIA_ID START1 END1 START2 END2`
+   - Two sources: `/shortsrender MEDIA_ID1 MEDIA_ID2 START1 END1 START2 END2`
+4. The bot validates owner scope, same-day source videos, range lengths, and overlap before queueing exactly two 9:16 renders. This step uses the supplied timecodes; it does not detect highlights, call Gemini, or invent scenes.
+5. Wait for the worker to finish, then retrieve both files from `/queue` or `/media`. The original source audio is retained. Check the source moment, framing, audio, duration, and playback on a phone. This manual render does not generate captions or hook overlays; add/review captions separately before publication if required.
 
 ### 5. Deliver files through Telegram
 1. Send each completed MP4 to the private bot when it is within Telegram's supported upload limit.
@@ -115,7 +117,7 @@ The branch contains two server-side assembly tools. They are not available on th
 
 ## Telegram clip collections and rough-cut (development branch)
 
-These controls are in PR #12 and are not live until the branch is approved for merge and deployment.
+These controls are in PR #13 Draft and are not live on the production service unless the PR is separately approved, merged, and deployed.
 
 1. Tap **🎞 مجموعه کلیپ‌ها** in the Persian inline menu.
 2. Upload user-owned video clips through the one-time private B2 upload link. Use **➕ افزودن کلیپ دیگر** for additional files.
@@ -134,4 +136,65 @@ Processing runs through the PostgreSQL-backed queue described below. If a worker
 
 `/assemble` and `/mux` now insert requests into the PostgreSQL table `media_processing_tasks`. The Render web process is configured with `DISABLE_MEDIA_WORKER=1`; the GitHub Actions one-task worker owns the queue. It claims at most one task per run with `FOR UPDATE SKIP LOCKED`, stores status/results/errors, and sends the owner a Telegram message when processing ends. The workflow is gated by `MEDIA_WORKER_ENABLED=true` and uses the repository Actions secrets described in `WORKER_DEPLOYMENT.md`. `/queue` shows the latest 20 requests. Each task gets at most two attempts. A task left in `running` after a process interruption is eligible for recovery after 60 minutes; recovery is checked periodically. This queue survives app restarts because the task record is in Postgres, but it is not an independent worker service and should be treated as a single-Render-instance MVP. Do not merge/deploy until CI passes and an end-to-end test with B2 media has been run.
 
-Operational caveats: GitHub Actions is a scheduled, temporary worker, not an always-on service; scheduled starts may be delayed and at most one task is processed per run. The PostgreSQL queue preserves pending work between runs. Delivery is at-least-once: if a worker stops after uploading an output but before marking the task complete, a retry may create a duplicate output. A prior B2/FFmpeg smoke task verified download, normalization, concatenation, upload, and database registration; it did not validate AI editing or publish-ready quality. Check `/queue` and `/media` before retrying manually.
+Operational caveats: GitHub Actions is a temporary one-task runner, not an always-on service; scheduled starts may be delayed and scheduled workflows run from the repository default branch. The Draft branch adds lease fencing and stage-indexed output checkpoints for assemble/mux, preventing duplicate committed database outputs after a checkpointed crash; a B2 object uploaded before its database checkpoint can still remain as an unreferenced attempt object. CI validates synthetic/isolated paths only. It does not prove a real branded video, live Telegram-to-B2 delivery, or daily production reliability. Check `/queue` and `/media` before retrying manually.
+
+
+## Draft readiness snapshot — 2026-12-29
+
+- PR #13 remains open and Draft. Validation baseline commit `1704363e9c66554d8d0f4b18278316d6dfe5cfce` completed all 13 GitHub Actions workflows successfully (13 success, 0 failure, 0 cancelled, 0 pending). This includes PostgreSQL worker recovery, system tests, PR checks, Telegram webhook sandbox, isolated B2 smoke, Parisa CPU TTS/video E2E, and thumbnail validation.
+- The PostgreSQL integration exercised an isolated PostgreSQL 16 CI container, the one-shot worker, synthetic FFmpeg footage, and simulated B2/Telegram boundaries. It is not a live production or staging rehearsal.
+- The Parisa delivery-preset workflow generated five initial audition presets and nine repeat WAVs across three warm presets. The repeatability audit found zero duration spread per preset and minimum pairwise waveform correlations of approximately 0.978–0.979. ASR WER/CER varied across repeats and remain diagnostic proxies only; they do not measure naturalness, prosody, MOS, or voice identity.
+- The delivery-preset workflow uploaded two temporary GitHub Actions artifacts: `parisa-tiny-ava-v2-delivery-presets` and `parisa-tiny-ava-v2-repeatability-9samples`. They expire after 14 days; use them for controlled audition only, not as a production voice approval.
+- Sample 3 (`brand_v_override`) remains the owner's current audition candidate only. No final Parisa voice profile is approved or locked; the neutral `baseline` remains the general worker default.
+- Still not accepted as daily-use ready: isolated staging identities for Render, Neon, B2, and Telegram; owner-supervised real-media rehearsal; review of the actual long-form and two Shorts; and separate human approval of Parisa's voice.
+- The approved logo-motion MP4 must be uploaded and registered in the intended private media environment before a branded render can be accepted. Keep its exact 8.04-second identity; do not substitute an approximation.
+- The target remains two long-form videos and two Shorts per day, with both Shorts sourced from approved same-day long-form outputs. This is a product target, not a demonstrated daily throughput guarantee.
+- No production worker activation, paid generation, YouTube publishing, merge, or deployment is authorized by this runbook.
+
+## Draft readiness audit — 2026-12-29
+
+This is a read-only evidence snapshot. It does not authorize resource creation, credential changes, a staging media task, merge, or deployment.
+
+- Pull request #13 is open and Draft, not merged. Reviewed head: `f5b0e24aaca99ace0a097751683bd04bddf760ab`.
+- GitHub Actions for that exact head returned 13 workflow runs; all 13 are completed successfully, with zero failed or in-progress runs. The set includes the full System Test, PR Checks, Persian Thumbnail Validation, Telegram Webhook Sandbox, PostgreSQL Worker Recovery, isolated B2 smoke, Parisa CPU/TTS/video checks, pronunciation/model comparison, and Delivery Presets. The Delivery Presets run is complete; do not describe it as still in progress. This is 13 observed runs, not 14.
+- Render inventory currently exposes only one service: `-oveixshow-ai` (web service ID `srv-dco4d6uk1f9s73aiv1a0`). No separate staging service is present in the connected inventory.
+- Neon inventory currently exposes one project, `my-neon-project` (project ID `frosty-mud-95537732`), with only the `production` branch (`br-billowing-sunset-blac1dfz`). No isolated staging project/branch is present in the connected inventory.
+- A separate private B2 staging bucket and a separate staging Telegram bot/token have not been evidenced in this audit. Their existence must remain **unverified**, not assumed.
+- The approved 8.04-second logo-motion MP4 is documented as a Library asset, but there is no evidence here that its exact bytes/checksum have been transferred to a private staging bucket or registered in staging Neon. Therefore branded staging render remains blocked. Do not register it against the production bot, production bucket, or production database.
+- The safe logo path remains: after staging isolation is independently confirmed and separately authorized, upload the exact owner-approved MP4 through the staging bot; verify MP4, 640×360, measured duration near 8.04 seconds, and a recorded SHA-256; then use staging `/media` → `ثبت لوگوموشن` and verify the owner-scoped media reference. Never substitute a recreated logo.
+
+**Current decision: NO-GO for real-media staging.** CI success proves only the checked synthetic/isolated paths. The next external prerequisites are a distinct staging Render service, Neon project, private B2 bucket, and Telegram bot. Creating or configuring those resources may incur cost or alter external settings, so it requires separate explicit owner authorization. Until then, continue only with Draft code/docs and synthetic CI; do not expose, rotate, or change any secret.
+
+
+## Draft readiness audit — verified current head 2026-12-29 (supersedes earlier CI snapshots)
+
+- PR #13 is still open, Draft, and not merged. Current head: `880e4941ffeec5a94d900e8d614d7fe4721a0278`.
+- GitHub Actions for this exact head returned 13 workflow runs. All 13 runs are completed successfully, and each run's single job is completed successfully: Telegram Webhook Sandbox (52421845741), Parisa TTS Adapter Validation (52421845723), Oveixshow Persian Thumbnail Validation (52421845703), Isolated B2 Integration Smoke (52421845758), Parisa tiny-ava v2 Real CPU Smoke Test (52421845727), PostgreSQL Worker Recovery Integration (52421845738), Parisa TTS to Video End-to-End Smoke (52421845808), Oveixshow System Test (52421845714), Parisa Human Audition — Warm Baseline (52421845705), Parisa Persian TTS Model Comparison (52421845719), Parisa Persian Pronunciation Normalization Experiments (52421845742), Oveixshow Pull Request Checks (52421845779), and Parisa tiny-ava v2 Delivery Presets (52421845739). This supersedes older notes that said the latest thumbnail changes had no fresh Actions run or that Delivery Presets remained in progress.
+- The current Render service inventory still contains only the existing `-oveixshow-ai` Web Service. It is configured to deploy `main`, with auto-deploy enabled, public URL `https://oveixshow-ai.onrender.com`, and Preview Environments disabled. Do not repoint this service to the Draft branch: that would change the code path serving the existing public Production URL.
+- The existing Render service has these environment-variable names configured: `B2_APPLICATION_KEY`, `B2_BUCKET_NAME`, `B2_ENDPOINT_URL`, `B2_KEY_ID`, `DATABASE_URL`, `DISABLE_MEDIA_WORKER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `MCP_API_KEY`, and `TELEGRAM_BOT_TOKEN`. Values were not read or copied. These names establish that the current service has production integration settings, not that safe staging equivalents exist.
+- A separate Render service, isolated Neon staging database, private B2 staging bucket, and separate Telegram staging bot have not been evidenced. Do not copy production credentials into a Draft service. In particular, startup runs database recovery/schema work and registers a Telegram webhook; a Draft instance using production credentials could mutate production state and redirect the production bot webhook.
+- Therefore CI is green for the exact current Draft head, but live staging deployment remains blocked until isolated credentials and resource identities are supplied and verified. The correct deployment target is a separate staging service with its own Neon/B2/Telegram identities, not the current main-bound service. Do not merge, repoint the current service, enable the production worker, or create paid resources as a workaround.
+
+
+## Draft update — Render liveness endpoint (2026-12-29)
+
+- Added a minimal `GET /healthz` endpoint returning only `{"ok":true}`. It is a process liveness signal only; it does not claim that Neon, B2, Telegram, or Gemini are ready and exposes no credential or dependency details.
+- Explicitly exempted only `/healthz` from MCP API-key middleware so Render's unauthenticated health probe can reach it. Existing MCP routes remain API-key protected; Telegram and media routes retain their existing behavior.
+- Added unit tests for the response and middleware exemption. Updated PR Checks to run on Draft-branch pushes affecting server/tests/workflow and to curl `/healthz` during the server startup smoke test.
+- Validation caveat: the 13/13 successful workflow set still applies to code head `880e4941ffeec5a94d900e8d614d7fe4721a0278`. Workflow run `52422826231` was observed in progress for an earlier intermediate commit and predates the final middleware exemption/test updates. The final Draft head must receive a fresh successful PR-check run before this liveness addition is considered CI-validated. Do not configure Render health checks or deploy based solely on the older 13/13 evidence.
+- The existing Production Render service was not changed; no merge, deployment, secret change, resource creation, or worker activation occurred.
+
+
+## Exact-head CI and staging status — 2026-12-29
+
+- Rechecked PR #13 current head `2abba5f261a49943e9693e730369be203da67b9c`. It remains open, Draft, and unmerged.
+- All 13 GitHub Actions pull_request runs for this exact head completed successfully; each of the 13 latest-attempt jobs was separately inspected and completed successfully. PR Checks job `162167268758` passed compile/import, FFmpeg narration/subtitle mux smoke, public `/healthz`, and MCP API-key protection.
+- The commit after code head `8dbebe2c999c3f92f5d5b31981a722531eb6b28c` is documentation-only and changes only `STAGING_DEPLOYMENT_CHECKLIST.md`; no application code or workflow changed. Unlike older snapshots in this runbook, this exact-head run is current evidence for PR head `2abba5f261a49943e9693e730369be203da67b9c`.
+- Infrastructure remains isolated from Draft: Render exposes only the existing Production web service on `main`; Neon exposes only the Production project and its `production` branch. A separate staging B2 bucket and Telegram bot/token have not been evidenced. Therefore no safe live staging deployment or real-media rehearsal can be completed yet.
+- Keep `DISABLE_MEDIA_WORKER=1` for web service and do not enable `MEDIA_WORKER_ENABLED` against Production. Do not repoint the current Render service, copy Production credentials, or register a staging webhook until all separate staging identities are verified.
+- No secrets were read/copied, no paid resources were created, and no Production configuration, webhook, worker, merge, or deployment was changed.
+
+
+## Telegram owner bootstrap configuration (Draft security control)
+
+For a fresh bot database with no `telegram_owner` row, first-owner claim is fail-closed. Before exposing a staging bot, configure both `TELEGRAM_OWNER_USER_ID` and `TELEGRAM_OWNER_CHAT_ID` through the staging service's protected environment/secret settings. Both must match the intended owner's numeric Telegram user ID and private chat ID; missing, malformed, or mismatched values cannot claim ownership. Do not place these identifiers in repository files, logs, screenshots, or public documentation. Existing installations with a populated owner row continue to authenticate against that stored row. This configuration requirement applies to fresh staging bootstrap and must not be used to alter Production owner state during Draft validation.

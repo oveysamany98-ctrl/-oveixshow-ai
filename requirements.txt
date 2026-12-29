@@ -7,3 +7,4 @@ pydantic
 psycopg[binary]
 boto3
 imageio-ffmpeg
+Pillow>=10.4,<13

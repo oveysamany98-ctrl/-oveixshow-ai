@@ -64,6 +64,49 @@ class DailyShortsPlannerTests(unittest.TestCase):
         plans = build_daily_shorts_plans(candidates, [101, 102])
         self.assertEqual([p["candidate_id"] for p in plans], ["a", "b"])
 
+
+    def test_parse_manual_same_source_telegram_request(self):
+        from shorts_planner import parse_manual_shorts_render_command
+        media_ids, candidates = parse_manual_shorts_render_command(
+            "/shortsrender 101 10 42 80 118"
+        )
+        self.assertEqual(media_ids, [101])
+        self.assertEqual([item["source_media_id"] for item in candidates], [101, 101])
+        self.assertEqual([item["start_seconds"] for item in candidates], [10.0, 80.0])
+
+    def test_parse_manual_two_source_telegram_request(self):
+        from shorts_planner import parse_manual_shorts_render_command
+        media_ids, candidates = parse_manual_shorts_render_command(
+            "/shortsrender 101 102 10 42 20 55"
+        )
+        self.assertEqual(media_ids, [101, 102])
+        self.assertEqual([item["source_media_id"] for item in candidates], [101, 102])
+
+    def test_manual_request_rejects_bad_ranges_overlap_and_nonfinite_values(self):
+        from shorts_planner import parse_manual_shorts_render_command
+        bad = [
+            "/shortsrender 101 10 20 80 118",
+            "/shortsrender 101 10 42 30 60",
+            "/shortsrender 101 10 nan 80 118",
+            "/shortsrender 101 0 42 80 118 102",
+            "/shortsrender 101 101 10 42 80 118",
+        ]
+        for command in bad:
+            with self.subTest(command=command):
+                with self.assertRaises(ShortsPlanError):
+                    parse_manual_shorts_render_command(command)
+
+    def test_short_render_keeps_source_audio_and_is_honest_about_captions(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        renderer = (root / "edit_renderer.py").read_text(encoding="utf-8")
+        server_source = (root / "server.py").read_text(encoding="utf-8")
+        self.assertIn('preserve_audio = purpose in {"brand_intro", "short_highlight"}', renderer)
+        self.assertIn('command += ["-map", "0:a:0"', renderer)
+        self.assertIn("صدای اصلی حفظ شده است", server_source)
+        self.assertIn("این مرحله زیرنویس جداگانه اضافه نمی‌کند", server_source)
+        self.assertNotIn("نریشن و زیرنویس هنوز باید به هر خروجی اضافه شوند", server_source)
+
     def test_ignores_out_of_range_and_unknown_sources(self):
         candidates = self.candidates + [
             {"candidate_id": "too-long", "source_media_id": 101, "start_seconds": 0,

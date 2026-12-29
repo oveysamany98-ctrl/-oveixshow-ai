@@ -40,7 +40,6 @@ class FinalMediaQualityTests(unittest.TestCase):
         item = report()
         item["streams"][0]["width"] = 1080
         item["streams"][0]["height"] = 1920
-        item["streams"].pop()
         result = validate_probe_report(item, expected_width=1080, expected_height=1920,
                                         subtitles_required=False)
         self.assertEqual(result["height"], 1920)

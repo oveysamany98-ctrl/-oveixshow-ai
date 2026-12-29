@@ -7924,8 +7924,31 @@ _NEON_STORAGE_SMOKE_USED = False
 async def neon_storage_smoke(request):
     """One-time, token-gated live S3 smoke test for the isolated Neon staging bucket."""
     global _NEON_STORAGE_SMOKE_USED
+    if request.method == "GET":
+        return HTMLResponse(
+            """<!doctype html><meta name="viewport" content="width=device-width">
+            <title>Neon staging smoke test</title><pre id="result">Running secure staging check…</pre>
+            <script>
+            (async () => {
+              const token = decodeURIComponent(location.hash.slice(1));
+              history.replaceState(null, "", location.pathname);
+              const out = document.getElementById("result");
+              if (!token) { out.textContent = "Missing one-time authorization."; return; }
+              try {
+                const response = await fetch(location.pathname, {
+                  method: "POST",
+                  headers: {"Authorization": "Bearer " + token}
+                });
+                out.textContent = await response.text();
+              } catch (_) { out.textContent = "Request failed; contact the project owner."; }
+            })();
+            </script>""",
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        )
+
     expected = (os.environ.get("NEON_STORAGE_SMOKE_TOKEN") or "").strip()
-    supplied = (request.query_params.get("token") or "").strip()
+    authorization = (request.headers.get("authorization") or "").strip()
+    supplied = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
     if not expected or not supplied or not hmac.compare_digest(supplied, expected):
         return JSONResponse(
             {"ok": False, "error": "not_found"},
@@ -7957,11 +7980,11 @@ async def neon_storage_smoke(request):
             headers={"Cache-Control": "no-store"},
         )
 
-    client, bucket = b2_storage_client()
     object_key = "staging-smoke/pr18-" + uuid.uuid4().hex + ".txt"
     payload = b"OVEIXSHOW NEON STAGING S3 SMOKE TEST\\n"
     uploaded = False
     try:
+        client, bucket = b2_storage_client()
         client.put_object(
             Bucket=bucket,
             Key=object_key,
@@ -8010,9 +8033,19 @@ async def neon_storage_smoke(request):
                 client.delete_object(Bucket=bucket, Key=object_key)
             except Exception:
                 logging.error("Neon staging smoke cleanup failed.")
-        logging.error("Neon staging smoke failed: %s", type(exc).__name__)
+        error_code = None
+        http_status = None
+        if isinstance(exc, ClientError):
+            error_code = exc.response.get("Error", {}).get("Code")
+            http_status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        logging.error(
+            "Neon staging smoke failed: type=%s code=%s http_status=%s",
+            type(exc).__name__,
+            error_code or "n/a",
+            http_status or "n/a",
+        )
         return JSONResponse(
-            {"ok": False, "error": type(exc).__name__},
+            {"ok": False, "error": type(exc).__name__, "provider_code": error_code},
             status_code=502,
             headers={"Cache-Control": "no-store"},
         )
@@ -8060,7 +8093,7 @@ if __name__ == "__main__":
         Route("/media/upload/{token}", media_upload_page, methods=["GET"]),
         Route("/media/presign", media_presign, methods=["POST"]),
         Route("/media/complete", media_complete, methods=["POST"]),
-        *([Route("/media/__neon-storage-smoke", neon_storage_smoke, methods=["GET"])] if os.environ.get("NEON_STORAGE_SMOKE_TOKEN") else []),
+        *([Route("/media/__neon-storage-smoke", neon_storage_smoke, methods=["GET", "POST"])] if os.environ.get("NEON_STORAGE_SMOKE_TOKEN") else []),
     ])
     asyncio.run(register_telegram_webhook())
     starlette_app.router.lifespan_context = combined_media_worker_lifespan(mcp_lifespan)

@@ -69,6 +69,38 @@ class B2StorageContractTest(unittest.TestCase):
         self.assertEqual(kwargs["region_name"], "us-east-1")
         self.assertEqual(kwargs["config"].s3["addressing_style"], "path")
 
+    def test_generic_s3_rejects_endpoint_with_credentials_or_query(self):
+        env = {
+            "S3_ENDPOINT_URL": "https://user:pass@storage.example.test/?token=bad",
+            "S3_ACCESS_KEY_ID": "staging-key",
+            "S3_SECRET_ACCESS_KEY": "staging-secret",
+            "S3_BUCKET_NAME": "oveixshow-staging-media",
+            "S3_REGION": "us-east-1",
+            "B2_ENDPOINT_URL": "",
+            "B2_KEY_ID": "",
+            "B2_APPLICATION_KEY": "",
+            "B2_BUCKET_NAME": "",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            with self.assertRaisesRegex(RuntimeError, "clean HTTPS"):
+                server.b2_storage_client()
+
+    def test_generic_s3_rejects_invalid_bucket_name(self):
+        env = {
+            "S3_ENDPOINT_URL": "https://storage.example.test",
+            "S3_ACCESS_KEY_ID": "staging-key",
+            "S3_SECRET_ACCESS_KEY": "staging-secret",
+            "S3_BUCKET_NAME": "bad..bucket",
+            "S3_REGION": "us-east-1",
+            "B2_ENDPOINT_URL": "",
+            "B2_KEY_ID": "",
+            "B2_APPLICATION_KEY": "",
+            "B2_BUCKET_NAME": "",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            with self.assertRaisesRegex(RuntimeError, "valid bucket name"):
+                server.b2_storage_client()
+
     def test_generic_s3_configuration_fails_closed_when_incomplete(self):
         env = {
             "S3_ENDPOINT_URL": "https://storage.example.test",

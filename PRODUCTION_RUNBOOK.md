@@ -51,11 +51,13 @@ For a final narrated long-form export, supply a full-timeline narration audio fi
 6. Watch the exported file from beginning to end. Check missing scenes, audio sync, subtitle readability, black frames, and playback.
 
 ### 4. Produce the two Shorts
-1. Select two strongest self-contained moments from the approved long-form video(s) of the same production day; they may come from the same or different long videos.
-2. Use the storyboard timecodes to locate the moments. Do not invent a source segment.
-3. Reframe or regenerate footage vertically at 9:16 when a landscape crop would cut off important action or the host.
-4. Add a strong opening hook and readable Persian subtitles.
-5. Export each as MP4, preferably 1080x1920. Verify both files play correctly.
+1. Upload the approved same-day long-form MP4 file(s) to the private Telegram media library and note their media IDs from `/media`.
+2. Select two self-contained moments from the final rendered video(s), using their actual final-render timecodes. They may come from the same or different same-day long videos. Each range must be 15–60 seconds, and two ranges from one source must not overlap.
+3. In Telegram, tap **✂️ ساخت دو شورت** and send one of the exact commands shown:
+   - Same source: `/shortsrender MEDIA_ID START1 END1 START2 END2`
+   - Two sources: `/shortsrender MEDIA_ID1 MEDIA_ID2 START1 END1 START2 END2`
+4. The bot validates owner scope, same-day source videos, range lengths, and overlap before queueing exactly two 9:16 renders. This step uses the supplied timecodes; it does not detect highlights, call Gemini, or invent scenes.
+5. Wait for the worker to finish, then retrieve both files from `/queue` or `/media`. Check the source moment, framing, audio, duration, and playback on a phone. Caption generation and hook overlays are not part of this manual render action.
 
 ### 5. Deliver files through Telegram
 1. Send each completed MP4 to the private bot when it is within Telegram's supported upload limit.

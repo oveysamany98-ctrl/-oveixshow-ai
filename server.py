@@ -7749,6 +7749,11 @@ async def telegram_webhook_impl(request: Request):
                 f"درخواست‌های Gemini: {report['gemini_requests_today']}/{report['gemini_request_limit']}\n"
                 f"ویدیوهای بلند تکمیل‌شده: {report['completed_long_videos']}\n"
                 f"شورت‌های تکمیل‌شده: {report['completed_shorts']}\n"
+                f"کارهای رسانه‌ای: در انتظار {report.get('queued_media_tasks', 0)} | "
+                f"در حال اجرا {report.get('active_media_tasks', 0)} | "
+                f"خطا {report.get('failed_media_tasks', 0)}\n"
+                f"اجرای اسکریپت: فعال {report.get('active_script_runs', 0)} | "
+                f"خطا {report.get('failed_script_runs', 0)}\n"
                 "پرونده‌های ورودی: " + str(report.get("media_jobs_total", 0)) + "\n"
                 + ("\n".join(job_lines) if job_lines else "هنوز پرونده‌ای در صف نیست.")
                 + "\n\n" + report["note"]

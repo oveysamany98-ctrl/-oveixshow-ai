@@ -2235,6 +2235,7 @@ def b2_storage_client():
             raise RuntimeError("S3-compatible object storage configuration is incomplete.")
         if not endpoint.startswith("https://"):
             raise RuntimeError("S3_ENDPOINT_URL must be an HTTPS S3 endpoint.")
+        import re
         if not re.fullmatch(r"[a-z0-9-]+", region):
             raise RuntimeError("S3_REGION must be a valid lowercase region identifier.")
         import boto3

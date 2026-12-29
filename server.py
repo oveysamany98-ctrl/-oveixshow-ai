@@ -2170,6 +2170,46 @@ def media_rows_have_same_owner(rows):
 
 
 def b2_storage_client():
+    """Return the configured private S3-compatible media client.
+
+    Backblaze B2 remains the default for existing deployments. Neon Object
+    Storage is an explicit opt-in for isolated staging only; it never falls
+    back to B2 credentials and requires the dedicated STAGING_MEDIA_BUCKET.
+    """
+    backend = (os.environ.get("STORAGE_BACKEND") or "b2").strip().lower()
+    if backend == "neon":
+        endpoint = (os.environ.get("AWS_ENDPOINT_URL_S3") or "").strip().rstrip("/")
+        access = (os.environ.get("AWS_ACCESS_KEY_ID") or "").strip()
+        secret = (os.environ.get("AWS_SECRET_ACCESS_KEY") or "").strip()
+        region = (os.environ.get("AWS_REGION") or "").strip()
+        bucket = (os.environ.get("STAGING_MEDIA_BUCKET") or "").strip()
+        if not all((endpoint, access, secret, region, bucket)):
+            raise RuntimeError("Neon staging Object Storage is not configured.")
+        if not endpoint.startswith("https://"):
+            raise RuntimeError("AWS_ENDPOINT_URL_S3 must be an HTTPS Neon S3 endpoint.")
+        import re
+        if not re.fullmatch(
+            r"https://br-[a-z0-9-]+\.storage\.c-[0-9]+\.[a-z0-9-]+\.aws\.neon\.tech",
+            endpoint,
+        ):
+            raise RuntimeError("AWS_ENDPOINT_URL_S3 must be a Neon branch storage endpoint.")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", bucket):
+            raise RuntimeError("STAGING_MEDIA_BUCKET is not a valid bucket name.")
+        import boto3
+        from botocore.config import Config
+        client = boto3.client(
+            "s3",
+            endpoint_url=endpoint,
+            aws_access_key_id=access,
+            aws_secret_access_key=secret,
+            region_name=region,
+            config=Config(s3={"addressing_style": "path"}),
+        )
+        return client, bucket
+
+    if backend != "b2":
+        raise RuntimeError("STORAGE_BACKEND must be either 'b2' or 'neon'.")
+
     endpoint = (os.environ.get("B2_ENDPOINT_URL") or "").strip().rstrip("/")
     access = (os.environ.get("B2_KEY_ID") or "").strip()
     secret = (os.environ.get("B2_APPLICATION_KEY") or "").strip()
@@ -2179,7 +2219,7 @@ def b2_storage_client():
     if not endpoint.startswith("https://"):
         raise RuntimeError("B2_ENDPOINT_URL must be an HTTPS S3 endpoint.")
     import re
-    match = re.search(r"s3\.([a-z0-9-]+)\.backblazeb2\.com$", endpoint.removeprefix("https://"))
+    match = re.search(r"s3\\.([a-z0-9-]+)\\.backblazeb2\\.com$", endpoint.removeprefix("https://"))
     if not match:
         raise RuntimeError("B2_ENDPOINT_URL must match https://s3.<region>.backblazeb2.com.")
     import boto3

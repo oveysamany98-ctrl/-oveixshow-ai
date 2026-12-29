@@ -7448,6 +7448,10 @@ async def telegram_webhook_impl(request: Request):
                         {"text": f"🎬 بستهٔ سئوی شورت #{script_id}", "callback_data": f"script_shortseo:{script_id}"},
                         {"text": f"📖 متن #{script_id}", "callback_data": f"script_full:{script_id}"},
                     ])
+                    buttons.append([
+                        {"text": f"🧩 استوری‌بورد #{script_id}", "callback_data": f"script_storyboard:{script_id}"},
+                        {"text": f"🎥 پرامپت‌های تصویری #{script_id}", "callback_data": f"script_visuals:{script_id}"},
+                    ])
                 await telegram_send(
                     chat_id,
                     "آخرین اسکریپت‌های ذخیره‌شده:\n" + "\n".join(lines) + "\n\nبرای مشاهدهٔ بستهٔ سئوی قبلی، دکمهٔ «بستهٔ سئو» را بزن؛ اگر بسته‌ای نباشد، همان‌جا ساخته می‌شود. دکمهٔ «ساخت مجدد» یک درخواست Gemini مصرف می‌کند.",

@@ -3302,7 +3302,7 @@ def mux_narration_and_subtitles(
                 command.extend(["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"])
             else:
                 command.extend(["-c:v", "copy"])
-            command.extend(["-c:a", "aac", "-b:a", "192k", "-t", f"{video_duration:.3f}"])
+            command.extend(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-t", f"{video_duration:.3f}"])
             if subtitle_path:
                 command.extend(["-c:s", "mov_text"])
             else:

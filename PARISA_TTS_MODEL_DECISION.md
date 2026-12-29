@@ -147,20 +147,15 @@ The owner selected the third pronunciation experiment, `brand_v_override`, as th
 The owner explicitly requested that the final voice remain unapproved until human listening evaluation is completed.
 
 
-## Final voice selection — 2026-12-28
+## Historical voice-profile status — superseded on 2026-12-29
 
-The channel owner has now explicitly instructed that the previously selected `brand_v_override` sample be finalized as the project's **approved default Parisa TTS voice configuration for the Draft implementation**.
+A previous Draft revision recorded `brand_v_override` as the default Parisa profile. That status is superseded by the owner's later clarification: sample 3 is the current **human-audition candidate only**, not final voice approval and not a locked production default.
 
-- Model: tiny-ava v2, Parisa speaker ID 0.
-- Selected pronunciation mode: `brand_v_override`.
-- Selected audition file: `parisa-brand_v_override.wav`.
-- The brand pronunciation override retains the requested voiced V sound.
-- This supersedes the earlier provisional-only status of this sample for project selection.
-- This approval records the owner's explicit direction to finalize this configuration. It is not a claim that an independent listener or objective MOS test has verified naturalness, emotional range, or perfect Persian pronunciation; those qualities remain subjective and can be revised if the owner dislikes the sound.
-- Keep the implementation on `feature/parisa-persian-tts` / PR #13. Do not merge, deploy, or enable production queue processing without separate explicit authorization.
-- Next implementation work may wire this approved default into the Draft-only narration path and run an end-to-end generated-video smoke test.
-
-
+- Keep tiny-ava v2 / Parisa speaker ID 0 as the selected technical model.
+- Keep `brand_v_override` available for explicit audition and comparison workflows only.
+- The general adapter and worker defaults use `baseline`, speed 1.0, pitch shift 0.0, and pitch range 1.05 until the owner separately approves a final voice configuration.
+- Human approval of pronunciation, naturalness, warmth, pacing, and fatigue remains an independent acceptance gate.
+- Keep all work on `feature/parisa-persian-tts` / PR #13. No merge, production deploy, worker activation, or paid generation is authorized by this evaluation choice.
 
 ## Owner human review — sample 1 accepted for tone and pauses, not final voice — 2026-12-29
 

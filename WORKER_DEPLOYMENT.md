@@ -181,14 +181,18 @@ The Draft branch's `.github/workflows/media-worker.yml` restores a cache keyed b
 the pinned tiny-ava v2 model and Persian G2P asset identities. On a cache miss,
 it downloads the three upstream ONNX files and verifies the tiny-ava SHA-256
 and both G2P Git blob IDs before installing `requirements-tts.txt`. Each
-one-task runner receives `PARISA_TTS_MODEL_DIR` plus the approved profile
-(`brand_v_override`, speed 0.96, pitch shift 0.02, pitch range 1.12).
+one-task runner receives `PARISA_TTS_MODEL_DIR` plus the neutral, unapproved
+production-safe defaults (`baseline`, speed 1.0, pitch shift 0.0, pitch range
+1.05). Sample 3 (`brand_v_override`) remains an audition candidate only and is
+used only by explicit audition/comparison workflows until the owner approves a
+final voice profile.
 
 The cache is eviction-managed and the runner is temporary; this is not a
-permanent disk on Render. The workflow remains gated by
-`MEDIA_WORKER_ENABLED == 'true'` and the manual input for one-task runs.
-This Draft work does not change that variable, trigger a production task, or
-deploy either service.
+permanent disk on Render. The workflow is gated by `MEDIA_WORKER_ENABLED == 'true'` and all required
+repository secrets. Its scheduled trigger runs every 30 minutes on the
+repository default branch; manual dispatch requires the explicit one-task input.
+The Draft changes do not change the repository variable, trigger a production
+task, or deploy either service.
 
 The Telegram long-form draft-render action now requires a linked saved script.
 It extracts only the spoken-script section, validates the intro/main split,

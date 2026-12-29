@@ -134,3 +134,25 @@ The latest code head 8dbebe2c999c3f92f5d5b31981a722531eb6b28c has 13/13 GitHub A
 
 ### Actions intentionally not taken
 - No workflow dispatch, scheduled job, B2 integration test, live Telegram request, database mutation, upload, deletion, render, TTS audition, paid API request, deployment, worker activation, secret change, or merge was initiated during this audit.
+
+
+## Telegram and upload security review — 2026-12-29
+
+### Controls confirmed in source
+- MCP HTTP endpoints require the configured API key using constant-time comparison; /healthz, Telegram webhook, and /media/* routes are intentionally exempt.
+- Telegram webhook requests validate the Telegram secret-token header using constant-time comparison before parsing the update.
+- Group/channel messages are rejected for private owner operations; owner access requires the same private chat and matching Telegram user/chat IDs.
+- Telegram update receipts are persisted with a lease to avoid duplicate processing when Telegram retries an update.
+- Media upload URLs use 32-byte URL-safe random bearer tokens; only token hashes are stored, tokens expire after 30 minutes, and successful completion is single-use.
+- Upload completion checks the exact presigned object key and expected size, then checks actual B2 object size before registering the media object and production job.
+- /media/* routes do not use MCP API-key middleware, so the upload token is the bearer authorization. Keep these tokens out of logs, analytics, screenshots, and public messages.
+
+### Bootstrap security issue requiring explicit staging setup
+- In telegram_webhook_impl, when the telegram_owner table is empty, the first private user who sends /start can claim the singleton owner row. Existing owner checks protect the bot after the row is populated, but first-claim ownership is not pre-authorized by a configured Telegram user ID.
+- This behavior may be acceptable for a controlled first-run setup, but it is not safe to expose a fresh staging bot publicly before the intended owner row is provisioned.
+- Staging must therefore be bootstrapped with the intended owner's Telegram user ID and chat ID before enabling the webhook or distributing the bot username. Verify the row through an authorized, non-secret admin path; do not ask the owner to send /start first on a publicly reachable unclaimed bot.
+- Do not change Production owner data or webhook settings as part of this staging work. A future code hardening change should replace first-come claim with an explicit allowlisted bootstrap mechanism and add race-condition tests before release.
+
+### Review outcome
+- No source code was changed as part of this security review because safely changing owner bootstrap requires a deliberate migration/compatibility path and tests against existing installations.
+- No live webhook, upload route, B2 object, or database was exercised.

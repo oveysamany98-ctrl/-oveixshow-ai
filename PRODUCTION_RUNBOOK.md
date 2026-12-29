@@ -1,6 +1,6 @@
 # Oveixshow Production Runbook (Phone-First MVP)
 
-This runbook describes the supported development-branch workflow. Deterministic FFmpeg analysis, EDL rendering, narration muxing, and reviewed-candidate Shorts rendering are implemented in the branch; they are not active on the live Render service until PR #12 is explicitly approved, merged, and deployed. YouTube publishing is not automated.
+This runbook describes the supported development-branch workflow. Deterministic FFmpeg analysis, EDL rendering, narration muxing, and reviewed-candidate Shorts rendering are implemented in the branch; they are not active on the live Render service until PR #13 is explicitly approved, merged, and deployed. YouTube publishing is not automated.
 
 ## Current implementation boundary
 
@@ -10,7 +10,7 @@ This runbook describes the supported development-branch workflow. Deterministic 
 - The branch adds button-first clip collections, private B2 uploads, clip ordering/removal, FFmpeg smart analysis, saved EDL drafts, and guarded render submission from Telegram.
 - Smart analysis uses FFmpeg scene/silence signals, pacing profiles, optional SRT/WebVTT cue timing, and dialogue-safe protected intervals. It does not understand story meaning or transcribe audio.
 - The optional Claude edit-planning module remains a separate paid opt-in; it is not required for deterministic smart analysis and requires `ANTHROPIC_API_KEY` plus `ANTHROPIC_MODEL`.
-- Visual generation is still a manual step. A production video-generation API and fixed voice provider/voice ID are not yet configured inside the backend.
+- Visual/video generation and source-clip selection still include manual steps. The Draft branch has a configured tiny-ava v2 CPU Parisa TTS adapter; this does not mean the owner's sample-3 voice candidate has final human approval or that production defaults are approved.
 - Do not mark a video delivered until a playable MP4 has been checked.
 
 ## Mandatory Parisa opening and Oveix Show logo motion
@@ -45,7 +45,7 @@ For a final narrated long-form export, supply a full-timeline narration audio fi
 ### 3. Assemble the long video
 1. Import the scene clips into a phone editor such as CapCut, if available to the owner.
 2. In the ready Telegram clip collection, designate one dedicated 1–30 second clip as **Parisa on-screen intro** or **Parisa voice intro**. Run **تحلیل هوشمند تدوین** to create a saved draft EDL. The plan places the selected Parisa intro first, then the approved OVEIX SHOW logo motion for 8.04 seconds, then main content. The render action remains blocked until the approved logo-motion file is uploaded to private B2 and registered from the **/media** list. Registration verifies its 8.04-second duration and 16:9 aspect ratio.
-3. Add the full-timeline Persian narration and optional SRT/WebVTT subtitles through the narration finishing stage. The narration file must be silent during the Parisa/logo interval; the worker verifies the opening silence with FFmpeg before muxing and blocks the output if the speech would overlap the intro. Add music only after its commercial YouTube licence is verified and recorded; background-music mixing is not yet implemented.
+3. Add the full-timeline Persian narration and optional SRT/WebVTT subtitles through the narration finishing stage. The narration file must be silent during the Parisa/logo interval; the worker verifies the opening silence with FFmpeg before muxing and blocks the output if the speech would overlap the intro. Background music is optional and remains off by default. Draft supports owner-uploaded music only after the rights registry validates monetized-YouTube synchronization permission and supporting evidence; this is an owner attestation, not independent legal verification.
 4. Use only licensed, original, or otherwise permitted music and footage.
 5. Export MP4, 16:9, preferably 1080p at 30 FPS.
 6. Watch the exported file from beginning to end. Check missing scenes, audio sync, subtitle readability, black frames, and playback.
@@ -115,7 +115,7 @@ The branch contains two server-side assembly tools. They are not available on th
 
 ## Telegram clip collections and rough-cut (development branch)
 
-These controls are in PR #12 and are not live until the branch is approved for merge and deployment.
+These controls are in PR #13 Draft and are not live on the production service unless the PR is separately approved, merged, and deployed.
 
 1. Tap **🎞 مجموعه کلیپ‌ها** in the Persian inline menu.
 2. Upload user-owned video clips through the one-time private B2 upload link. Use **➕ افزودن کلیپ دیگر** for additional files.
@@ -134,4 +134,14 @@ Processing runs through the PostgreSQL-backed queue described below. If a worker
 
 `/assemble` and `/mux` now insert requests into the PostgreSQL table `media_processing_tasks`. The Render web process is configured with `DISABLE_MEDIA_WORKER=1`; the GitHub Actions one-task worker owns the queue. It claims at most one task per run with `FOR UPDATE SKIP LOCKED`, stores status/results/errors, and sends the owner a Telegram message when processing ends. The workflow is gated by `MEDIA_WORKER_ENABLED=true` and uses the repository Actions secrets described in `WORKER_DEPLOYMENT.md`. `/queue` shows the latest 20 requests. Each task gets at most two attempts. A task left in `running` after a process interruption is eligible for recovery after 60 minutes; recovery is checked periodically. This queue survives app restarts because the task record is in Postgres, but it is not an independent worker service and should be treated as a single-Render-instance MVP. Do not merge/deploy until CI passes and an end-to-end test with B2 media has been run.
 
-Operational caveats: GitHub Actions is a scheduled, temporary worker, not an always-on service; scheduled starts may be delayed and at most one task is processed per run. The PostgreSQL queue preserves pending work between runs. Delivery is at-least-once: if a worker stops after uploading an output but before marking the task complete, a retry may create a duplicate output. A prior B2/FFmpeg smoke task verified download, normalization, concatenation, upload, and database registration; it did not validate AI editing or publish-ready quality. Check `/queue` and `/media` before retrying manually.
+Operational caveats: GitHub Actions is a temporary one-task runner, not an always-on service; scheduled starts may be delayed and scheduled workflows run from the repository default branch. The Draft branch adds lease fencing and stage-indexed output checkpoints for assemble/mux, preventing duplicate committed database outputs after a checkpointed crash; a B2 object uploaded before its database checkpoint can still remain as an unreferenced attempt object. CI validates synthetic/isolated paths only. It does not prove a real branded video, live Telegram-to-B2 delivery, or daily production reliability. Check `/queue` and `/media` before retrying manually.
+
+
+## Draft readiness snapshot — 2026-12-29
+
+- PR #13 remains open and Draft. The latest recorded head `c1259890f1b20e1cc94451755d3877d9d8f3d0cd` has 13 GitHub Actions workflows completed successfully, including the PostgreSQL 16 worker-recovery integration, CPU Parisa TTS-to-video smoke, Telegram sandbox, isolated B2 smoke, system tests, PR checks, and thumbnail validation.
+- The PostgreSQL integration exercised a real CI PostgreSQL container, the one-shot worker, synthetic FFmpeg footage, and simulated B2/Telegram boundaries. It is not a live production or staging rehearsal.
+- Still not accepted as daily-use ready: isolated staging identities for Render, Neon, B2, and Telegram; owner-supervised real-media rehearsal; review of the actual long-form and two Shorts; and separate human approval of Parisa's voice.
+- The approved logo-motion MP4 must be uploaded and registered in the intended private media environment before a branded render can be accepted. Keep its exact 8.04-second identity; do not substitute an approximation.
+- The target remains two long-form videos and two Shorts per day, with both Shorts sourced from approved same-day long-form outputs. This is a product target, not a demonstrated daily throughput guarantee.
+- No production worker activation, paid generation, YouTube publishing, merge, or deployment is authorized by this runbook.

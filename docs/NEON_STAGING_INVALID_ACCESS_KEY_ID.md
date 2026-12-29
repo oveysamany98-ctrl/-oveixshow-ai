@@ -118,3 +118,16 @@ cannot prove whether the two Render values match each other or which Neon
 credential issued them. The root cause remains likely, not confirmed. No
 environment variable has been changed and no deployment has been triggered
 as part of this Draft work.
+
+
+## Draft implementation hardening
+
+The application preflight now also extracts the AWS region embedded in the Neon branch endpoint and rejects a mismatch with `AWS_REGION` before creating the S3 client. This catches a configuration error that can otherwise present as a signing failure.
+
+Unit coverage now explicitly checks:
+- mismatched endpoint region is rejected before client creation;
+- missing access-key ID fails closed;
+- missing secret access key fails closed;
+- existing tests continue to cover Neon-only credential selection, path-style addressing, missing bucket, non-Neon endpoint, and unknown backend.
+
+These are configuration/unit checks only. They do not validate the hidden Render secret pair or prove that Neon accepts a live S3 signature.

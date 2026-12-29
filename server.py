@@ -5391,8 +5391,9 @@ async def process_media_task(task):
             elif task_type == "render_shorts":
                 output_ids = "، ".join(str(value) for value in result.get("output_media_ids", []))
                 message = (
-                    f"هر دو شورت عمودی آماده شدند.\nشناسه فایل‌ها: {output_ids}\n"
-                    "نسبت تصویر: 9:16 | نریشن و زیرنویس هنوز باید به هر خروجی اضافه شوند."
+                    f"هر دو برش عمودی آمادهٔ بازبینی شدند.\nشناسه فایل‌ها: {output_ids}\n"
+                    "نسبت تصویر: 9:16 | صدای اصلی حفظ شده است؛ این مرحله زیرنویس جداگانه اضافه نمی‌کند. "
+                    "پیش از انتشار، هر دو فایل را از نظر صدا، قاب‌بندی و محتوا بازبینی کن."
                 )
             else:
                 message = (

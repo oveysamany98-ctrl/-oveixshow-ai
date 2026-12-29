@@ -5157,7 +5157,7 @@ def generate_and_register_parisa_narration(
                     """INSERT INTO production_jobs (media_object_id, brief, notes)
                        VALUES (%s,%s,%s) RETURNING id""",
                     (audio_row["id"], "Parisa Persian narration WAV",
-                     "tiny-ava v2 / Parisa speaker 0; approved brand_v_override profile; intro padded to EDL duration; exact 8.04-second silence reserved for logo motion. Attribution: Powered by tiny-ava (Mehdi Allahyari / OncillaAI) — https://huggingface.co/mehdi-hf/tiny-ava."),
+                     "tiny-ava v2 / Parisa speaker 0; active normalization profile recorded in generation metadata; intro padded to EDL duration; exact 8.04-second silence reserved for logo motion. Attribution: Powered by tiny-ava (Mehdi Allahyari / OncillaAI) — https://huggingface.co/mehdi-hf/tiny-ava."),
                 )
                 job = cur.fetchone()
                 cur.execute(
@@ -5189,7 +5189,7 @@ def generate_and_register_parisa_narration(
             "logo_silence_seconds": composite_meta["logo_silence_seconds"],
             "main_narration_seconds": composite_meta["main_narration_seconds"],
             "sample_rate": SAMPLE_RATE, "speaker_id": 0, "voice": "parisa",
-            "normalization_mode": os.environ.get("PARISA_TTS_NORMALIZATION", "brand_v_override"),
+            "normalization_mode": os.environ.get("PARISA_TTS_NORMALIZATION", "baseline"),
             "engine": "tiny-ava-v2-onnxruntime-cpu", "model_license": "CC BY 4.0",
             "attribution": "Powered by tiny-ava (Mehdi Allahyari / OncillaAI)",
             "intro_engine_seconds": intro_meta.get("total_seconds"),

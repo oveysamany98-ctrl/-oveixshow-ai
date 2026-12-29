@@ -1193,6 +1193,36 @@ def production_report() -> dict:
                 job_rows = cur.fetchall()
                 jobs_by_status = {row["status"]: row["total"] for row in job_rows}
 
+                cur.execute(
+                    """
+                    SELECT
+                        COUNT(*) FILTER (WHERE status = 'queued') AS queued,
+                        COUNT(*) FILTER (WHERE status = 'running') AS active,
+                        COUNT(*) FILTER (WHERE status = 'failed') AS failed
+                    FROM media_processing_tasks
+                    WHERE (created_at AT TIME ZONE 'Europe/Istanbul')::date = %s
+                    """,
+                    (today_local(),),
+                )
+                media_tasks = cur.fetchone()
+
+                cur.execute(
+                    """
+                    SELECT
+                        COUNT(DISTINCT mto.media_object_id)
+                            FILTER (WHERE mto.stage = 'mux') AS completed_long_videos,
+                        COUNT(DISTINCT mto.media_object_id)
+                            FILTER (WHERE mto.stage = 'render_shorts') AS completed_shorts
+                    FROM media_task_outputs mto
+                    JOIN media_processing_tasks mt ON mt.id = mto.task_id
+                    WHERE mt.status = 'completed'
+                      AND mt.finished_at IS NOT NULL
+                      AND (mt.finished_at AT TIME ZONE 'Europe/Istanbul')::date = %s
+                    """,
+                    (today_local(),),
+                )
+                completed_media = cur.fetchone()
+
     except Exception as exc:
         return failure(
             "database_error",
@@ -1203,18 +1233,26 @@ def production_report() -> dict:
     return {
         "date": usage["date"],
         "scripts_generated_today": scripts,
-        "completed_long_videos": 0,
-        "completed_shorts": 0,
-        "active_tasks": runs["active"],
-        "failed_tasks": runs["failed"],
+        "completed_long_videos": int(completed_media["completed_long_videos"] or 0),
+        "completed_shorts": int(completed_media["completed_shorts"] or 0),
+        "queued_media_tasks": int(media_tasks["queued"] or 0),
+        "active_media_tasks": int(media_tasks["active"] or 0),
+        "failed_media_tasks": int(media_tasks["failed"] or 0),
+        "active_script_runs": int(runs["active"] or 0),
+        "failed_script_runs": int(runs["failed"] or 0),
+        "active_tasks": int(runs["active"] or 0) + int(media_tasks["active"] or 0),
+        "failed_tasks": int(runs["failed"] or 0) + int(media_tasks["failed"] or 0),
         "gemini_requests_today": usage["requests"],
         "gemini_request_limit": MAX_REQUESTS_PER_DAY,
         "scripts_limit": MAX_SCRIPTS_PER_DAY,
         "media_jobs_by_status": jobs_by_status,
         "media_jobs_total": sum(jobs_by_status.values()),
         "note": (
-            "Only script research is connected. Video and Shorts production "
-            "are not implemented."
+            "Completed long-form counts include only successfully completed, "
+            "registered mux outputs; Shorts counts include only completed "
+            "render_shorts outputs. Rough cuts and partial outputs are excluded. "
+            "Daily throughput is not guaranteed until a real-media staging rehearsal "
+            "and owner review are complete."
         ),
     }
 

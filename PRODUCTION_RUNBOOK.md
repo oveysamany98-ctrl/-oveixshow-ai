@@ -57,7 +57,7 @@ For a final narrated long-form export, supply a full-timeline narration audio fi
    - Same source: `/shortsrender MEDIA_ID START1 END1 START2 END2`
    - Two sources: `/shortsrender MEDIA_ID1 MEDIA_ID2 START1 END1 START2 END2`
 4. The bot validates owner scope, same-day source videos, range lengths, and overlap before queueing exactly two 9:16 renders. This step uses the supplied timecodes; it does not detect highlights, call Gemini, or invent scenes.
-5. Wait for the worker to finish, then retrieve both files from `/queue` or `/media`. Check the source moment, framing, audio, duration, and playback on a phone. Caption generation and hook overlays are not part of this manual render action.
+5. Wait for the worker to finish, then retrieve both files from `/queue` or `/media`. The original source audio is retained. Check the source moment, framing, audio, duration, and playback on a phone. This manual render does not generate captions or hook overlays; add/review captions separately before publication if required.
 
 ### 5. Deliver files through Telegram
 1. Send each completed MP4 to the private bot when it is within Telegram's supported upload limit.

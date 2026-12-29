@@ -1922,6 +1922,16 @@ def telegram_owner_chat_allowed(chat_type, user_id, chat_id, owner):
         and int(owner["chat_id"]) == int(chat_id)
     )
 
+
+def telegram_owner_bootstrap_allowed(user_id, chat_id, configured_user_id, configured_chat_id):
+    """Only allow a preconfigured Telegram identity to claim an empty owner row."""
+    try:
+        expected_user_id = int(str(configured_user_id).strip())
+        expected_chat_id = int(str(configured_chat_id).strip())
+        return expected_user_id > 0 and expected_chat_id > 0 and int(user_id) == expected_user_id and int(chat_id) == expected_chat_id
+    except (TypeError, ValueError):
+        return False
+
 async def telegram_call(method, payload, timeout=20):
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
     if not token:
@@ -5728,9 +5738,17 @@ async def telegram_webhook_impl(request: Request):
                 cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton = TRUE")
                 owner = cur.fetchone()
                 if owner is None and (message.get("text") or "").split()[:1] == ["/start"]:
-                    cur.execute("INSERT INTO telegram_owner (singleton, user_id, chat_id) VALUES (TRUE, %s, %s) ON CONFLICT (singleton) DO NOTHING", (user_id, chat_id))
-                    cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton = TRUE")
-                    owner = cur.fetchone()
+                    # Never let the first public visitor claim an uninitialized bot.
+                    # The intended owner must be configured out-of-band first.
+                    if telegram_owner_bootstrap_allowed(
+                        user_id,
+                        chat_id,
+                        os.environ.get("TELEGRAM_OWNER_USER_ID"),
+                        os.environ.get("TELEGRAM_OWNER_CHAT_ID"),
+                    ):
+                        cur.execute("INSERT INTO telegram_owner (singleton, user_id, chat_id) VALUES (TRUE, %s, %s) ON CONFLICT (singleton) DO NOTHING", (user_id, chat_id))
+                        cur.execute("SELECT user_id, chat_id FROM telegram_owner WHERE singleton = TRUE")
+                        owner = cur.fetchone()
         if not telegram_owner_chat_allowed(chat.get("type"), user_id, chat_id, owner):
             stage = "owner_denied_reply"
             await telegram_send(chat_id, "این ربات خصوصی است و دسترسی شما تأیید نشده است.")

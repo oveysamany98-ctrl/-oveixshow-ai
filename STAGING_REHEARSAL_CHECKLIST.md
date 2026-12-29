@@ -166,7 +166,7 @@ Resource identities only; never store connection strings, tokens, or secret valu
 ### Neon Object Storage — PR #18 Draft implementation
 
 - Neon Object Storage is enabled on the dedicated staging branch in `aws-us-east-1`, an eligible region.
-- Private bucket `oveixshow-staging-media` exists and is currently empty.
+- Private bucket `oveixshow-staging-media` contains one existing PNG object uploaded through the Neon console (2,136,407 bytes); it was not part of the smoke test and was not modified or deleted.
 - Branch-scoped credential `oveixshow-staging-render-media` exists with only `storage:read` and `storage:write` scopes; its secret is stored only in Render Staging and is never recorded here.
 - PR #18 adds an explicit `STORAGE_BACKEND=neon` path to `b2_storage_client()`. It uses only the dedicated `AWS_*` variables and `STAGING_MEDIA_BUCKET`, enforces HTTPS Neon branch endpoints and path-style S3 addressing, and does not fall back to B2 credentials. B2 remains the default when `STORAGE_BACKEND` is unset.
 - Unit tests cover the Neon client configuration, missing-bucket fail-closed behavior, rejection of non-Neon endpoints, and unknown backend values. The latest PR #18 head `2d2b3f8fe567c0d2f0c2168d846c20cd6e742986` passed the `Oveixshow System Test` GitHub Actions run (push run #743): dependency installation, Python syntax compilation, complete unit-test suite, MCP initialization, and server startup all succeeded. This is one workflow run, not a claim that all optional workflows ran.
@@ -205,7 +205,7 @@ The connected tools can manage Neon, Render and GitHub, but there is no Backblaz
 
 - Dedicated Neon staging project: `oveixshow-ai-staging`; branch `staging` (`br-misty-band-bl5jpva2`); database `oveixshow_staging`.
 - Neon storage endpoint is enabled in `us-east-1`; path-style addressing is required.
-- Private staging bucket `oveixshow-staging-media` exists. The isolated `staging-smoke/` prefix is empty after the test.
+- Private staging bucket `oveixshow-staging-media` contains the existing Neon-console PNG object (2,136,407 bytes); the isolated `staging-smoke/` prefix is empty after the test.
 - The Render Staging ↔ Neon test used a branch-scoped credential with only `storage:read` and `storage:write` scopes. Credential secrets are never recorded here.
 - Render Staging contains these key names: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_S3_FORCE_PATH_STYLE`, `STAGING_MEDIA_BUCKET`, plus the staging-only database/API/worker settings. Secret values are intentionally omitted.
 - The Render Staging service tracks `infra/isolated-staging-foundation`; auto-deploy remains off. The latest cleanup commit `2d2b3f8fe567c0d2f0c2168d846c20cd6e742986` is Live. The environment-variable inventory exposes names only, not values; do not infer secret values from that inventory.

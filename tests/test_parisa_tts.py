@@ -32,14 +32,15 @@ class ParisaTtsTests(unittest.TestCase):
    actual=normalize_text("اویکس‌شو")
   self.assertEqual(actual,"اویکس‌شو")
 
- def test_production_worker_uses_neutral_profile_until_voice_approval(self):
+ def test_gated_worker_uses_owner_approved_parisa_profile(self):
   from pathlib import Path
   workflow=(Path(__file__).resolve().parents[1]/".github"/"workflows"/"media-worker.yml").read_text(encoding="utf-8")
-  self.assertIn("PARISA_TTS_NORMALIZATION: baseline",workflow)
-  self.assertIn('PARISA_TTS_SPEED: "1.0"',workflow)
-  self.assertIn('PARISA_TTS_PITCH_SHIFT: "0.0"',workflow)
-  self.assertIn('PARISA_TTS_PITCH_RANGE: "1.05"',workflow)
-  self.assertNotIn("PARISA_TTS_NORMALIZATION: brand_v_override",workflow)
+  self.assertIn("PARISA_TTS_NORMALIZATION: brand_v_override",workflow)
+  self.assertIn('PARISA_TTS_SPEED: "0.96"',workflow)
+  self.assertIn('PARISA_TTS_PITCH_SHIFT: "0.02"',workflow)
+  self.assertIn('PARISA_TTS_PITCH_RANGE: "1.12"',workflow)
+  self.assertIn("vars.MEDIA_WORKER_ENABLED == 'true'",workflow)
+  self.assertIn("steps.secrets-check.outputs.ready == 'true'",workflow)
 
  def test_human_diacritics_mode_is_supported_and_preserves_marks(self):
   import os

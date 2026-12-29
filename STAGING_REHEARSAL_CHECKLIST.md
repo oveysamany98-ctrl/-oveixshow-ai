@@ -36,7 +36,7 @@ Record each asset's filename, type, duration/dimensions, source/rights, checksum
 - [ ] **Parisa intro choice:** record one of (a) approved visible/on-screen intro, or (b) approved voice-only intro. A logo may follow only a valid dedicated Parisa intro in a 16:9 long-form EDL; it must never appear in Shorts.
 - [ ] If using a visible Parisa intro/body shot: confirm the approved face reference and the required YuNet/SFace model files are available in staging, their checksums are verified, and the face-QC threshold has been calibrated against approved samples. If these prerequisites are missing, use a voice-only intro for this rehearsal or mark the visible-host path BLOCKED; do not bypass the gate.
 - [ ] If using a voice-only intro: confirm the dedicated voice-intro clip is approved and correctly tagged; visible-face QC is not required for that clip.
-- [ ] **Parisa voice:** sample 3 / brand_v_override is still evaluation-only. Do not mark it final or change production defaults. Use only an explicitly authorized staging audition file, and keep human voice approval as a separate pending gate.
+- [x] **Parisa voice profile:** sample 3 / `brand_v_override` was listened to and explicitly approved by the owner on 2026-12-29. The gated worker profile is speed 0.96, pitch shift 0.02, pitch range 1.12. Real-media narration synchronization, pronunciation and output quality still require review; approval does not authorize production activation.
 
 ### Required content and media inputs
 
@@ -59,7 +59,7 @@ Record each asset's filename, type, duration/dimensions, source/rights, checksum
 
 ## 2. Preflight — evidence required before starting
 
-- [ ] Reconfirm PR #13 is open and Draft; record current branch head SHA.
+- [ ] Reconfirm PR #17 is open and Draft; record current branch head SHA.
 - [ ] Reconfirm latest checks correspond to that exact head SHA. Do not treat checks on an older commit as validation of later changes.
 - [ ] Verify the staging bot rejects a non-owner identity without exposing media or task details.
 - [ ] Verify staging database and B2 bucket identifiers are not production identifiers.
@@ -97,7 +97,7 @@ For each downloaded file, record the filename, media ID, checksum, duration, dim
 | Logo is exact, 8.04 s target, after valid intro only | Pending | |
 | Narration timing and opening silence are correct | Pending | |
 | Persian captions are readable, correctly shaped RTL, and synchronized | Pending | |
-| Selectable subtitle track exists and works | Pending | |
+| No embedded subtitle track; Persian captions are visibly burned into video frames | Pending | |
 | No black/frozen frames, corrupt audio, or unintended silence | Pending | |
 | Short 1: 9:16, 15–60 s, approved excerpt/audio | Pending | |
 | Short 2: 9:16, 15–60 s, non-overlapping approved excerpt/audio | Pending | |
@@ -131,7 +131,7 @@ Do not retry blindly. Preserve the task ID and redacted diagnostic evidence, the
 - [ ] Failures and blockers recorded with task IDs and reproducible steps.
 - [ ] Owner has separately accepted or rejected the actual long-form and both Shorts.
 - [ ] Owner has separately accepted or rejected Parisa voice.
-- [ ] PR #13 remains open and Draft.
+- [ ] PR #17 remains open and Draft.
 
 **Outcome:** ☐ PASS (staging rehearsal only) ☐ FAIL ☐ BLOCKED ☐ NOT RUN  
 Owner reviewer: __________  Date: __________  Evidence location: __________

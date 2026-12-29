@@ -135,9 +135,9 @@ jobs:
           MEDIA_WORKER_RECOVERY_SECONDS: "60"
           LOG_LEVEL: INFO
           PARISA_TTS_MODEL_DIR: ${{ github.workspace }}/.cache/parisa-tts-assets
-          PARISA_TTS_NORMALIZATION: baseline
-          PARISA_TTS_SPEED: "1.0"
-          PARISA_TTS_PITCH_SHIFT: "0.0"
-          PARISA_TTS_PITCH_RANGE: "1.05"
+          PARISA_TTS_NORMALIZATION: brand_v_override
+          PARISA_TTS_SPEED: "0.96"
+          PARISA_TTS_PITCH_SHIFT: "0.02"
+          PARISA_TTS_PITCH_RANGE: "1.12"
           PARISA_TTS_THREADS: "2"
         run: python -u worker.py --once

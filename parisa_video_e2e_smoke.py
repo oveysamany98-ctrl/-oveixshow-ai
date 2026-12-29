@@ -106,22 +106,21 @@ This visual prompt must never be spoken.
         "-i", str(composite_wav),
         "-itsoffset", str(intro_duration), "-f", "lavfi", "-i",
         "sine=frequency=880:sample_rate=48000:duration=8.04",
-        "-i", str(captions),
         "-filter_complex",
         "[1:a]volume=1.0[voice];[2:a]volume=0.35[brand];"
         "[voice][brand]amix=inputs=2:duration=first:dropout_transition=0[a]",
         "-vf", caption_filter,
-        "-map", "0:v:0", "-map", "[a]", "-map", "3:s:0",
+        "-map", "0:v:0", "-map", "[a]",
         "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-c:s", "mov_text",
+        "-c:a", "aac", "-b:a", "192k",
         "-t", f"{video_duration:.3f}", "-movflags", "+faststart", str(output),
     ])
     probe = run([ffmpeg, "-hide_banner", "-i", str(output), "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"])
     metadata = probe.stderr or ""
-    if "Video:" not in metadata or "Audio:" not in metadata or "Subtitle:" not in metadata:
-        raise RuntimeError("Final MP4 is missing a video, audio, or subtitle stream.")
-    if "mov_text" not in metadata:
-        raise RuntimeError("Final MP4 does not contain a selectable mov_text subtitle track.")
+    if "Video:" not in metadata or "Audio:" not in metadata:
+        raise RuntimeError("Final MP4 is missing a video or audio stream.")
+    if "Subtitle:" in metadata:
+        raise RuntimeError("Final MP4 unexpectedly contains an embedded subtitle stream.")
     if output.stat().st_size < 20_000:
         raise RuntimeError("Final MP4 is unexpectedly small.")
     ffprobe = shutil.which("ffprobe")
@@ -180,8 +179,9 @@ This visual prompt must never be spoken.
         "logo_silence_verified": True,
         "final_mp4_bytes": output.stat().st_size,
         "final_mp4_seconds": round(video_duration, 3),
-        "video_audio_subtitle_streams": True,
-        "subtitle_codec": "mov_text",
+        "video_audio_streams": True,
+        "subtitle_codec": None,
+        "subtitle_mode": "burned_in_only",
         "automatic_persian_srt": True,
         "subtitle_cues": len(subtitle_cues),
         "subtitle_first_cue": subtitle_cues[0],

@@ -54,12 +54,12 @@ Optional environment:
 - The real CPU smoke verifies inference. The Draft EDL flow extracts the linked script's spoken section, splits the Parisa intro from the main narration, pads the intro to the selected intro-clip duration, reserves exactly 8.04 seconds of silence for logo motion, and then combines the voice with the rendered EDL. The generated WAV is stored as an owner-scoped audio media object in B2 before final MP4 mux.
 - CPU speed figures published upstream are author-reported, not measurements from our worker.
 - The Telegram draft-render callback now requires a linked script and queues its extracted Persian narration with the EDL. The worker generates/registers the narration and automatically runs the existing mux stage.
-- The real CPU end-to-end workflow validates script extraction, TTS inference, the intro/logo/main audio timeline, and a final MP4 containing video, AAC audio, and selectable mov_text subtitles. This CI test does not exercise production Neon/B2 credentials or a live Telegram job. Do not merge or enable Production without separate release authorization and a real worker/queue verification.
+- The real CPU end-to-end workflow validates script extraction, TTS inference, the intro/logo/main audio timeline, and a final MP4 containing video and AAC audio, with Persian captions burned into video frames only and no embedded subtitle stream. This CI test does not exercise production Neon/B2 credentials or a live Telegram job. Do not merge or enable Production without separate release authorization and a real worker/queue verification.
 
 
 ## Owner-selected evaluation candidate — 2026-12-29
 
-The owner selected sample 3, using `brand_v_override`, as the current **human-audition candidate**. This is an evaluation preference only: it is not final voice approval and must not be treated as a locked production default. The general adapter and one-task worker defaults therefore remain `baseline` with neutral speed/pitch values; candidate settings are used only by explicit audition workflows until the owner separately approves a final voice profile.
+The owner listened to sample 3 and explicitly approved it as Parisa's voice profile on 2026-12-29. The approved profile is `brand_v_override`; the gated one-task worker uses this profile with speed `0.96`, pitch shift `0.02`, and pitch range `1.12`. This approval authorizes use of the profile in code and gated worker configuration, but does not enable the worker, change live Production environment variables, merge a PR, or deploy services.
 
 The tested candidate parameters were:
 
@@ -70,7 +70,7 @@ The tested candidate parameters were:
 - Pitch range: `1.12`
 - Output: 24 kHz mono PCM-16 WAV
 
-These values describe the audition sample, not an approved release configuration. Human approval of pronunciation, naturalness, warmth, pacing, and fatigue remains a separate acceptance gate.
+These values are the owner-approved Parisa voice configuration. Final real-media staging still needs review of generated narration sync and output quality.
 
 
 ## Draft EDL narration integration
@@ -82,6 +82,6 @@ When a Telegram clip collection has a linked saved script and a Parisa intro seg
 
 Legacy packages without markers use the first spoken paragraph as the intro and remaining paragraphs as main narration. If the section boundary or intro/main split cannot be established, the render is rejected rather than narrating storyboard prompts.
 
-The intro WAV is padded to the duration of the EDL intro clip. If the spoken intro is longer than that clip by more than 0.20 seconds, the task fails clearly and retains the intermediate video for recovery. An exact 8.04-second silent interval is inserted into the narration WAV for the logo-motion segment; the existing mux validates that interval and mixes the logo asset's own audio underneath it. Main narration follows the logo. The final MP4 retains selectable subtitles when provided.
+The intro WAV is padded to the duration of the EDL intro clip. If the spoken intro is longer than that clip by more than 0.20 seconds, the task fails clearly and retains the intermediate video for recovery. An exact 8.04-second silent interval is inserted into the narration WAV for the logo-motion segment; the existing mux validates that interval and mixes the logo asset's own audio underneath it. Main narration follows the logo. The final MP4 burns supplied Persian captions into video frames only; it does not retain a selectable or embedded subtitle stream.
 
 The external GitHub Actions worker caches the pinned TTS assets and installs `requirements-tts.txt` on its ephemeral runner. This does not enable the worker: `MEDIA_WORKER_ENABLED` remains a separate gate, and this Draft change does not alter Production settings or deploy anything.

@@ -23,7 +23,7 @@ def validate_probe_report(
     report: dict, *, expected_width: int, expected_height: int,
     subtitles_required: bool, expected_duration: float | None = None,
 ) -> dict:
-    """Validate stream inventory, codecs, dimensions, timing, and subtitle track."""
+    """Validate the final MP4; captions must be burned into frames, never a second subtitle track."""
     if not isinstance(report, dict):
         raise MediaQualityError("ffprobe did not return a valid media report.")
     streams = report.get("streams")
@@ -36,10 +36,12 @@ def validate_probe_report(
         raise MediaQualityError("Final MP4 must contain exactly one video stream.")
     if len(audios) != 1:
         raise MediaQualityError("Final MP4 must contain exactly one mixed audio stream.")
-    if subtitles_required and len(subtitles) != 1:
-        raise MediaQualityError("Persian subtitles must be present as exactly one selectable MP4 subtitle track.")
-    if not subtitles_required and subtitles:
-        raise MediaQualityError("Unexpected subtitle tracks were found in an output with subtitles disabled.")
+    if subtitles:
+        if subtitles_required:
+            raise MediaQualityError(
+                "Persian subtitles must be burned into video frames; embedded subtitle tracks are not allowed."
+            )
+        raise MediaQualityError("Unexpected embedded subtitle tracks were found in an output with subtitles disabled.")
     video, audio = videos[0], audios[0]
     if str(video.get("codec_name", "")).lower() != "h264":
         raise MediaQualityError("Final video codec must be H.264.")
@@ -78,11 +80,10 @@ def validate_probe_report(
         )
     if expected_duration is not None and abs(duration - float(expected_duration)) > 0.75:
         raise MediaQualityError("Final MP4 duration differs from the requested render duration.")
+    # ffprobe cannot prove text is visibly burned into frames. The mux path
+    # applies the subtitles video filter; this gate ensures no duplicate track
+    # remains for players to render a second time.
     subtitle_codec = None
-    if subtitles_required:
-        subtitle_codec = str(subtitles[0].get("codec_name", "")).lower()
-        if subtitle_codec != "mov_text":
-            raise MediaQualityError("Selectable Persian subtitles must use the MP4 mov_text codec.")
     size = int(report.get("format", {}).get("size", 0) or 0)
     if size < 20_000:
         raise MediaQualityError("Final MP4 is unexpectedly small.")
@@ -92,6 +93,7 @@ def validate_probe_report(
         "video_codec": "h264", "pixel_format": "yuv420p",
         "audio_codec": "aac", "audio_sample_rate": sample_rate,
         "audio_channels": channels, "subtitle_codec": subtitle_codec,
+        "subtitle_mode": "burned_in_only" if subtitles_required else "none",
         "file_size_bytes": size,
     }
 

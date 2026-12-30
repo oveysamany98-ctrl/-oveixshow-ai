@@ -18,16 +18,16 @@ MAX_CHARS = 4800
 
 
 def _chunks(text: str) -> list[str]:
-    value = re.sub(r"\\s+", " ", str(text or "")).strip()
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
     if not value:
         raise ValueError("Narration text is empty.")
     if len(value) > 12000:
         raise ValueError("Narration exceeds 12,000 characters.")
-    if not re.search(r"[\\u0600-\\u06ff]", value):
+    if not re.search(r"[\u0600-\u06ff]", value):
         raise ValueError("Narration must contain Persian text.")
     if re.search(r"[A-Za-z]", value):
         raise ValueError("Latin words are not enabled; write brand names phonetically in Persian.")
-    sentences = re.split(r'(?<=[.!؟?…])\\s+|(?<=[.!؟?…]["\')\\]»])\\s+', value)
+    sentences = re.split(r'(?<=[.!؟?…])\s+|(?<=[.!؟?…]["\')\]»])\s+', value)
     result: list[str] = []
     current = ""
     for sentence in sentences:
@@ -101,7 +101,7 @@ def generate_parisa_narration(text: str, output_path: str | Path) -> dict:
             })
 
     caption_chunks[-1]["gap_after_seconds"] = 0.0
-    gap = b"\\x00\\x00" * round(SAMPLE_RATE * 0.10)
+    gap = b"\x00\x00" * round(SAMPLE_RATE * 0.10)
     pcm = gap.join(audio_parts)
     duration = len(pcm) / (SAMPLE_RATE * 2)
     if not 0.5 <= duration <= 3600:

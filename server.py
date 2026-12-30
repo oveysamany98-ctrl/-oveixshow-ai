@@ -8096,6 +8096,56 @@ async def staging_elevenlabs_test(request: Request):
 _staging_tts_test_last_run = 0.0
 
 
+async def staging_elevenlabs_voices(request: Request):
+    """Read-only Staging diagnostic: list voice metadata without generating audio."""
+    if (os.environ.get("RENDER_SERVICE_NAME") or "").strip() != "oveixshow-ai-staging":
+        return JSONResponse({"error": "staging_only"}, status_code=404)
+    if (os.environ.get("ENABLE_STAGING_TTS_TEST") or "").strip() != "1":
+        return JSONResponse({"error": "test_disabled"}, status_code=404)
+    if (os.environ.get("DISABLE_MEDIA_WORKER") or "").strip().lower() not in {"1", "true", "yes"}:
+        return JSONResponse({"error": "worker_must_remain_disabled"}, status_code=409)
+    api_key = (os.environ.get("ELEVENLABS_API_KEY") or "").strip()
+    if not api_key:
+        return JSONResponse({"error": "missing_elevenlabs_api_key"}, status_code=409)
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=10.0)) as client:
+            response = await client.get(
+                "https://api.elevenlabs.io/v1/voices",
+                headers={"xi-api-key": api_key, "Accept": "application/json"},
+                params={"page_size": 100},
+            )
+        if response.status_code != 200:
+            return JSONResponse(
+                {"error": "elevenlabs_voice_list_failed", "provider_http_status": response.status_code},
+                status_code=502,
+            )
+        payload = response.json()
+        voices = payload.get("voices", []) if isinstance(payload, dict) else []
+        safe_voices = []
+        for voice in voices:
+            if not isinstance(voice, dict):
+                continue
+            labels = voice.get("labels") if isinstance(voice.get("labels"), dict) else {}
+            safe_voices.append({
+                "name": str(voice.get("name") or "")[:80],
+                "voice_id": str(voice.get("voice_id") or "")[:100],
+                "category": str(voice.get("category") or "")[:60],
+                "description": str(voice.get("description") or "")[:160],
+                "labels": {
+                    str(k)[:40]: str(v)[:80]
+                    for k, v in list(labels.items())[:12]
+                    if isinstance(k, str) and isinstance(v, (str, int, float, bool))
+                },
+            })
+        return JSONResponse(
+            {"success": True, "count": len(safe_voices), "voices": safe_voices},
+            headers={"Cache-Control": "no-store, max-age=0"},
+        )
+    except Exception as exc:
+        logging.warning("Staging ElevenLabs voice listing failed: %s", type(exc).__name__)
+        return JSONResponse({"error": "elevenlabs_voice_list_failed", "reason": type(exc).__name__}, status_code=502)
+
+
 async def healthz(_request):
     """Lightweight process liveness endpoint; intentionally exposes no dependencies or secrets."""
     return JSONResponse({"ok": True})
@@ -8135,6 +8185,7 @@ if __name__ == "__main__":
     starlette_app.router.routes.extend([
         Route("/healthz", healthz, methods=["GET"]),
         Route("/staging/elevenlabs-test", staging_elevenlabs_test, methods=["POST"]),
+        Route("/staging/elevenlabs-voices", staging_elevenlabs_voices, methods=["GET"]),
         Route("/telegram/webhook", telegram_webhook, methods=["POST"]),
         Route("/media/upload/{token}", media_upload_page, methods=["GET"]),
         Route("/media/presign", media_presign, methods=["POST"]),

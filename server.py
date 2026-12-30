@@ -5245,12 +5245,20 @@ def generate_and_register_parisa_narration(
         intro_text, main_text = split_spoken_persian_script(narration_text)
         validate_persian_text(intro_text)
         validate_persian_text(main_text)
-        if not (os.environ.get("PARISA_TTS_MODEL_DIR") or "").strip():
+        tts_provider = (os.environ.get("PARISA_TTS_PROVIDER") or "tiny_ava").strip().lower()
+        if tts_provider not in {"tiny_ava", "elevenlabs"}:
+            return failure("unsupported_parisa_tts_provider", "PARISA_TTS_PROVIDER must be tiny_ava or elevenlabs.")
+        if tts_provider == "tiny_ava" and not (os.environ.get("PARISA_TTS_MODEL_DIR") or "").strip():
             return failure(
                 "parisa_tts_assets_not_provisioned",
                 "The dedicated media worker has no persistent PARISA_TTS_MODEL_DIR. "
                 "The pinned tiny-ava v2 and Persian G2P assets must be available to the worker before automatic narration can run.",
             )
+        if tts_provider == "elevenlabs":
+            if not (os.environ.get("ELEVENLABS_API_KEY") or "").strip():
+                return failure("elevenlabs_not_configured", "ELEVENLABS_API_KEY is not configured on this worker.")
+            if not (os.environ.get("ELEVENLABS_VOICE_ID") or "").strip():
+                return failure("elevenlabs_voice_not_configured", "ELEVENLABS_VOICE_ID is not configured on this worker.")
         intro_segment = next(
             (item for item in (edit_plan or {}).get("segments", [])
              if isinstance(item, dict) and item.get("purpose") in {"parisa_on_screen_intro", "parisa_voice_intro"}),
@@ -5276,8 +5284,13 @@ def generate_and_register_parisa_narration(
         with tempfile.TemporaryDirectory(prefix="oveixshow-parisa-tts-") as workdir:
             work = Path(workdir)
             intro_path, main_path, wav_path = work / "intro.wav", work / "main.wav", work / safe_name
-            intro_meta = generate_parisa_narration(intro_text, intro_path)
-            main_meta = generate_parisa_narration(main_text, main_path)
+            if tts_provider == "elevenlabs":
+                from elevenlabs_tts import generate_parisa_narration as generate_elevenlabs_narration
+                intro_meta = generate_elevenlabs_narration(intro_text, intro_path)
+                main_meta = generate_elevenlabs_narration(main_text, main_path)
+            else:
+                intro_meta = generate_parisa_narration(intro_text, intro_path)
+                main_meta = generate_parisa_narration(main_text, main_path)
             composite_meta = compose_parisa_narration(
                 intro_path, main_path, intro_duration, wav_path,
                 logo_duration_seconds=BRAND_INTRO_DURATION_SECONDS,
@@ -5343,9 +5356,10 @@ def generate_and_register_parisa_narration(
             "logo_silence_seconds": composite_meta["logo_silence_seconds"],
             "main_narration_seconds": composite_meta["main_narration_seconds"],
             "sample_rate": SAMPLE_RATE, "speaker_id": 0, "voice": "parisa",
-            "normalization_mode": os.environ.get("PARISA_TTS_NORMALIZATION", "baseline"),
-            "engine": "tiny-ava-v2-onnxruntime-cpu", "model_license": "CC BY 4.0",
-            "attribution": "Powered by tiny-ava (Mehdi Allahyari / OncillaAI)",
+            "normalization_mode": intro_meta.get("normalization_mode", os.environ.get("PARISA_TTS_NORMALIZATION", "baseline")),
+            "engine": intro_meta.get("engine", "tiny-ava-v2-onnxruntime-cpu"), "model_license": intro_meta.get("model_license", "CC BY 4.0"),
+            "attribution": intro_meta.get("attribution", "Powered by tiny-ava (Mehdi Allahyari / OncillaAI)"),
+            "tts_provider": tts_provider,
             "intro_engine_seconds": intro_meta.get("total_seconds"),
             "main_engine_seconds": main_meta.get("total_seconds"),
         }

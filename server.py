@@ -5324,7 +5324,7 @@ def generate_and_register_parisa_narration(
                     """INSERT INTO production_jobs (media_object_id, brief, notes)
                        VALUES (%s,%s,%s) RETURNING id""",
                     (audio_row["id"], "Parisa Persian narration WAV",
-                     "tiny-ava v2 / Parisa speaker 0; active normalization profile recorded in generation metadata; intro padded to EDL duration; exact 8.04-second silence reserved for logo motion. Attribution: Powered by tiny-ava (Mehdi Allahyari / OncillaAI) — https://huggingface.co/mehdi-hf/tiny-ava."),
+                     f"{intro_meta.get('engine', 'tiny-ava')} / Parisa voice; active normalization profile recorded in generation metadata; intro padded to EDL duration; exact 8.04-second silence reserved for logo motion. Attribution: {intro_meta.get('attribution', 'Powered by tiny-ava (Mehdi Allahyari / OncillaAI)')}."),
                 )
                 job = cur.fetchone()
                 cur.execute(
@@ -5350,7 +5350,7 @@ def generate_and_register_parisa_narration(
             "subtitle_file_name": Path(safe_name).stem + ".srt",
             "subtitle_file_size": subtitle_file_size,
             "subtitle_cues": subtitle_text.count("-->"),
-            "subtitle_timing": "tiny-ava exact sentence-chunk durations",
+            "subtitle_timing": f"{intro_meta.get('engine', 'tiny-ava')} exact audio-chunk durations",
             "file_size": file_size, "duration_seconds": composite_meta["duration_seconds"],
             "intro_duration_seconds": round(intro_duration, 3),
             "logo_silence_seconds": composite_meta["logo_silence_seconds"],

@@ -5339,7 +5339,7 @@ def generate_and_register_parisa_narration(
                     """INSERT INTO production_jobs (media_object_id, brief, notes)
                        VALUES (%s,%s,%s) RETURNING id""",
                     (subtitle_row["id"], "Automatic Persian Parisa subtitles (SRT)",
-                     "Sentence-level captions timed from the exact tiny-ava synthesized audio chunk durations; intro and main narration included; 8.04-second logo interval intentionally has no speech captions."),
+                     f"Sentence-level captions timed from exact {intro_meta.get('engine', 'tiny-ava')} and {main_meta.get('engine', 'tiny-ava')} audio chunk durations; intro and main narration included; 8.04-second logo interval intentionally has no speech captions."),
                 )
                 subtitle_job = cur.fetchone()
         return {

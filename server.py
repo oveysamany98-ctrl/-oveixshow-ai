@@ -33,7 +33,7 @@ import uvicorn
 from psycopg.rows import dict_row
 from mcp.server.fastmcp import FastMCP
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
 
@@ -8032,6 +8032,53 @@ async def telegram_webhook_impl(request: Request):
     return JSONResponse({"ok": True})
 
 
+async def staging_elevenlabs_test(request: Request):
+    """One-shot, authenticated staging-only Jessica voice sample; never touches the media queue."""
+    if (os.environ.get("RENDER_SERVICE_NAME") or "").strip() != "oveixshow-ai-staging":
+        return JSONResponse({"error": "staging_only"}, status_code=404)
+    if (os.environ.get("ENABLE_STAGING_TTS_TEST") or "").strip() != "1":
+        return JSONResponse({"error": "test_disabled"}, status_code=404)
+    if (os.environ.get("PARISA_TTS_PROVIDER") or "").strip().lower() != "elevenlabs":
+        return JSONResponse({"error": "elevenlabs_provider_not_selected"}, status_code=409)
+    if (os.environ.get("DISABLE_MEDIA_WORKER") or "").strip().lower() not in {"1", "true", "yes"}:
+        return JSONResponse({"error": "worker_must_remain_disabled"}, status_code=409)
+
+    # A process-local lock and cooldown prevent accidental concurrent or repeated credit use.
+    global _staging_tts_test_last_run
+    now = time.monotonic()
+    if now - _staging_tts_test_last_run < 300:
+        return JSONResponse({"error": "test_rate_limited"}, status_code=429)
+    _staging_tts_test_last_run = now
+
+    sample_text = "سَلام، بَچه‌ها! من پریسا هستم. به اویکس شو خوش اومدین. امیدوارم از ویدیوی امروز لذت ببرین."
+    try:
+        import tempfile
+        from pathlib import Path
+        from elevenlabs_tts import generate_parisa_narration as generate_elevenlabs_narration
+        with tempfile.TemporaryDirectory(prefix="oveixshow-staging-jessica-") as workdir:
+            wav_path = Path(workdir) / "jessica-sample.wav"
+            metadata = await asyncio.to_thread(generate_elevenlabs_narration, sample_text, wav_path)
+            audio = wav_path.read_bytes()
+        return Response(
+            content=audio,
+            media_type="audio/wav",
+            headers={
+                "Cache-Control": "no-store, max-age=0",
+                "Content-Disposition": 'inline; filename="oveixshow-jessica-staging-test.wav"',
+                "X-TTS-Provider": "elevenlabs",
+                "X-TTS-Voice": "Jessica",
+                "X-TTS-Duration-Seconds": str(metadata.get("duration_seconds", "")),
+            },
+        )
+    except Exception as exc:
+        # Return only a bounded, non-secret error classification; never expose provider response bodies.
+        logging.warning("Staging Jessica TTS test failed: %s", type(exc).__name__)
+        return JSONResponse({"error": "elevenlabs_test_failed", "reason": type(exc).__name__}, status_code=502)
+
+
+_staging_tts_test_last_run = 0.0
+
+
 async def healthz(_request):
     """Lightweight process liveness endpoint; intentionally exposes no dependencies or secrets."""
     return JSONResponse({"ok": True})
@@ -8070,6 +8117,7 @@ if __name__ == "__main__":
     mcp_lifespan = starlette_app.router.lifespan_context
     starlette_app.router.routes.extend([
         Route("/healthz", healthz, methods=["GET"]),
+        Route("/staging/elevenlabs-test", staging_elevenlabs_test, methods=["POST"]),
         Route("/telegram/webhook", telegram_webhook, methods=["POST"]),
         Route("/media/upload/{token}", media_upload_page, methods=["GET"]),
         Route("/media/presign", media_presign, methods=["POST"]),

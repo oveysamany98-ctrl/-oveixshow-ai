@@ -27,7 +27,7 @@ def _chunks(text: str) -> list[str]:
         raise ValueError("Narration must contain Persian text.")
     if re.search(r"[A-Za-z]", value):
         raise ValueError("Latin words are not enabled; write brand names phonetically in Persian.")
-    sentences = re.split(r"(?<=[.!؟?…])\\s+", value)
+    sentences = re.split(r'(?<=[.!؟?…])\\s+|(?<=[.!؟?…]["\')\\]»])\\s+', value)
     result: list[str] = []
     current = ""
     for sentence in sentences:
@@ -88,7 +88,6 @@ def generate_parisa_narration(text: str, output_path: str | Path) -> dict:
                 },
             )
             if response.status_code != 200:
-                # Deliberately omit response body and headers; provider errors can contain sensitive data.
                 raise RuntimeError(f"ElevenLabs TTS request failed (HTTP {response.status_code}, chunk {index + 1}).")
             raw = response.content
             if len(raw) < 4800 or len(raw) % 2:

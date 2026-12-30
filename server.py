@@ -8152,6 +8152,67 @@ async def staging_elevenlabs_generated_voice_test(request: Request):
         return JSONResponse({"error": "elevenlabs_generated_voice_test_failed", "reason": safe_reason}, status_code=502)
 
 
+_staging_laura_voice_test_last_run = 0.0
+
+
+async def staging_elevenlabs_laura_voice_test(request: Request):
+    """One-shot Staging-only test of a separate female premade voice; Jessica settings remain untouched."""
+    if (os.environ.get("RENDER_SERVICE_NAME") or "").strip() != "oveixshow-ai-staging":
+        return JSONResponse({"error": "staging_only"}, status_code=404)
+    if (os.environ.get("ENABLE_STAGING_TTS_TEST") or "").strip() != "1":
+        return JSONResponse({"error": "test_disabled"}, status_code=404)
+    if (os.environ.get("PARISA_TTS_PROVIDER") or "").strip().lower() != "elevenlabs":
+        return JSONResponse({"error": "elevenlabs_provider_not_selected"}, status_code=409)
+    if (os.environ.get("DISABLE_MEDIA_WORKER") or "").strip().lower() not in {"1", "true", "yes"}:
+        return JSONResponse({"error": "worker_must_remain_disabled"}, status_code=409)
+
+    global _staging_laura_voice_test_last_run
+    now = asyncio.get_running_loop().time()
+    if now - _staging_laura_voice_test_last_run < 300:
+        return JSONResponse({"error": "test_rate_limited"}, status_code=429)
+    _staging_laura_voice_test_last_run = now
+
+    sample_text = "سَلام، بَچه‌ها! من پریسا هستم. به اویکس شو خوش اومدین. امیدوارم از ویدیوی امروز لذت ببرین."
+    try:
+        import tempfile
+        from pathlib import Path
+        from elevenlabs_tts import generate_parisa_narration as generate_elevenlabs_narration
+        with tempfile.TemporaryDirectory(prefix="oveixshow-staging-laura-") as workdir:
+            wav_path = Path(workdir) / "laura-sample.wav"
+            metadata = await asyncio.to_thread(
+                generate_elevenlabs_narration,
+                sample_text,
+                wav_path,
+                "FGY2WhTYpPnrIDTdsKH5",
+                "Laura",
+            )
+            audio = wav_path.read_bytes()
+        return Response(
+            content=audio,
+            media_type="audio/wav",
+            headers={
+                "Cache-Control": "no-store, max-age=0",
+                "Content-Disposition": 'inline; filename="oveixshow-laura-staging-test.wav"',
+                "X-TTS-Provider": "elevenlabs",
+                "X-TTS-Voice": "Laura",
+                "X-TTS-Duration-Seconds": str(metadata.get("duration_seconds", "")),
+            },
+        )
+    except Exception as exc:
+        safe_reason = "unexpected_" + type(exc).__name__
+        message = str(exc)
+        status_match = re.fullmatch(
+            r"ElevenLabs TTS request failed \(HTTP ([0-9]{3}), chunk ([0-9]+)\)\.",
+            message,
+        )
+        if status_match:
+            safe_reason = "elevenlabs_http_" + status_match.group(1) + "_chunk_" + status_match.group(2)
+        elif message.startswith("ElevenLabs request rejected (HTTP "):
+            safe_reason = "elevenlabs_provider_rejected_request"
+        logging.warning("Staging Laura TTS test failed: %s", safe_reason)
+        return JSONResponse({"error": "elevenlabs_laura_voice_test_failed", "reason": safe_reason}, status_code=502)
+
+
 _staging_generated_voice_test_last_run = 0.0
 
 
@@ -8248,6 +8309,7 @@ if __name__ == "__main__":
         Route("/healthz", healthz, methods=["GET"]),
         Route("/staging/elevenlabs-test", staging_elevenlabs_test, methods=["POST"]),
         Route("/staging/elevenlabs-generated-voice-test", staging_elevenlabs_generated_voice_test, methods=["POST"]),
+        Route("/staging/elevenlabs-laura-voice-test", staging_elevenlabs_laura_voice_test, methods=["POST"]),
         Route("/staging/elevenlabs-voices", staging_elevenlabs_voices, methods=["GET"]),
         Route("/telegram/webhook", telegram_webhook, methods=["POST"]),
         Route("/media/upload/{token}", media_upload_page, methods=["GET"]),

@@ -8045,7 +8045,7 @@ async def staging_elevenlabs_test(request: Request):
 
     # A process-local lock and cooldown prevent accidental concurrent or repeated credit use.
     global _staging_tts_test_last_run
-    now = time.monotonic()
+    now = asyncio.get_running_loop().time()
     if now - _staging_tts_test_last_run < 300:
         return JSONResponse({"error": "test_rate_limited"}, status_code=429)
     _staging_tts_test_last_run = now

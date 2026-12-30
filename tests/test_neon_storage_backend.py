@@ -35,6 +35,7 @@ class NeonStorageBackendTest(unittest.TestCase):
         self.assertEqual(kwargs["aws_access_key_id"], "test-neon-access")
         self.assertEqual(kwargs["aws_secret_access_key"], "test-neon-secret")
         self.assertEqual(kwargs["region_name"], "us-east-1")
+        self.assertEqual(kwargs["config"].signature_version, "s3v4")
         self.assertEqual(kwargs["config"].s3, {"addressing_style": "path"})
 
     def test_neon_backend_fails_closed_when_staging_bucket_missing(self):

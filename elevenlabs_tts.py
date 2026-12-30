@@ -68,9 +68,9 @@ def _safe_provider_code(response: httpx.Response) -> str | None:
     return None
 
 
-def generate_parisa_narration(text: str, output_path: str | Path) -> dict:
+def generate_parisa_narration(text: str, output_path: str | Path, voice_id_override: str | None = None, voice_name: str = "Jessica") -> dict:
     api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
-    voice_id = os.environ.get("ELEVENLABS_VOICE_ID", "").strip()
+    voice_id = str(voice_id_override or os.environ.get("ELEVENLABS_VOICE_ID", "")).strip()
     if not api_key:
         raise RuntimeError("ELEVENLABS_API_KEY is not configured.")
     if not voice_id:
@@ -152,7 +152,7 @@ def generate_parisa_narration(text: str, output_path: str | Path) -> dict:
         "channels": 1,
         "duration_seconds": round(duration, 3),
         "speaker_id": voice_id,
-        "voice": "Jessica",
+        "voice": str(voice_name)[:80],
         "engine": "elevenlabs-" + model_id,
         "total_seconds": round(elapsed, 3),
         "real_time_factor": round(duration / max(elapsed, 1e-6), 2),

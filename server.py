@@ -8071,9 +8071,26 @@ async def staging_elevenlabs_test(request: Request):
             },
         )
     except Exception as exc:
-        # Return only a bounded, non-secret error classification; never expose provider response bodies.
-        logging.warning("Staging Jessica TTS test failed: %s", type(exc).__name__)
-        return JSONResponse({"error": "elevenlabs_test_failed", "reason": type(exc).__name__}, status_code=502)
+        # Expose only allowlisted diagnostics; never log or return provider response bodies or secrets.
+        safe_reason = "unexpected_" + type(exc).__name__
+        message = str(exc)
+        status_match = re.fullmatch(
+            r"ElevenLabs TTS request failed \\(HTTP ([0-9]{3}), chunk ([0-9]+)\\)\\.",
+            message,
+        )
+        if status_match:
+            safe_reason = "elevenlabs_http_" + status_match.group(1) + "_chunk_" + status_match.group(2)
+        else:
+            safe_messages = {
+                "ELEVENLABS_API_KEY is not configured.": "missing_elevenlabs_api_key",
+                "ELEVENLABS_VOICE_ID is not configured.": "missing_elevenlabs_voice_id",
+                "ElevenLabs returned invalid or empty 24 kHz PCM audio.": "invalid_elevenlabs_pcm",
+                "Generated ElevenLabs narration duration is outside accepted range.": "invalid_audio_duration",
+                "Generated ElevenLabs WAV failed file validation.": "invalid_wav_file",
+            }
+            safe_reason = safe_messages.get(message, safe_reason)
+        logging.warning("Staging Jessica TTS test failed: %s", safe_reason)
+        return JSONResponse({"error": "elevenlabs_test_failed", "reason": safe_reason}, status_code=502)
 
 
 _staging_tts_test_last_run = 0.0

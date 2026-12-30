@@ -15,6 +15,13 @@ import httpx
 
 SAMPLE_RATE = 24000
 MAX_CHARS = 4800
+SAFE_PROVIDER_CODES = {
+    "insufficient_credits", "payment_required", "subscription_required",
+    "feature_not_available", "model_access_denied", "voice_access_denied",
+    "invalid_api_key", "missing_api_key", "invalid_request",
+    "validation_error", "rate_limit_exceeded", "concurrent_limit_exceeded",
+    "system_busy", "forbidden",
+}
 
 
 def _chunks(text: str) -> list[str]:
@@ -45,6 +52,20 @@ def _chunks(text: str) -> list[str]:
     if current:
         result.append(current)
     return result
+
+
+def _safe_provider_code(response: httpx.Response) -> str | None:
+    """Extract only a documented, allowlisted error code; never expose provider text."""
+    try:
+        payload = response.json()
+        detail = payload.get("detail", {}) if isinstance(payload, dict) else {}
+        if isinstance(detail, dict):
+            for candidate in (detail.get("code"), detail.get("type")):
+                if isinstance(candidate, str) and candidate in SAFE_PROVIDER_CODES:
+                    return candidate
+    except Exception:
+        pass
+    return None
 
 
 def generate_parisa_narration(text: str, output_path: str | Path) -> dict:
@@ -88,6 +109,10 @@ def generate_parisa_narration(text: str, output_path: str | Path) -> dict:
                 },
             )
             if response.status_code != 200:
+                code = _safe_provider_code(response)
+                if code:
+                    error_type = type("ElevenLabs_" + code, (RuntimeError,), {})
+                    raise error_type(f"ElevenLabs request rejected (HTTP {response.status_code}, chunk {index + 1}).")
                 raise RuntimeError(f"ElevenLabs TTS request failed (HTTP {response.status_code}, chunk {index + 1}).")
             raw = response.content
             if len(raw) < 4800 or len(raw) % 2:

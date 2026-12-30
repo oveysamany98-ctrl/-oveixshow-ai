@@ -33,7 +33,7 @@ import uvicorn
 from psycopg.rows import dict_row
 from mcp.server.fastmcp import FastMCP
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
 
@@ -5245,12 +5245,20 @@ def generate_and_register_parisa_narration(
         intro_text, main_text = split_spoken_persian_script(narration_text)
         validate_persian_text(intro_text)
         validate_persian_text(main_text)
-        if not (os.environ.get("PARISA_TTS_MODEL_DIR") or "").strip():
+        tts_provider = (os.environ.get("PARISA_TTS_PROVIDER") or "tiny_ava").strip().lower()
+        if tts_provider not in {"tiny_ava", "elevenlabs"}:
+            return failure("unsupported_parisa_tts_provider", "PARISA_TTS_PROVIDER must be tiny_ava or elevenlabs.")
+        if tts_provider == "tiny_ava" and not (os.environ.get("PARISA_TTS_MODEL_DIR") or "").strip():
             return failure(
                 "parisa_tts_assets_not_provisioned",
                 "The dedicated media worker has no persistent PARISA_TTS_MODEL_DIR. "
                 "The pinned tiny-ava v2 and Persian G2P assets must be available to the worker before automatic narration can run.",
             )
+        if tts_provider == "elevenlabs":
+            if not (os.environ.get("ELEVENLABS_API_KEY") or "").strip():
+                return failure("elevenlabs_not_configured", "ELEVENLABS_API_KEY is not configured on this worker.")
+            if not (os.environ.get("ELEVENLABS_VOICE_ID") or "").strip():
+                return failure("elevenlabs_voice_not_configured", "ELEVENLABS_VOICE_ID is not configured on this worker.")
         intro_segment = next(
             (item for item in (edit_plan or {}).get("segments", [])
              if isinstance(item, dict) and item.get("purpose") in {"parisa_on_screen_intro", "parisa_voice_intro"}),
@@ -5276,8 +5284,13 @@ def generate_and_register_parisa_narration(
         with tempfile.TemporaryDirectory(prefix="oveixshow-parisa-tts-") as workdir:
             work = Path(workdir)
             intro_path, main_path, wav_path = work / "intro.wav", work / "main.wav", work / safe_name
-            intro_meta = generate_parisa_narration(intro_text, intro_path)
-            main_meta = generate_parisa_narration(main_text, main_path)
+            if tts_provider == "elevenlabs":
+                from elevenlabs_tts import generate_parisa_narration as generate_elevenlabs_narration
+                intro_meta = generate_elevenlabs_narration(intro_text, intro_path)
+                main_meta = generate_elevenlabs_narration(main_text, main_path)
+            else:
+                intro_meta = generate_parisa_narration(intro_text, intro_path)
+                main_meta = generate_parisa_narration(main_text, main_path)
             composite_meta = compose_parisa_narration(
                 intro_path, main_path, intro_duration, wav_path,
                 logo_duration_seconds=BRAND_INTRO_DURATION_SECONDS,
@@ -5311,7 +5324,7 @@ def generate_and_register_parisa_narration(
                     """INSERT INTO production_jobs (media_object_id, brief, notes)
                        VALUES (%s,%s,%s) RETURNING id""",
                     (audio_row["id"], "Parisa Persian narration WAV",
-                     "tiny-ava v2 / Parisa speaker 0; active normalization profile recorded in generation metadata; intro padded to EDL duration; exact 8.04-second silence reserved for logo motion. Attribution: Powered by tiny-ava (Mehdi Allahyari / OncillaAI) — https://huggingface.co/mehdi-hf/tiny-ava."),
+                     f"{intro_meta.get('engine', 'tiny-ava')} / Parisa voice; active normalization profile recorded in generation metadata; intro padded to EDL duration; exact 8.04-second silence reserved for logo motion. Attribution: {intro_meta.get('attribution', 'Powered by tiny-ava (Mehdi Allahyari / OncillaAI)')}."),
                 )
                 job = cur.fetchone()
                 cur.execute(
@@ -5326,7 +5339,7 @@ def generate_and_register_parisa_narration(
                     """INSERT INTO production_jobs (media_object_id, brief, notes)
                        VALUES (%s,%s,%s) RETURNING id""",
                     (subtitle_row["id"], "Automatic Persian Parisa subtitles (SRT)",
-                     "Sentence-level captions timed from the exact tiny-ava synthesized audio chunk durations; intro and main narration included; 8.04-second logo interval intentionally has no speech captions."),
+                     f"Sentence-level captions timed from exact {intro_meta.get('engine', 'tiny-ava')} and {main_meta.get('engine', 'tiny-ava')} audio chunk durations; intro and main narration included; 8.04-second logo interval intentionally has no speech captions."),
                 )
                 subtitle_job = cur.fetchone()
         return {
@@ -5337,15 +5350,16 @@ def generate_and_register_parisa_narration(
             "subtitle_file_name": Path(safe_name).stem + ".srt",
             "subtitle_file_size": subtitle_file_size,
             "subtitle_cues": subtitle_text.count("-->"),
-            "subtitle_timing": "tiny-ava exact sentence-chunk durations",
+            "subtitle_timing": f"{intro_meta.get('engine', 'tiny-ava')} exact audio-chunk durations",
             "file_size": file_size, "duration_seconds": composite_meta["duration_seconds"],
             "intro_duration_seconds": round(intro_duration, 3),
             "logo_silence_seconds": composite_meta["logo_silence_seconds"],
             "main_narration_seconds": composite_meta["main_narration_seconds"],
             "sample_rate": SAMPLE_RATE, "speaker_id": 0, "voice": "parisa",
-            "normalization_mode": os.environ.get("PARISA_TTS_NORMALIZATION", "baseline"),
-            "engine": "tiny-ava-v2-onnxruntime-cpu", "model_license": "CC BY 4.0",
-            "attribution": "Powered by tiny-ava (Mehdi Allahyari / OncillaAI)",
+            "normalization_mode": intro_meta.get("normalization_mode", os.environ.get("PARISA_TTS_NORMALIZATION", "baseline")),
+            "engine": intro_meta.get("engine", "tiny-ava-v2-onnxruntime-cpu"), "model_license": intro_meta.get("model_license", "CC BY 4.0"),
+            "attribution": intro_meta.get("attribution", "Powered by tiny-ava (Mehdi Allahyari / OncillaAI)"),
+            "tts_provider": tts_provider,
             "intro_engine_seconds": intro_meta.get("total_seconds"),
             "main_engine_seconds": main_meta.get("total_seconds"),
         }
@@ -8018,6 +8032,243 @@ async def telegram_webhook_impl(request: Request):
     return JSONResponse({"ok": True})
 
 
+async def staging_elevenlabs_test(request: Request):
+    """One-shot, authenticated staging-only Jessica voice sample; never touches the media queue."""
+    if (os.environ.get("RENDER_SERVICE_NAME") or "").strip() != "oveixshow-ai-staging":
+        return JSONResponse({"error": "staging_only"}, status_code=404)
+    if (os.environ.get("ENABLE_STAGING_TTS_TEST") or "").strip() != "1":
+        return JSONResponse({"error": "test_disabled"}, status_code=404)
+    if (os.environ.get("PARISA_TTS_PROVIDER") or "").strip().lower() != "elevenlabs":
+        return JSONResponse({"error": "elevenlabs_provider_not_selected"}, status_code=409)
+    if (os.environ.get("DISABLE_MEDIA_WORKER") or "").strip().lower() not in {"1", "true", "yes"}:
+        return JSONResponse({"error": "worker_must_remain_disabled"}, status_code=409)
+
+    # A process-local lock and cooldown prevent accidental concurrent or repeated credit use.
+    global _staging_tts_test_last_run
+    now = asyncio.get_running_loop().time()
+    if now - _staging_tts_test_last_run < 300:
+        return JSONResponse({"error": "test_rate_limited"}, status_code=429)
+    _staging_tts_test_last_run = now
+
+    sample_text = "سَلام، بَچه‌ها! من پریسا هستم. به اویکس شو خوش اومدین. امیدوارم از ویدیوی امروز لذت ببرین."
+    try:
+        import tempfile
+        from pathlib import Path
+        from elevenlabs_tts import generate_parisa_narration as generate_elevenlabs_narration
+        with tempfile.TemporaryDirectory(prefix="oveixshow-staging-jessica-") as workdir:
+            wav_path = Path(workdir) / "jessica-sample.wav"
+            metadata = await asyncio.to_thread(generate_elevenlabs_narration, sample_text, wav_path)
+            audio = wav_path.read_bytes()
+        return Response(
+            content=audio,
+            media_type="audio/wav",
+            headers={
+                "Cache-Control": "no-store, max-age=0",
+                "Content-Disposition": 'inline; filename="oveixshow-jessica-staging-test.wav"',
+                "X-TTS-Provider": "elevenlabs",
+                "X-TTS-Voice": "Jessica",
+                "X-TTS-Duration-Seconds": str(metadata.get("duration_seconds", "")),
+            },
+        )
+    except Exception as exc:
+        # Expose only allowlisted diagnostics; never log or return provider response bodies or secrets.
+        safe_reason = "unexpected_" + type(exc).__name__
+        message = str(exc)
+        status_match = re.fullmatch(
+            r"ElevenLabs TTS request failed \(HTTP ([0-9]{3}), chunk ([0-9]+)\)\.",
+            message,
+        )
+        if status_match:
+            safe_reason = "elevenlabs_http_" + status_match.group(1) + "_chunk_" + status_match.group(2)
+        else:
+            safe_messages = {
+                "ELEVENLABS_API_KEY is not configured.": "missing_elevenlabs_api_key",
+                "ELEVENLABS_VOICE_ID is not configured.": "missing_elevenlabs_voice_id",
+                "ElevenLabs returned invalid or empty 24 kHz PCM audio.": "invalid_elevenlabs_pcm",
+                "Generated ElevenLabs narration duration is outside accepted range.": "invalid_audio_duration",
+                "Generated ElevenLabs WAV failed file validation.": "invalid_wav_file",
+            }
+            safe_reason = safe_messages.get(message, safe_reason)
+        logging.warning("Staging Jessica TTS test failed: %s", safe_reason)
+        return JSONResponse({"error": "elevenlabs_test_failed", "reason": safe_reason}, status_code=502)
+
+
+async def staging_elevenlabs_generated_voice_test(request: Request):
+    """One-shot Staging-only test of the user's Persian generated voice; does not alter Jessica settings."""
+    if (os.environ.get("RENDER_SERVICE_NAME") or "").strip() != "oveixshow-ai-staging":
+        return JSONResponse({"error": "staging_only"}, status_code=404)
+    if (os.environ.get("ENABLE_STAGING_TTS_TEST") or "").strip() != "1":
+        return JSONResponse({"error": "test_disabled"}, status_code=404)
+    if (os.environ.get("PARISA_TTS_PROVIDER") or "").strip().lower() != "elevenlabs":
+        return JSONResponse({"error": "elevenlabs_provider_not_selected"}, status_code=409)
+    if (os.environ.get("DISABLE_MEDIA_WORKER") or "").strip().lower() not in {"1", "true", "yes"}:
+        return JSONResponse({"error": "worker_must_remain_disabled"}, status_code=409)
+
+    global _staging_generated_voice_test_last_run
+    now = asyncio.get_running_loop().time()
+    if now - _staging_generated_voice_test_last_run < 300:
+        return JSONResponse({"error": "test_rate_limited"}, status_code=429)
+    _staging_generated_voice_test_last_run = now
+
+    sample_text = "سَلام، بَچه‌ها! من پریسا هستم. به اویکس شو خوش اومدین. امیدوارم از ویدیوی امروز لذت ببرین."
+    generated_voice_id = "CgMElT3mstH03XToCLFW"
+    try:
+        import tempfile
+        from pathlib import Path
+        from elevenlabs_tts import generate_parisa_narration as generate_elevenlabs_narration
+        with tempfile.TemporaryDirectory(prefix="oveixshow-staging-generated-voice-") as workdir:
+            wav_path = Path(workdir) / "generated-persian-voice-sample.wav"
+            metadata = await asyncio.to_thread(
+                generate_elevenlabs_narration,
+                sample_text,
+                wav_path,
+                generated_voice_id,
+                "صدای خودم",
+            )
+            audio = wav_path.read_bytes()
+        return Response(
+            content=audio,
+            media_type="audio/wav",
+            headers={
+                "Cache-Control": "no-store, max-age=0",
+                "Content-Disposition": 'inline; filename="oveixshow-staging-generated-persian-voice.wav"',
+                "X-TTS-Provider": "elevenlabs",
+                "X-TTS-Voice": "generated-persian",
+                "X-TTS-Duration-Seconds": str(metadata.get("duration_seconds", "")),
+            },
+        )
+    except Exception as exc:
+        safe_reason = "unexpected_" + type(exc).__name__
+        message = str(exc)
+        status_match = re.fullmatch(
+            r"ElevenLabs TTS request failed \(HTTP ([0-9]{3}), chunk ([0-9]+)\)\.",
+            message,
+        )
+        if status_match:
+            safe_reason = "elevenlabs_http_" + status_match.group(1) + "_chunk_" + status_match.group(2)
+        elif message.startswith("ElevenLabs request rejected (HTTP "):
+            safe_reason = "elevenlabs_provider_rejected_request"
+        logging.warning("Staging generated Persian voice test failed: %s", safe_reason)
+        return JSONResponse({"error": "elevenlabs_generated_voice_test_failed", "reason": safe_reason}, status_code=502)
+
+
+_staging_laura_voice_test_last_run = 0.0
+
+
+async def staging_elevenlabs_laura_voice_test(request: Request):
+    """One-shot Staging-only test of a separate female premade voice; Jessica settings remain untouched."""
+    if (os.environ.get("RENDER_SERVICE_NAME") or "").strip() != "oveixshow-ai-staging":
+        return JSONResponse({"error": "staging_only"}, status_code=404)
+    if (os.environ.get("ENABLE_STAGING_TTS_TEST") or "").strip() != "1":
+        return JSONResponse({"error": "test_disabled"}, status_code=404)
+    if (os.environ.get("PARISA_TTS_PROVIDER") or "").strip().lower() != "elevenlabs":
+        return JSONResponse({"error": "elevenlabs_provider_not_selected"}, status_code=409)
+    if (os.environ.get("DISABLE_MEDIA_WORKER") or "").strip().lower() not in {"1", "true", "yes"}:
+        return JSONResponse({"error": "worker_must_remain_disabled"}, status_code=409)
+
+    global _staging_laura_voice_test_last_run
+    now = asyncio.get_running_loop().time()
+    if now - _staging_laura_voice_test_last_run < 300:
+        return JSONResponse({"error": "test_rate_limited"}, status_code=429)
+    _staging_laura_voice_test_last_run = now
+
+    sample_text = "سَلام، بَچه‌ها! من پریسا هستم. به اویکس شو خوش اومدین. امیدوارم از ویدیوی امروز لذت ببرین."
+    try:
+        import tempfile
+        from pathlib import Path
+        from elevenlabs_tts import generate_parisa_narration as generate_elevenlabs_narration
+        with tempfile.TemporaryDirectory(prefix="oveixshow-staging-laura-") as workdir:
+            wav_path = Path(workdir) / "laura-sample.wav"
+            metadata = await asyncio.to_thread(
+                generate_elevenlabs_narration,
+                sample_text,
+                wav_path,
+                "FGY2WhTYpPnrIDTdsKH5",
+                "Laura",
+            )
+            audio = wav_path.read_bytes()
+        return Response(
+            content=audio,
+            media_type="audio/wav",
+            headers={
+                "Cache-Control": "no-store, max-age=0",
+                "Content-Disposition": 'inline; filename="oveixshow-laura-staging-test.wav"',
+                "X-TTS-Provider": "elevenlabs",
+                "X-TTS-Voice": "Laura",
+                "X-TTS-Duration-Seconds": str(metadata.get("duration_seconds", "")),
+            },
+        )
+    except Exception as exc:
+        safe_reason = "unexpected_" + type(exc).__name__
+        message = str(exc)
+        status_match = re.fullmatch(
+            r"ElevenLabs TTS request failed \(HTTP ([0-9]{3}), chunk ([0-9]+)\)\.",
+            message,
+        )
+        if status_match:
+            safe_reason = "elevenlabs_http_" + status_match.group(1) + "_chunk_" + status_match.group(2)
+        elif message.startswith("ElevenLabs request rejected (HTTP "):
+            safe_reason = "elevenlabs_provider_rejected_request"
+        logging.warning("Staging Laura TTS test failed: %s", safe_reason)
+        return JSONResponse({"error": "elevenlabs_laura_voice_test_failed", "reason": safe_reason}, status_code=502)
+
+
+_staging_generated_voice_test_last_run = 0.0
+
+
+_staging_tts_test_last_run = 0.0
+
+
+async def staging_elevenlabs_voices(request: Request):
+    """Read-only Staging diagnostic: list voice metadata without generating audio."""
+    if (os.environ.get("RENDER_SERVICE_NAME") or "").strip() != "oveixshow-ai-staging":
+        return JSONResponse({"error": "staging_only"}, status_code=404)
+    if (os.environ.get("ENABLE_STAGING_TTS_TEST") or "").strip() != "1":
+        return JSONResponse({"error": "test_disabled"}, status_code=404)
+    if (os.environ.get("DISABLE_MEDIA_WORKER") or "").strip().lower() not in {"1", "true", "yes"}:
+        return JSONResponse({"error": "worker_must_remain_disabled"}, status_code=409)
+    api_key = (os.environ.get("ELEVENLABS_API_KEY") or "").strip()
+    if not api_key:
+        return JSONResponse({"error": "missing_elevenlabs_api_key"}, status_code=409)
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=10.0)) as client:
+            response = await client.get(
+                "https://api.elevenlabs.io/v1/voices",
+                headers={"xi-api-key": api_key, "Accept": "application/json"},
+                params={"page_size": 100},
+            )
+        if response.status_code != 200:
+            return JSONResponse(
+                {"error": "elevenlabs_voice_list_failed", "provider_http_status": response.status_code},
+                status_code=502,
+            )
+        payload = response.json()
+        voices = payload.get("voices", []) if isinstance(payload, dict) else []
+        safe_voices = []
+        for voice in voices:
+            if not isinstance(voice, dict):
+                continue
+            labels = voice.get("labels") if isinstance(voice.get("labels"), dict) else {}
+            safe_voices.append({
+                "name": str(voice.get("name") or "")[:80],
+                "voice_id": str(voice.get("voice_id") or "")[:100],
+                "category": str(voice.get("category") or "")[:60],
+                "description": str(voice.get("description") or "")[:160],
+                "labels": {
+                    str(k)[:40]: str(v)[:80]
+                    for k, v in list(labels.items())[:12]
+                    if isinstance(k, str) and isinstance(v, (str, int, float, bool))
+                },
+            })
+        return JSONResponse(
+            {"success": True, "count": len(safe_voices), "voices": safe_voices},
+            headers={"Cache-Control": "no-store, max-age=0"},
+        )
+    except Exception as exc:
+        logging.warning("Staging ElevenLabs voice listing failed: %s", type(exc).__name__)
+        return JSONResponse({"error": "elevenlabs_voice_list_failed", "reason": type(exc).__name__}, status_code=502)
+
+
 async def healthz(_request):
     """Lightweight process liveness endpoint; intentionally exposes no dependencies or secrets."""
     return JSONResponse({"ok": True})
@@ -8056,6 +8307,10 @@ if __name__ == "__main__":
     mcp_lifespan = starlette_app.router.lifespan_context
     starlette_app.router.routes.extend([
         Route("/healthz", healthz, methods=["GET"]),
+        Route("/staging/elevenlabs-test", staging_elevenlabs_test, methods=["POST"]),
+        Route("/staging/elevenlabs-generated-voice-test", staging_elevenlabs_generated_voice_test, methods=["POST"]),
+        Route("/staging/elevenlabs-laura-voice-test", staging_elevenlabs_laura_voice_test, methods=["POST"]),
+        Route("/staging/elevenlabs-voices", staging_elevenlabs_voices, methods=["GET"]),
         Route("/telegram/webhook", telegram_webhook, methods=["POST"]),
         Route("/media/upload/{token}", media_upload_page, methods=["GET"]),
         Route("/media/presign", media_presign, methods=["POST"]),

@@ -2250,7 +2250,7 @@ def b2_storage_client():
             aws_access_key_id=access,
             aws_secret_access_key=secret,
             region_name=region,
-            config=Config(s3={"addressing_style": "path"}),
+            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
         )
         return client, bucket
 

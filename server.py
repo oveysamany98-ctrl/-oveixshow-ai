@@ -8146,8 +8146,11 @@ async def staging_elevenlabs_generated_voice_test(request: Request):
         )
         if status_match:
             safe_reason = "elevenlabs_http_" + status_match.group(1) + "_chunk_" + status_match.group(2)
-        elif message.startswith("ElevenLabs request rejected (HTTP "):
-            safe_reason = "elevenlabs_provider_rejected_request"
+        elif type(exc).__name__.startswith("ElevenLabs_"):
+            # The adapter raises this dynamic exception only for allowlisted provider codes.
+            provider_code = type(exc).__name__[len("ElevenLabs_"):]
+            if re.fullmatch(r"[a-z_]+", provider_code):
+                safe_reason = "elevenlabs_provider_" + provider_code
         logging.warning("Staging generated Persian voice test failed: %s", safe_reason)
         return JSONResponse({"error": "elevenlabs_generated_voice_test_failed", "reason": safe_reason}, status_code=502)
 

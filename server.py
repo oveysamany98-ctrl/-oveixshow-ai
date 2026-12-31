@@ -8263,7 +8263,7 @@ async def staging_elevenlabs_brittney_voice_test(request: Request):
         safe_reason = "unexpected_" + type(exc).__name__
         message = str(exc)
         status_match = re.fullmatch(
-            r"ElevenLabs TTS request failed \\(HTTP ([0-9]{3}), chunk ([0-9]+)\\)\\.",
+            r"ElevenLabs TTS request failed \(HTTP ([0-9]{3}), chunk ([0-9]+)\)\.",
             message,
         )
         if status_match:
